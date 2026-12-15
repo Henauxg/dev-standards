@@ -182,17 +182,16 @@ variants carry only the data that applies to each replaces flags and optional
 fields whose combinations every user must check.
 
 ```rust
-// Bad: a derived field can still say it is mutable or has a default.
-struct Field {
-    derived: bool,
-    mutable: bool,
-    has_default: bool,
+// Bad: `session` can be set while `connected` is false.
+struct Connection {
+    connected: bool,
+    session: Option<SessionId>,
 }
 
 // Good
-enum FieldValue {
-    Derived,
-    Stored { mutable: bool, has_default: bool },
+enum Connection {
+    Offline,
+    Connected { session: SessionId },
 }
 ```
 
