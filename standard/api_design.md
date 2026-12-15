@@ -175,6 +175,35 @@ Do not invent wrappers for values that already have a strong type from the
 language or a library, or for local counters, lengths and byte sizes that are
 not domain values.
 
+### Make invalid states unrepresentable
+
+Choose types so that a value breaking a rule cannot be built. An enum whose
+variants carry only the data that applies to each replaces flags and optional
+fields whose combinations every user must check.
+
+```rust
+// Bad: a derived field can still say it is mutable or has a default.
+struct Field {
+    derived: bool,
+    mutable: bool,
+    has_default: bool,
+}
+
+// Good
+enum FieldValue {
+    Derived,
+    Stored { mutable: bool, has_default: bool },
+}
+```
+
+A collection whose items must be unique or ordered takes a type that keeps
+them so, such as a `BTreeMap` keyed by what must be unique, rather than a
+`Vec` that every writer must keep sorted. Data read from outside decodes into
+these types, so that a value breaking a rule fails where it is read.
+
+A rule no type can hold, such as one that ties a value to another one held
+elsewhere, is checked once, where the value is built or read.
+
 ### Match a primitive's signedness and width to its value
 
 The primitive inside a type matches the value, not a default `i32` or `i64`.
