@@ -198,8 +198,7 @@ enum Connection {
 A collection whose items must be unique or sorted takes a type that keeps
 them so. Where speed does not matter, use a `BTreeMap` keyed by what must be
 unique. Where it does, write a type that keeps the guarantee over faster
-storage, such as a sorted `Vec`. Data read from outside decodes into these
-types, so that a value breaking a rule fails where it is read.
+storage, such as a sorted `Vec`.
 
 A rule no type can hold, such as one that ties a value to another one held
 elsewhere, is checked once, where the value is built or read.
