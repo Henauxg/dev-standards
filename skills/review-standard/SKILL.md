@@ -104,10 +104,11 @@ Tools check little of the standard. Read the code with each rule in mind, at
 least:
 
 - **organization.md:** focused crates; `foo.rs` beside `foo/`; files named
-  after their main item; no code in non-leaf modules; no glob imports beyond
-  the allowed ones; one module per `use`; trait imports where used; top-level
-  functions called through their module; type names unqualified; string
-  literals never split to fit the width.
+  after their main item; code in another language past five lines in a file
+  of its own, with its values passed as data; no code in non-leaf modules; no
+  glob imports beyond the allowed ones; one module per `use`; trait imports
+  where used; top-level functions called through their module; type names
+  unqualified; string literals never split to fit the width.
 - **api_design.md:** borrows over clones, `Rc` and `Arc`; flexible
   references; iterators or collections; `impl Into`; an `enum` over a `bool`;
   no panics, including `assert!` and indexing outside tests; typed errors and
