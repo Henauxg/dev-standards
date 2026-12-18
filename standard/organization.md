@@ -59,8 +59,11 @@ Code in another language that Rust code passes on, such as a web view's
 JavaScript, a SQL query, a shell script or a shader, goes in a file of that
 language once it is longer than five lines. The file sits beside the Rust file
 that loads it and is named after it, with a suffix when that file loads
-several, and Rust takes it with `include_str!`. A shorter piece, such as one
-expression, may stay a string literal.
+several. Rust takes it with `include_str!`, or, if possible, with a macro that
+checks it as it reads it, such as sqlx's `query_file!` for a query, whose path
+starts at the crate's root
+([implementation.md](implementation.md#check-queries-as-the-code-compiles)).
+A shorter piece, such as one expression, may stay a string literal.
 
 ```
 src/

@@ -125,8 +125,9 @@ least:
   messages; `debug_assert!` for invariants; assertion messages; explicit types
   where inference hides them; matching every variant of a `#[non_exhaustive]`
   enum; `for` loops over unclear combinator chains; `format!` and `write!`; no
-  `catch_unwind`; no code before `main()`; poisoned mutexes; macros; unsafe
-  code with `SAFETY:`; stable Rust; test layout; fuzz targets.
+  `catch_unwind`; no code before `main()`; poisoned mutexes; queries checked
+  as the code compiles; macros; unsafe code with `SAFETY:`; stable Rust; test
+  layout; fuzz targets.
 - **documentation.md:** doc comments (every public item of library code, and
   in application code only where they add something); their quality; comments
   only for a constraint, a measurement or a trap; present tense, no history;
