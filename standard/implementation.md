@@ -313,9 +313,6 @@ let user = sqlx::query_as::<_, User>("SELECT id, name FROM users WHERE id = $1")
     .await?;
 ```
 
-A query that no check can cover as the code compiles, such as one whose text
-depends on the input, runs unchecked, with a comment that says why.
-
 A query is code in a language the Rust compiler does not read. Checked as the
 code compiles, a typo or a change to the schema stops the build, rather than a
 request in production.
