@@ -71,8 +71,18 @@ src/
   store_prune.sql
 ```
 
-The code takes its values as data, such as arguments or JSON, never formatted
-into its text: a value formatted into code can change what the code does.
+The code gets the values it needs as data: a query's parameters, a script's
+arguments, or JSON that it parses. Rust never writes a value into the code's
+text, with `format!` or `replace`: a quote or a keyword in the value would
+become part of the code, and change what it does.
+
+```rust
+// Good: the name goes in as a parameter.
+sqlx::query(include_str!("store_insert.sql")).bind(name)
+
+// Bad: a name that holds a quote changes the query.
+format!("INSERT INTO users (name) VALUES ('{name}')")
+```
 
 Exception: a test's input, which may stay inline so that the test reads in one
 piece.
