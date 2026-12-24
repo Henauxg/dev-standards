@@ -3,6 +3,7 @@
 Coding standards, for Rust so far, and five Claude Code skills: three review code with them, one takes a plan from agreed to merged, and one shows how far it got.
 
 - [standards/rust/](standards/rust/README.md) says how Rust code is organized, designed, written and documented. Its `rustfmt.toml` and `clippy.toml` apply the rules that tools can check.
+- [standards/develop.md](standards/develop.md) holds the rules for every change, in any language: who decides, and how to write commits, comments and docs. The steps of a change are in the `implement` skill.
 - [standards/just/](standards/just/README.md) holds the `just` recipes that Rust projects share, such as `just check`, and the rules for a project's own.
 - [skills/](skills/) holds the skills:
   - `review` looks for bugs and security holes. With `fix`, it fixes each one with a test.
@@ -30,8 +31,14 @@ Coding standards, for Rust so far, and five Claude Code skills: three review cod
    ```
 
 4. Add the lints that implementation.md lists under "Panics" to the workspace's `Cargo.toml`, as `[workspace.lints.clippy]`.
-5. Name the standard's folder in the project's `AGENTS.md` or `CLAUDE.md`, so that agents and the skills find it.
-   Say there how to branch, check and merge too: `implement` follows it.
+5. Start the project's `AGENTS.md` with this line. Claude Code loads the file that an `@` names, and other agents read it because the line asks them to:
+
+   ```md
+   Before anything else, read @docs/standards/develop.md and follow it.
+   ```
+
+   Claude Code needs a `CLAUDE.md` too, with the line `@AGENTS.md`.
+   Name the Rust standard's folder in `AGENTS.md`, so that agents and the skills find it, and add only what is particular to the project.
 6. Import the shared recipes in the project's `justfile`, as [standards/just/](standards/just/README.md) says.
 
 ## Copy or update
@@ -55,6 +62,7 @@ python3 docs/standards/update.py --check  # says when main has a newer version
 
 - `/implement-status` runs the check too, so each run of `/implement` says when an update waits.
 - An update replaces the copy whole, and removes what this repository dropped. Make a change in this repository first: the script stops when the project changed its copy.
+- It reminds you of the line for `AGENTS.md` (step 5 above) until the project has it.
 - `docs/standards/dev-standards.json` keeps the version and the files copied.
 
 ## Work on this repository
@@ -66,6 +74,6 @@ A branch is squash-merged: `python3 skills/implement/merge.py <branch>`.
 
 - The `just` recipes are under the [MIT license](standards/just/LICENSE.txt).
 - The Rust standard is under [CC BY 4.0](standards/rust/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-- The skills and `standards/update.py` are under the MIT license, in the `LICENSE.txt` of each folder of `skills/`.
+- `standards/develop.md`, the skills and `standards/update.py` are under the MIT license, in the `LICENSE.txt` of each folder of `skills/`.
 
 Each license file sits inside the folder it covers, so a copy of the folder keeps it.
