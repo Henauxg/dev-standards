@@ -5,6 +5,7 @@ Coding standards, for Rust so far, and five Claude Code skills: three review cod
 - [standards/rust/](standards/rust/README.md) says how Rust code is organized, designed, written and documented. Its `rustfmt.toml` and `clippy.toml` apply the rules that tools can check.
 - [standards/develop.md](standards/develop.md) holds the rules for every change, in any language: who decides, and how to write commits, comments and docs. The steps of a change are in the `implement` skill.
 - [standards/just/](standards/just/README.md) holds the `just` recipes that Rust projects share, such as `just check`, and the rules for a project's own.
+- [standards/android.md](standards/android.md) says when to build an APK, and how to share a computer's emulators and adb between projects.
 - [skills/](skills/) holds the skills:
   - `review` looks for bugs and security holes. With `fix`, it fixes each one with a test.
   - `review-standard` checks Rust code against the standard. With `fix`, it makes the code follow it.
