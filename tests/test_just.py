@@ -30,9 +30,7 @@ class JustTest(RepoTest):
 
     def test_check_runs_every_shared_check(self) -> None:
         commands = [" ".join(line.split()[:2]) for line in self.would_run("check")]
-        self.assertEqual(
-            commands, ["cargo +nightly", "cargo machete", "cargo clippy", "cargo doc", "cargo test"]
-        )
+        self.assertEqual(commands, ["cargo +nightly", "cargo clippy", "cargo doc", "cargo test"])
 
     def test_the_projects_recipes_and_variables_replace_the_shared_ones(self) -> None:
         own = (
@@ -43,7 +41,7 @@ class JustTest(RepoTest):
 
         commands = self.would_run("check")
         self.assertEqual(commands[0], "cargo fmt --all -- --check")
-        self.assertIn("cargo clippy -q --workspace --all-targets --locked -- -D warnings", commands)
+        self.assertTrue(commands[1].startswith("cargo clippy -q --workspace --all-targets "))
         self.assertEqual(commands[-2:], ["own tests", "deno lint"])
 
     def test_every_recipe_says_what_it_does(self) -> None:
@@ -70,3 +68,25 @@ class JustTest(RepoTest):
         self.assertIn("unresolved link", self.run_in(self.folder, "just", "docs", fails=True))
         self.commit(self.folder, {"src/lib.rs": code.replace("n + 1", "return n + 1;")})
         self.assertIn("needless_return", self.run_in(self.folder, "just", "clippy", fails=True))
+
+    @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
+    def test_an_unused_dependency_fails_clippy(self) -> None:
+        def manifest(name: str) -> str:
+            return f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2024"\n'
+
+        needs = '\n[dependencies]\ndep = { path = "dep" }\n'
+        self.commit(
+            self.folder,
+            {
+                "Cargo.toml": manifest("tiny") + needs,
+                "src/lib.rs": "",
+                "dep/Cargo.toml": manifest("dep"),
+                "dep/src/lib.rs": "",
+            },
+        )
+        self.run_in(self.folder, "cargo", "generate-lockfile", "-q")
+        said = self.run_in(self.folder, "just", "clippy", fails=True)
+        self.assertIn("unused dependency `dep`", said)
+
+        self.commit(self.folder, {"src/lib.rs": "use dep as _;\n"})
+        self.run_in(self.folder, "just", "clippy")

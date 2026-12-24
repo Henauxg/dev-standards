@@ -18,7 +18,7 @@ python := if os() == "windows" { "python" } else { "python3" }
 check: check-rust
 
 # Runs the shared Rust checks, the quickest first.
-check-rust: fmt-check unused-deps clippy docs test
+check-rust: fmt-check clippy docs test
 
 # Formats the code.
 fmt:
@@ -28,13 +28,12 @@ fmt:
 fmt-check:
     {{ cargo_fmt }} --all -- --check
 
-# Finds the dependencies that no code uses.
-unused-deps:
-    cargo machete
+# `-D warnings` leaves Cargo's own warnings alone, such as the one for an unused dependency.
+# `build.warnings` makes them errors too.
 
-# Runs clippy, where a warning is an error.
+# Runs clippy and finds unused dependencies, where a warning is an error.
 clippy:
-    cargo clippy -q {{ cargo_scope }} --all-targets --locked -- -D warnings
+    cargo clippy -q {{ cargo_scope }} --all-targets --locked --config "build.warnings='deny'" -- -D warnings
 
 # Builds the docs, where a warning, such as a broken link, is an error.
 docs:

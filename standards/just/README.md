@@ -21,8 +21,7 @@ default:
 | Recipe | What it does | Needs |
 | --- | --- | --- |
 | `fmt-check` | Checks the format | nightly rustfmt: `rustup toolchain install nightly --profile minimal --component rustfmt` |
-| `unused-deps` | Finds dependencies that no code uses | `cargo install cargo-machete --locked` |
-| `clippy` | Runs clippy, warnings as errors | |
+| `clippy` | Runs clippy and finds unused dependencies, warnings as errors | Rust 1.100 for the unused dependencies |
 | `docs` | Builds the docs, warnings as errors | |
 | `test` | Runs the tests | |
 
@@ -46,6 +45,14 @@ A recipe or a variable in the project's `justfile` replaces the shared one of th
   ```
 
 - **Format without rustup**, where the nightly rustfmt is already the one cargo runs, as in a Nix shell: `cargo_fmt := "cargo fmt"`.
+- **Keep a dependency that Cargo calls unused**, such as one that is there to turn on a feature of another crate. Name it in the code, with the reason:
+
+  ```rust
+  // Turns on the system's TLS certificates for the HTTP client.
+  use tls_roots as _;
+  ```
+
+  Cargo does not check `[dev-dependencies]`.
 - **Replace a recipe** when a variable is not enough, for example to test several sets of features. Keep its name and what it promises.
 
 `rust.just` sets `windows-shell`, and just refuses a setting made twice: remove it from the project's `justfile`.
