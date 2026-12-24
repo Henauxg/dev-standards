@@ -11,14 +11,7 @@ WORKFLOW = {".github/workflows/ci.yml": "on: push\n"}
 class StatusTest(RepoTest):
     def setUp(self) -> None:
         super().setUp()
-        self.remote = self.temp / "remote.git"
-        self.git(self.temp, "init", "-q", "--bare", "-b", "main", str(self.remote))
-        self.main = self.repo("main")
-        self.commit(self.main, {"code": "".join(f"{line}\n" for line in range(30)), **WORKFLOW})
-        self.git(self.main, "remote", "add", "origin", str(self.remote))
-        self.git(self.main, "push", "-q", "-u", "origin", "main")
-        self.work = self.temp / "work"
-        self.git(self.main, "worktree", "add", "-q", "-b", "feat/x", str(self.work))
+        self.project({"code": "".join(f"{line}\n" for line in range(30)), **WORKFLOW})
         self.runs([])
 
     def runs(self, runs: list[dict] | None) -> None:
@@ -176,6 +169,43 @@ class StatusTest(RepoTest):
 
     def test_the_main_branch_holds_no_plan(self) -> None:
         self.assertIn("--branch", self.script(self.main, SCRIPT, "start", "x", fails=True))
+
+
+    def python(self, code: str) -> tuple[str, ...]:
+        return ("--", sys.executable, "-c", code)
+
+    def test_a_run_records_what_the_command_said(self) -> None:
+        self.status("start", "Better x")
+        self.commit(self.work, {"new": "x\n"})
+        failing = self.python("print('no good'); raise SystemExit(3)")
+        said = self.status("run", "checks", *failing, fails=None)
+        self.assertIn("failed, exit code 3", said)
+        self.assertIn("no good", said)
+        self.assertTrue(self.rows()["Checks"].startswith("❌"))
+
+        self.commit(self.work, {"new": "y\n"})
+        self.assertEqual(self.rows()["Checks"], "⏳ run again: the code changed since")
+        self.assertIn("passed in", self.status("run", "checks", *self.python("pass")))
+        self.assertTrue(self.rows()["Checks"].startswith("✅"))
+
+    def test_a_command_that_passes_does_not_hide_one_that_failed(self) -> None:
+        self.status("start", "Better x")
+        flag = self.temp / "flag"
+        flaky = self.python(f"import os; raise SystemExit(not os.path.exists({str(flag)!r}))")
+        self.status("run", "checks", *flaky, fails=None)
+        self.status("run", "checks", *self.python("pass"))
+        self.assertTrue(self.rows()["Checks"].startswith("❌"))
+
+        flag.touch()
+        self.status("run", "checks", *flaky)
+        self.assertEqual(self.rows()["Checks"], "✅ 2 commands passed")
+
+    def test_a_run_needs_committed_code(self) -> None:
+        self.status("start", "Better x")
+        (self.work / "left").write_text("x", encoding="utf-8")
+
+        said = self.status("run", "checks", *self.python("pass"), fails=True)
+        self.assertIn("commit first", said)
 
 
 if __name__ == "__main__":
