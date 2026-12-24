@@ -1,6 +1,7 @@
 """Throwaway git repositories, and the scripts run in them."""
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -8,6 +9,14 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
+
+needs_cargo = unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
+
+
+def crate(name: str, *local: str) -> str:
+    """A crate's manifest, with the local crates it depends on."""
+    needs = "".join(f'{one} = {{ path = "../{one}" }}\n' for one in local)
+    return f'[package]\nname = "{name}"\nedition = "2024"\n\n[dependencies]\n{needs}'
 
 
 class RepoTest(unittest.TestCase):
@@ -26,17 +35,20 @@ class RepoTest(unittest.TestCase):
             "PYTHONDONTWRITEBYTECODE": "1",
         }
 
-    def run_in(self, folder: Path, *command: str, fails: bool = False) -> str:
+    def run_in(self, folder: Path, *command: str, fails: bool | None = False) -> str:
+        """What it printed, its errors when it must fail, or both when it may do either."""
         done = subprocess.run(
-            command, cwd=folder, env=self.env, capture_output=True, encoding="utf-8", timeout=60
+            command, cwd=folder, env=self.env, capture_output=True, encoding="utf-8", timeout=300
         )
+        if fails is None:
+            return done.stdout + done.stderr
         self.assertEqual(done.returncode != 0, fails, done.stdout + done.stderr)
         return (done.stderr if fails else done.stdout).strip()
 
     def git(self, folder: Path, *args: str) -> str:
         return self.run_in(folder, "git", *args)
 
-    def script(self, folder: Path, script: str, *args: str, fails: bool = False) -> str:
+    def script(self, folder: Path, script: str, *args: str, fails: bool | None = False) -> str:
         return self.run_in(folder, sys.executable, str(ROOT / script), *args, fails=fails)
 
     def repo(self, name: str) -> Path:
@@ -52,3 +64,14 @@ class RepoTest(unittest.TestCase):
         self.git(folder, "add", "-A")
         self.git(folder, "commit", "-q", "--allow-empty", "-m", message)
         return self.git(folder, "rev-parse", "HEAD")
+
+    def project(self, files: dict[str, str]) -> None:
+        """A pushed repository in `self.main`, and the branch `feat/x` in `self.work`."""
+        self.remote = self.temp / "remote.git"
+        self.git(self.temp, "init", "-q", "--bare", "-b", "main", str(self.remote))
+        self.main = self.repo("main")
+        self.commit(self.main, files)
+        self.git(self.main, "remote", "add", "origin", str(self.remote))
+        self.git(self.main, "push", "-q", "-u", "origin", "main")
+        self.work = self.temp / "work"
+        self.git(self.main, "worktree", "add", "-q", "-b", "feat/x", str(self.work))
