@@ -11,6 +11,13 @@ Coding standards, for Rust so far, and five Claude Code skills: three review cod
   - `implement` builds a plan you agreed to, has `review` and `review-standard` fix it, and asks before the merge. With `auto`, it merges and pushes when nothing is left to decide.
   - `implement-status` shows where that work stands, as a table with a row per step, from what `implement` recorded and what git and CI say. `implement` ends with it.
 
+  They leave what needs no judgment to Python scripts:
+  - `review/scope.py` lists what a review covers: the files, the crates that hold or embed them, and the crates that depend on those.
+  - `implement/merge.py` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
+  - `implement/repeat_test.py` runs a Rust test many times, alone and beside others, to tell whether it fails at random.
+  - `implement-status/status.py` runs the checks, records each step, and draws the table.
+  - `shared/` holds what they have in common.
+
 ## Use it in a project
 
 1. Copy the standards and the skills into the project, as "Copy or update" below says.
@@ -30,6 +37,7 @@ Coding standards, for Rust so far, and five Claude Code skills: three review cod
 ## Copy or update
 
 [standards/update.py](standards/update.py) copies everything, staged and ready to commit: `standards/` into `docs/standards/`, itself included, and `skills/` into `.claude/skills/`.
+A project that keeps skills in `.agents/skills/` too, for other agents, gets a link there to each skill.
 It needs git and Python 3.11 or later. The first time, from the project's root:
 
 ```sh
@@ -51,12 +59,13 @@ python3 docs/standards/update.py --check  # says when main has a newer version
 
 ## Work on this repository
 
-`python3 -B -m unittest discover -s tests` runs the tests of the scripts, in throwaway git repositories.
+`python3 -B -m unittest discover -s tests` runs the tests of the scripts, in throwaway git repositories. Those of the Rust scripts need cargo.
+A branch is squash-merged: `python3 skills/implement/merge.py <branch>`.
 
 ## License
 
 - The `just` recipes are under the [MIT license](standards/just/LICENSE.txt).
 - The Rust standard is under [CC BY 4.0](standards/rust/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-- The skills and `standards/update.py` are under the MIT license, in each skill's `LICENSE.txt`.
+- The skills and `standards/update.py` are under the MIT license, in the `LICENSE.txt` of each folder of `skills/`.
 
 Each license file sits inside the folder it covers, so a copy of the folder keeps it.
