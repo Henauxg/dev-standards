@@ -11,7 +11,7 @@ Coding standards, for Rust so far, and five Claude Code skills: three review cod
   - `implement-status` shows where that work stands, as a table with a row per step, from what `implement` recorded and what git and CI say. `implement` ends with it.
 
   They leave what needs no judgment to Python scripts:
-  - `review/scope.py` lists what a review covers: the files, the crates they are in, and the crates that depend on those.
+  - `review/scope.py` lists what a review covers: the files, the crates that hold or embed them, and the crates that depend on those.
   - `implement/merge.py` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
   - `implement/repeat_test.py` runs a Rust test many times, alone and beside others, to tell whether it fails at random.
   - `implement-status/status.py` runs the checks, records each step, and draws the table.

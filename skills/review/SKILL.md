@@ -66,6 +66,9 @@ target, without one for the current branch. It needs Python 3.11 or later.
 
 Read each changed file in full, not only the diff. Find the code that depends
 on what changed: search for the names of changed functions, types and fields.
+The script sees which crates depend on which, not what they use: a crate that
+starts a program, reads a file as it runs or receives a message depends on it
+too, and only reading finds that.
 
 ## 3. Run what can run
 

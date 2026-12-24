@@ -55,7 +55,7 @@ class ScopeTest(RepoTest):
         self.commit(self.work, {"tricky": "++ b/tricky\n@@ -1 +1 @@\nlast\n"})
 
         said = self.scope()
-        self.assertIn("- crates/base/src/other.rs (renamed)", said)
+        self.assertIn("- crates/base/src/other.rs (renamed from ", said)
         self.assertIn("- docs/notes.md (deleted)", said)
         self.assertIn("- tricky (added, 3 new or changed lines)", said)
 
@@ -70,3 +70,58 @@ class ScopeTest(RepoTest):
         self.assertIn("Crates: apart", self.scope("HEAD~1..HEAD"))
         self.assertIn("check out", self.script(self.main, SCRIPT, "feat/x"))
         self.assertIn("nothing-such is no path", self.scope("nothing-such", fails=True))
+
+    def crates(self, title: str = "Crates") -> list[str]:
+        lines = [line for line in self.scope().splitlines() if line.startswith(f"{title}: ")]
+        return lines[0].removeprefix(f"{title}: ").split(", ") if lines else []
+
+    def test_a_file_that_moved_counts_for_both_crates(self) -> None:
+        self.git(self.work, "mv", "crates/base/src/part.rs", "crates/apart/src/part.rs")
+        self.commit(self.work, {})
+
+        self.assertIn("apart/src/part.rs (renamed from crates/base/src/part.rs)", self.scope())
+        self.assertEqual(self.crates(), ["apart", "base"])
+
+    def test_a_file_that_a_crate_embeds_counts_for_it(self) -> None:
+        code = (
+            'const NOTES: &str = include_str!("../../../docs/notes.md");\n'
+            "const MORE: &str = include_str!(concat!(\n"
+            '    env!("CARGO_MANIFEST_DIR"),\n    "/../../docs/more.md"\n));\n'
+        )
+        self.commit(self.main, {"crates/top/src/lib.rs": code, "docs/more.md": "more\n"})
+        self.git(self.main, "push", "-q")
+        self.git(self.work, "merge", "-q", "--ff-only", "main")
+
+        for path in ("docs/notes.md", "docs/more.md"):
+            (self.work / path).write_text("new\n", encoding="utf-8")
+            self.assertEqual(self.crates(), ["top"], path)
+            self.git(self.work, "restore", path)
+
+    def test_a_crate_outside_the_workspace_that_depends_on_one(self) -> None:
+        needs = '[dependencies]\nbase = { path = ".." }'
+        fuzz = crate("base-fuzz").replace("[dependencies]", needs)
+        self.commit(
+            self.main,
+            {
+                "crates/base/fuzz/Cargo.toml": fuzz + "\n[workspace]\n",
+                "crates/base/fuzz/src/lib.rs": "",
+            },
+        )
+        self.git(self.main, "push", "-q")
+        self.git(self.work, "merge", "-q", "--ff-only", "main")
+        self.commit(self.work, {"crates/base/src/lib.rs": "// new\n"})
+
+        self.assertEqual(self.crates("Depend on them"), ["base-fuzz", "middle", "top"])
+
+    def test_what_every_crate_builds_with_is_said(self) -> None:
+        self.assertNotIn("Every crate", self.scope())
+        self.commit(self.work, {"rust-toolchain.toml": '[toolchain]\nchannel = "stable"\n'})
+
+        self.assertIn("Every crate below it builds with rust-toolchain.toml", self.scope())
+
+    def test_a_manifest_that_cargo_cannot_read_is_said(self) -> None:
+        self.commit(self.work, {"old/Cargo.toml": "[package\n", "crates/top/src/lib.rs": "// x\n"})
+
+        said = self.scope()
+        self.assertIn("Cargo cannot read old/Cargo.toml", said)
+        self.assertEqual(self.crates(), ["top"])
