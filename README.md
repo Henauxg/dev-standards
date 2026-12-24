@@ -3,6 +3,7 @@
 Coding standards, for Rust so far, and five Claude Code skills: three review code with them, one takes a plan from agreed to merged, and one shows how far it got.
 
 - [standards/rust/](standards/rust/README.md) says how Rust code is organized, designed, written and documented. Its `rustfmt.toml` and `clippy.toml` apply the rules that tools can check.
+- [standards/just/](standards/just/README.md) holds the `just` recipes that Rust projects share, such as `just check`, and the rules for a project's own.
 - [skills/](skills/) holds the skills:
   - `review` looks for bugs and security holes. With `fix`, it fixes each one with a test.
   - `review-standard` checks Rust code against the standard. With `fix`, it makes the code follow it.
@@ -31,6 +32,7 @@ Coding standards, for Rust so far, and five Claude Code skills: three review cod
 4. Add the lints that implementation.md lists under "Panics" to the workspace's `Cargo.toml`, as `[workspace.lints.clippy]`.
 5. Name the standard's folder in the project's `AGENTS.md` or `CLAUDE.md`, so that agents and the skills find it.
    Say there how to branch, check and merge too: `implement` follows it.
+6. Import the shared recipes in the project's `justfile`, as [standards/just/](standards/just/README.md) says.
 
 ## Copy or update
 
@@ -62,6 +64,7 @@ A branch is squash-merged: `python3 skills/implement/merge.py <branch>`.
 
 ## License
 
+- The `just` recipes are under the [MIT license](standards/just/LICENSE.txt).
 - The Rust standard is under [CC BY 4.0](standards/rust/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - The skills and `standards/update.py` are under the MIT license, in the `LICENSE.txt` of each folder of `skills/`.
 
