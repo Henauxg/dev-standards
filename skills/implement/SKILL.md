@@ -55,13 +55,18 @@ which `/review` uses. Each one's `--help` says what it takes.
 
 ## 1. Read how the project works
 
-Its `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` says how to branch, check,
-commit and merge. Those rules come before the ones below, which fill in what
-the project does not say:
+`docs/standards/develop.md`, where the project has it, holds the rules for every
+change: who decides, and how to write commits, comments and docs. The project's
+`AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` adds its own. Those rules come
+before the ones below, which fill in what the project does not say:
 
-- one branch per plan, from an up to date default branch, in its own worktree
-  when other sessions may use the checkout;
-- the checks are those its CI runs, as far as this machine can;
+- one branch per plan, `feat/<topic>`, `fix/<topic>` or `docs/<topic>`, in its own
+  worktree, from the default branch as `origin` has it now, since the local one
+  can be behind:
+  `git fetch origin`, then
+  `git worktree add --no-track -b <branch> ../<project>-<topic> origin/main`;
+- the checks are `just check`, or else those its CI runs, as far as this machine
+  can;
 - a branch is squash-merged: one commit per plan on the default branch, whose
   message says what the change does.
 
@@ -137,8 +142,12 @@ records the merge, and removes the branch and its worktree. It stops before it
 changes anything when files are uncommitted, when the default branch moved, or
 when a step is not done. Give the message with `-F <file>` when the branch has
 several commits. Pass `--unfinished` only when the user agreed to merge without
-the steps it names. When the project merges in another way, such as through a
-pull request, follow the project instead.
+the steps it names.
+
+A plan with a pull request is merged the same way, not with GitHub's button or
+`gh pr merge`: then close the pull request with a comment that names the commit,
+and delete its branch on `origin`. When the project says to merge in another way,
+follow the project instead.
 
 Remove only the branch and the worktree of this plan, once the merge is pushed
 and nothing in them is uncommitted. Never force-push.
