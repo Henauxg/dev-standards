@@ -53,7 +53,7 @@ A recipe or a variable in the project's `justfile` replaces the shared one of th
 ## Rules for every recipe
 
 1. **The same job has the same name in every project**: `check`, `fmt`, `test`, `clippy`, `docs`, and `run` for the app.
-2. **`just check` runs everything CI checks**, as far as one machine can. When it passes, CI should too.
+2. **`just check` runs every CI check that one machine can run.** CI can do more, such as builds and tests on other systems, so it can still fail after `check` passes.
 3. **A check changes no tracked file.** Only `fmt` rewrites code.
 4. **A missing tool fails the check.** A check that a system cannot run says so in one line.
 5. **`check-fast` is optional**, for when `check` takes minutes. Its comment says what it leaves out.
