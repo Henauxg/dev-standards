@@ -55,20 +55,17 @@ which `/review` uses. Each one's `--help` says what it takes.
 
 ## 1. Read how the project works
 
-`docs/standards/develop.md`, where the project has it, holds the rules for every
-change: who decides, and how to write commits, comments and docs. The project's
-`AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md` adds its own. Those rules come
-before the ones below, which fill in what the project does not say:
+Read `docs/standards/develop.md`, the rules for every change, and the project's
+`AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md`, which come before this skill.
 
-- one branch per plan, `feat/<topic>`, `fix/<topic>` or `docs/<topic>`, in its own
-  worktree, from the default branch as `origin` has it now, since the local one
-  can be behind:
-  `git fetch origin`, then
-  `git worktree add --no-track -b <branch> ../<project>-<topic> origin/main`;
-- the checks are `just check`, or else those its CI runs, as far as this machine
-  can;
-- a branch is squash-merged: one commit per plan on the default branch, whose
-  message says what the change does.
+Unless they say otherwise, name the plan's branch `feat/<topic>`, `fix/<topic>` or
+`docs/<topic>`, and start it from `origin`, since the local default branch can be
+behind:
+
+```sh
+git fetch origin
+git worktree add --no-track -b <branch> ../<project>-<topic> origin/main
+```
 
 ## 2. Settle what to build
 
@@ -150,7 +147,7 @@ and delete its branch on `origin`. When the project says to merge in another way
 follow the project instead.
 
 Remove only the branch and the worktree of this plan, once the merge is pushed
-and nothing in them is uncommitted. Never force-push.
+and nothing in them is uncommitted.
 
 Never sit waiting for CI, before the merge or after it: the checks that ran here
 are what a merge needs. After the push, watch CI in the background when the
