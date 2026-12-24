@@ -31,9 +31,10 @@ def git(*args: str, stdin: str | None = None, timeout: float | None = None) -> s
     try:
         done = subprocess.run(
             ["git", *args],
-            input=stdin,
+            # As bytes: in text mode, Windows ends the lines with \r\n, and git takes the \r as part
+            # of each path.
+            input=None if stdin is None else stdin.encode(),
             capture_output=True,
-            encoding="utf-8",
             timeout=timeout,
             env={**os.environ, "GIT_TERMINAL_PROMPT": "0"},
         )
@@ -42,8 +43,8 @@ def git(*args: str, stdin: str | None = None, timeout: float | None = None) -> s
     except subprocess.TimeoutExpired as error:
         raise UpdateError(f"git {args[0]} took too long") from error
     if done.returncode != 0:
-        raise UpdateError(done.stderr.strip() or f"git {args[0]} failed")
-    return done.stdout
+        raise UpdateError(done.stderr.decode(errors="replace").strip() or f"git {args[0]} failed")
+    return done.stdout.decode()
 
 
 def files_of(commit: str) -> dict[str, list[str]]:
