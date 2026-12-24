@@ -1,18 +1,19 @@
-# Rust standard
+# Dev standards
 
-A coding standard for Rust, and four Claude Code skills: three review code with it, and one takes a plan from agreed to merged.
+Coding standards, for Rust so far, and five Claude Code skills: three review code with them, one takes a plan from agreed to merged, and one shows how far it got.
 
-- [standard/](standard/README.md) says how Rust code is organized, designed, written and documented. Its `rustfmt.toml` and `clippy.toml` apply the rules that tools can check.
+- [standards/rust/](standards/rust/README.md) says how Rust code is organized, designed, written and documented. Its `rustfmt.toml` and `clippy.toml` apply the rules that tools can check.
 - [skills/](skills/) holds the skills:
   - `review` looks for bugs and security holes. With `fix`, it fixes each one with a test.
   - `review-standard` checks Rust code against the standard. With `fix`, it makes the code follow it.
   - `review-architecture` reviews a crate's design, and proposes a plan to discuss before anything changes.
   - `implement` builds a plan you agreed to, has `review` and `review-standard` fix it, and asks before the merge. With `auto`, it merges and pushes when nothing is left to decide.
+  - `implement-status` shows where that work stands, as a table with a row per step, from what `implement` recorded and what git and CI say. `implement` ends with it.
 
 ## Use it in a project
 
-1. Copy `standard/` into the project, such as into `docs/standards/rust/`, and copy the folders of `skills/` into `.claude/skills/`. The commands in "Copy or update" below do it.
-2. Copy `standard/rustfmt.toml` to the workspace root, or link to it. Its settings need nightly rustfmt (`cargo +nightly fmt`). The code itself builds on stable Rust.
+1. Copy the standards and the skills into the project, as "Copy or update" below says.
+2. Copy `docs/standards/rust/rustfmt.toml` to the workspace root, or link to it. Its settings need nightly rustfmt (`cargo +nightly fmt`). The code itself builds on stable Rust.
 3. Point Clippy at `clippy.toml`, in `.cargo/config.toml`:
 
    ```toml
@@ -26,25 +27,33 @@ A coding standard for Rust, and four Claude Code skills: three review code with 
 
 ## Copy or update
 
-Run these commands from the project's root, with a tag, a branch or a full commit hash of this repository.
-They work in sh and in PowerShell, and copy to the folders of step 1:
+[standards/update.py](standards/update.py) copies everything, staged and ready to commit: `standards/` into `docs/standards/`, itself included, and `skills/` into `.claude/skills/`.
+It needs git and Python 3.11 or later. The first time, from the project's root:
 
 ```sh
-git fetch https://github.com/Henauxg/rust-standard <ref>
-git rm -r -q -f --ignore-unmatch docs/standards/rust .claude/skills/review .claude/skills/review-standard .claude/skills/review-architecture .claude/skills/implement
-git read-tree --prefix=docs/standards/rust/ -u FETCH_HEAD:standard
-git read-tree --prefix=.claude/skills/review/ -u FETCH_HEAD:skills/review
-git read-tree --prefix=.claude/skills/review-standard/ -u FETCH_HEAD:skills/review-standard
-git read-tree --prefix=.claude/skills/review-architecture/ -u FETCH_HEAD:skills/review-architecture
-git read-tree --prefix=.claude/skills/implement/ -u FETCH_HEAD:skills/implement
+curl -fsSL https://raw.githubusercontent.com/Henauxg/dev-standards/main/standards/update.py | python3 -
 ```
 
-The copy is staged, ready to commit.
-The next update replaces the copy whole, so make a change in this repository first.
+In PowerShell: `irm https://raw.githubusercontent.com/Henauxg/dev-standards/main/standards/update.py | python -`.
+
+Afterwards, the project has the script:
+
+```sh
+python3 docs/standards/update.py          # main, or a tag, a branch or a full commit hash
+python3 docs/standards/update.py --check  # says when main has a newer version
+```
+
+- `/implement-status` runs the check too, so each run of `/implement` says when an update waits.
+- An update replaces the copy whole, and removes what this repository dropped. Make a change in this repository first: the script stops when the project changed its copy.
+- `docs/standards/dev-standards.json` keeps the version and the files copied.
+
+## Work on this repository
+
+`python3 -B -m unittest discover -s tests` runs the tests of the scripts, in throwaway git repositories.
 
 ## License
 
-- The standard is under [CC BY 4.0](standard/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-- The skills are under the MIT license, in each skill's `LICENSE.txt`.
+- The Rust standard is under [CC BY 4.0](standards/rust/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- The skills and `standards/update.py` are under the MIT license, in each skill's `LICENSE.txt`.
 
 Each license file sits inside the folder it covers, so a copy of the folder keeps it.
