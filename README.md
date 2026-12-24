@@ -62,6 +62,7 @@ python3 docs/standards/update.py --check  # says when main has a newer version
 
 - `/implement-status` runs the check too, so each run of `/implement` says when an update waits.
 - An update replaces the copy whole, and removes what this repository dropped. Make a change in this repository first: the script stops when the project changed its copy.
+- It reminds you of the line for `AGENTS.md` (step 5 above) until the project has it.
 - `docs/standards/dev-standards.json` keeps the version and the files copied.
 
 ## Work on this repository

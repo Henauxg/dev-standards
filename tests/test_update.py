@@ -90,6 +90,19 @@ class UpdateTest(RepoTest):
         (folder / name).symlink_to(f"../../.claude/skills/{name}")
         self.commit(self.project, {})
 
+    def test_it_reminds_of_the_line_that_has_agents_read_the_rules(self) -> None:
+        self.assertNotIn("AGENTS.md", self.update("--force"))
+        self.commit(self.source, {"standards/develop.md": "rules\n"})
+        self.assertIn("read @docs/standards/develop.md", self.update("--force"))
+        self.assertIn("read @docs/standards/develop.md", self.update("--force"))
+
+        for name in ("AGENTS.md", "CLAUDE.md"):
+            with self.subTest(name):
+                line = "Before anything else, read @docs/standards/develop.md and follow it.\n"
+                (self.project / name).write_text(line, encoding="utf-8")
+                self.assertNotIn("@docs", self.update("--force"))
+                (self.project / name).unlink()
+
     def test_a_project_without_agents_skills_gets_no_links(self) -> None:
         self.copied()
 
