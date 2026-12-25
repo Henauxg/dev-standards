@@ -26,6 +26,7 @@ project, and replace the variable with the path of this skill's folder.
 
 If no implementation is recorded but there is one in this conversation, create the
 same table from the conversation, with these rows: Implement, Checks, Review,
-Review style, Merge and CI. Describe each step in a few words. If nothing shows
-that a step was done, mark it ⏳ with "not known". If there is no implementation in
-the conversation either, say so in one line.
+Review standard, Review documentation (only if the documentation was reviewed),
+Merge and CI. Describe each step in a few words. If nothing shows that a step was
+done, mark it ⏳ with "not known". If there is no implementation in the
+conversation either, say so in one line.

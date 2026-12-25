@@ -37,7 +37,7 @@ class MergeLoopTest(RepoTest):
         """A plan with every step done but the checks."""
         self.script(self.work, STATUS, "start", "Better code")
         self.commit(self.work, files, "Better code")
-        for step in ("implement", "review", "review-style"):
+        for step in ("implement", "review", "review-standard"):
             self.script(self.work, STATUS, "set", step, "done")
 
     def theirs(self, name: str = "theirs", text: str = "x\n") -> str:
@@ -157,7 +157,7 @@ class MergeLoopTest(RepoTest):
         self.built({"code": "new\n"})
         self.script(self.work, STATUS, "run", "checks", "--", "just", "check")
         self.commit(self.work, {"code": "newer\n"}, "Better code")
-        for step in ("review", "review-style"):
+        for step in ("review", "review-standard"):
             self.script(self.work, STATUS, "set", step, "done")
         self.move_main()
         message = self.temp / "message"
@@ -203,7 +203,7 @@ class MergeLoopTest(RepoTest):
     def test_a_step_that_is_not_done_stops_it_before_the_checks(self) -> None:
         self.built({"code": "new\n"})
         self.script(self.work, STATUS, "set", "review", "waiting")
-        self.script(self.work, STATUS, "set", "review-style", "waiting")
+        self.script(self.work, STATUS, "set", "review-standard", "waiting")
 
         self.assertIn("Review: ", self.loop(fails=True))
         self.assertEqual(self.asked(), [])
@@ -319,7 +319,7 @@ class TurnTest(RepoTest):
     def built(self, folder: Path, title: str) -> None:
         self.script(folder, STATUS, "start", title)
         self.commit(folder, {title: "new\n"}, title)
-        for step in ("implement", "review", "review-style"):
+        for step in ("implement", "review", "review-standard"):
             self.script(folder, STATUS, "set", step, "done")
 
     def let_go(self, *branches: str) -> None:
@@ -435,7 +435,7 @@ class TurnTest(RepoTest):
         self.hold()
         second = self.wait_behind("feat/y", "second")
         self.script(self.work_y, STATUS, "set", "review", "waiting")
-        self.script(self.work_y, STATUS, "set", "review-style", "waiting")
+        self.script(self.work_y, STATUS, "set", "review-standard", "waiting")
         self.let_go("feat-x", "feat-y")
 
         self.assertEqual(second.wait(60), 1)
@@ -446,7 +446,7 @@ class TurnTest(RepoTest):
         self.hold()
         second = self.wait_behind("feat/y", "second")
         self.commit(self.work_y, {"more": "new\n"}, "Add more")
-        for step in ("implement", "review", "review-style"):
+        for step in ("implement", "review", "review-standard"):
             self.script(self.work_y, STATUS, "set", step, "done")
         self.let_go("feat-x", "feat-y")
 

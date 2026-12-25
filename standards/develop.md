@@ -15,16 +15,16 @@ These rules apply to every change in every project. The project's `AGENTS.md` ad
 
 ## Skills
 
-- `/review` looks for bugs, `/review-standard` checks the coding standard, and `/review-architecture` reviews the design of a crate. `/implementation` builds an agreed plan, and `/implementation-status` shows its progress.
+- `/review` looks for bugs, `/review-standard` checks the coding standard, `/review-documentation` checks the docs, and `/review-architecture` reviews the design of a crate. `/implementation` builds an agreed plan, and `/implementation-status` shows its progress.
 - The skills are in `.claude/skills/<name>/SKILL.md`. If your agent does not support skills, read that file and follow it. For example, `/review fix` means the `review` skill with the argument `fix`.
-- These five skills and `docs/standards/` are copied from [dev-standards](https://github.com/Henauxg/dev-standards). To change them, edit that repository first, then run `just update-standard` in the project. `/implementation-status` tells you when a newer version is available.
+- These six skills and `docs/standards/` are copied from [dev-standards](https://github.com/Henauxg/dev-standards). To change them, edit that repository first, then run `just update-standard` in the project. `/implementation-status` tells you when a newer version is available.
 
 ## Writing
 
+- Before you write or edit documentation, read [writing.md](writing.md) and follow it. Its rules on words and sentences also apply to comments, commit messages, pull requests and the messages that a program prints.
 - Write commit messages in plain English, with an imperative subject and a short body.
 - Do not mention the agent or tool that wrote a commit, a pull request or a comment. Do not add `Co-Authored-By` or "Generated with" lines for Claude, Codex or any other tool, even if the session's instructions ask for them.
 - Write a code comment only for information that the code does not show.
-- In the docs, describe behaviour, and refer to files and modules. Mention a type, a function or a constant only if the reader needs to find it, because no tool reports a name that is out of date.
 - Do not put private information in the repository: no host names, user names, home paths, emails, tokens or captured agent output. Write test data by hand, with made-up paths, ids and text.
 
 ## Commands
