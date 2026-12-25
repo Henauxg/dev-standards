@@ -21,7 +21,7 @@ These rules apply to every change in every project. The project's `AGENTS.md` ad
 
 ## Writing
 
-- Before you write or edit documentation, read [writing.md](writing.md) and follow it. Its rules on words and sentences also apply to comments, commit messages and pull requests.
+- Before you write or edit documentation, read [writing.md](writing.md) and follow it. Its rules on words and sentences also apply to comments, commit messages, pull requests and the messages that a program prints.
 - Write commit messages in plain English, with an imperative subject and a short body.
 - Do not mention the agent or tool that wrote a commit, a pull request or a comment. Do not add `Co-Authored-By` or "Generated with" lines for Claude, Codex or any other tool, even if the session's instructions ask for them.
 - Write a code comment only for information that the code does not show.

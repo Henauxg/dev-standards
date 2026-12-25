@@ -43,7 +43,8 @@ implementation_status.py set merge waiting "waits for your answer"
 ```
 
 - Record a step when it is finished and its work is committed. If the code changes
-  afterwards, the script asks for the checks and the reviews again.
+  afterwards, the script asks for the checks and the reviews again. The fixes of a
+  later review do not make it ask for an earlier one.
 - Run each check command with a separate `run`, so that the table shows the
   results. Use `set checks` only for a known failure (step 5):
   `implementation_status.py set checks done "1 known failure: <test>"`.
@@ -102,8 +103,10 @@ When the plan is built and its checks pass, run these reviews:
 1. `/review`.
 2. `/review-standard`, if the change has Rust or Python code. Start it after you
    commit the fixes from the first review.
-3. `/review-documentation`, if the change adds or edits documentation. Start it
-   last, because the fixes of the other reviews can also change the docs.
+3. `/review-documentation`, if the change adds or edits documentation, or changes
+   something that the documentation describes, such as a command, an option or a
+   default value. Start it last, because the fixes of the other reviews can also
+   change the docs.
 
 Use a new agent for each review, and run them one after the other. A new agent has
 not seen the work, so it can find mistakes that the session that wrote the code
@@ -129,7 +132,8 @@ Do a review yourself, with its `fix` argument, if the session cannot start an ag
 or if the part of the change that it covers is only a few lines with an obvious
 effect.
 
-If the change has no code, skip the first two reviews and record them with `skip`.
+If the change has no code, skip the first two reviews. Record `review` and
+`review-style` with `skip` if you do not run them.
 
 Sort the problems that remain after the reviews:
 

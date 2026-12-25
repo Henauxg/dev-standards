@@ -66,7 +66,7 @@ later.
 
 Read each changed file completely, in addition to the diff. Find the code that
 depends on the changes by searching for the names of the changed functions, types and
-fields. The script only knows the dependencies between crates. A crate can also
+fields. The script only finds the dependencies between crates. A crate can also
 depend on the changed code by starting a program, reading a file at runtime or
 receiving a message. You can only find these cases by reading the code.
 
@@ -126,8 +126,8 @@ through the code to the output. Check at least:
   queues have a size limit.
 - **Intent:** the code implements every behavior listed in step 1, including each case
   that the spec names. It does not allow anything that the spec forbids.
-- **Tests:** each behavior from step 1 has a test, and so does each edge case above
-  that applies. A test must check a result. Running the code without checking anything
+- **Tests:** each behavior from step 1, and each edge case above that applies, has a
+  test. A test must check a result. Running the code without checking anything
   is not enough. Report a test as missing if it passes for the wrong reason: it has no
   assertion, it only tests a mock, or its input never reaches the branch. If you are
   not sure, make a copy of the code, remove the part that the test covers, and check

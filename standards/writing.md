@@ -6,18 +6,19 @@ The goal is that a reader who is new to the project understands each sentence th
 
 ## Content
 
-- Start a page with what it is about and who needs it. Leave out introductions that only announce what follows, and summaries that repeat it.
-- Write what the reader needs to know or do. Leave out what they can easily see in the code.
-- Explain each fact in one place, and link to it from the other pages.
-- Describe the current state. The history belongs in the commit messages.
+- Start a page with what it is about. Say who needs it if that is not obvious. Leave out introductions that only announce what follows, and summaries that repeat it.
+- Write what the reader needs to know or do. Leave out what they can easily see in the code. Keep the page as short as its content allows.
+- Explain each fact in one place, and link to it from the other pages. A page that is read alone, such as a skill, can repeat what it needs.
+- Describe the current state. The history belongs in the commit messages. This does not apply to a changelog, a decision record or a plan.
 - Give the reason for a rule that a reader could question. One short sentence is usually enough.
 - Check every command, option, path and name against the code before you write it.
-- Refer to files and modules. Mention a type, a function or a constant only if the reader needs to find it, because no tool reports a name that is out of date.
+- Describe behavior, and refer to files and modules. Mention a type, a function or a constant of the project's code only if the reader needs to find it, because no tool reports a name that is out of date.
 
 ## Words
 
 - **Use the usual technical term.** Do not replace it with a paraphrase, even to sound simpler. Write "immutable", "string", "timeout" or "keyword-only" if that is what you mean.
-- **Use the same word for the same thing** on every page. If it is called a "worktree" once, do not call it a "folder" or a "copy" later.
+- **Use common words.** Write "use" instead of "leverage".
+- **Use the same word for the same part of the project** on every page. If something is called a "worktree" once, do not call it a "folder" or a "copy" later.
 - **Do not invent terms.** If you need a term that the reader may not know, explain it the first time you use it.
 - **Do not use metaphors**, such as "code smell", "seam", "lens", "lives in" or "load-bearing". Say what happens.
 - **Use verbs that describe the action.** A script "prints", "deletes" or "returns". It does not "know", "want" or "promise".
@@ -25,22 +26,22 @@ The goal is that a reader who is new to the project understands each sentence th
 
 ## Sentences
 
-- Write complete sentences with a subject and a verb. In a list or a table, short fragments are fine if they all have the same form.
+- Write complete sentences with a subject and a verb. Name the person or the thing that acts: "The script deletes the branch" instead of "The branch is deleted". In a list or a table, short fragments are fine if they all have the same form.
 - Express one idea per sentence. Do not add a second idea after a dash, a semicolon or ", and so does".
 - Give instructions in the imperative: "Run the tests before you commit".
-- Put the condition first: "If the build fails, run it again without `-q`".
-- State a reason with "because", and a purpose with "so that".
+- Put the condition first if the reader must know it before they act: "If the build fails, run it again without `-q`". A short condition, or one with "only if", can follow the instruction.
+- State a reason with "because", and a purpose with "to" or "so that".
 - Say what to do. Add what not to do only if the reader is likely to do it. Avoid the pattern "It is X, not Y".
 - Do not write slogans or build up to a surprise. A sentence that sounds clever is usually harder to understand.
 - Do not use em-dashes.
 
-| Avoid | Write |
-| --- | --- |
-| A value among a few is an `Enum`, not a `str`. | Use an `Enum` instead of a `str` for a value from a fixed set. |
-| A finding is a concrete consequence, not a smell. | A finding must have a specific consequence. |
-| Not after each change, nor before each commit. | You do not need to build it after each change or before each commit. |
-| Style and the coding standard are out of scope: `/review-standard` checks them. | This skill does not check style. Use `/review-standard` for that. |
-| When it stops, nothing was merged. | If the script stops, it has not merged anything. |
+| Rule | Avoid | Write |
+| --- | --- | --- |
+| Usual technical term | A value among a few is an `Enum`, not a `str`. | Use an `Enum` instead of a `str` for a value from a fixed set. |
+| No metaphors | A finding is a concrete consequence, not a smell. | A finding must have a specific consequence. |
+| Complete sentences | Not after each change, nor before each commit. | You do not need to build the APK after each change or before each commit. |
+| One idea per sentence | Style is out of scope: `/review-standard` checks it. | This skill does not check style. Use `/review-standard` for that. |
+| Name what acts | When it stops, nothing was merged. | If the script stops, it has not merged anything. |
 
 ## Structure
 
@@ -52,6 +53,6 @@ The goal is that a reader who is new to the project understands each sentence th
 ## When you edit a page
 
 - Follow the existing structure and terms of the page, unless they are what you want to change.
-- If you only want to improve the wording, keep the meaning. Requirements, conditions, exceptions and numbers must stay the same.
+- If you only want to improve the wording, keep the meaning. Requirements, conditions, exceptions and numbers must stay the same. Words such as "must", "should" and "may" must keep the same strength.
 - If you rename a heading, update the links to it.
 - Read the page again from the start, as a new reader would. Rewrite each sentence that you have to read twice.
