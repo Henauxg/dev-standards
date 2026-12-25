@@ -24,7 +24,7 @@ Coding standards, for Rust so far, and five Claude Code skills: three review cod
 ## Use it in a project
 
 1. Copy the standards and the skills into the project, as "Copy or update" below says.
-2. Copy `docs/standards/rust/rustfmt.toml` to the workspace root, or link to it. Its settings need nightly rustfmt (`cargo +nightly fmt`). The code itself builds on stable Rust.
+2. Copy `docs/standards/rust/rustfmt.toml` to the workspace root. Updates then keep the two the same. Its settings need nightly rustfmt (`cargo +nightly fmt`). The code itself builds on stable Rust.
 3. Point Clippy at `clippy.toml`, in `.cargo/config.toml`:
 
    ```toml
@@ -47,6 +47,7 @@ Coding standards, for Rust so far, and five Claude Code skills: three review cod
 
 [standards/update.py](standards/update.py) copies everything, staged and ready to commit: `standards/` into `docs/standards/`, itself included, and `skills/` into `.claude/skills/`.
 A project that keeps skills in `.agents/skills/` too, for other agents, gets a link there to each skill.
+A `rustfmt.toml` at the project's root that is a copy of the standard's, or a link to it, becomes a copy that each update refreshes. One with the project's own settings stays as it is.
 It needs git and Python 3.11 or later. The first time, from the project's root:
 
 ```sh

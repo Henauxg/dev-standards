@@ -3,6 +3,7 @@ import json
 from repos import RepoTest
 
 MANIFEST = "docs/standards/dev-standards.json"
+SETTINGS = "docs/standards/rust/rustfmt.toml"
 
 
 class UpdateTest(RepoTest):
@@ -132,6 +133,70 @@ class UpdateTest(RepoTest):
         self.assertIn("Commit it", self.update())
         self.git(self.project, "commit", "-q", "-m", "links")
         self.assertIn("Already the same", self.update())
+
+    def link_settings(self) -> None:
+        # Through the index, since Windows lets few users make a link.
+        target = self.temp / "target"
+        target.write_text(SETTINGS, encoding="utf-8")
+        blob = self.git(self.project, "hash-object", "-w", str(target))
+        entry = f"120000,{blob},rustfmt.toml"
+        self.git(self.project, "update-index", "--add", "--cacheinfo", entry)
+        self.git(self.project, "checkout-index", "-f", "rustfmt.toml")
+        self.git(self.project, "commit", "-q", "-m", "link")
+
+    def root_mode(self) -> str:
+        return self.git(self.project, "ls-files", "-s", "rustfmt.toml").split(" ")[0]
+
+    def test_a_link_to_the_settings_becomes_a_copy_that_follows_them(self) -> None:
+        self.commit(self.source, {"standards/rust/rustfmt.toml": "max_width = 100\n"})
+        self.link_settings()
+        self.copied()
+
+        self.assertEqual(self.root_mode(), "100644")
+        self.assertFalse((self.project / "rustfmt.toml").is_symlink())
+        self.assertEqual(self.text("rustfmt.toml"), "max_width = 100\n")
+        self.assertIn("Already the same", self.update())
+
+        self.commit(self.source, {"standards/rust/rustfmt.toml": "max_width = 90\n"})
+        self.copied()
+        self.assertEqual(self.text("rustfmt.toml"), "max_width = 90\n")
+        self.assertEqual(self.git(self.project, "status", "--porcelain"), "")
+
+    def test_the_check_speaks_of_a_link_left_at_the_same_version(self) -> None:
+        self.commit(self.source, {"standards/rust/rustfmt.toml": "max_width = 100\n"})
+        self.copied()
+        self.link_settings()
+
+        self.assertIn("(rustfmt.toml)", self.update("--check"))
+        self.copied()
+        self.assertEqual(self.root_mode(), "100644")
+        self.assertEqual(self.update("--check"), "")
+
+    def test_a_copy_of_the_settings_follows_them(self) -> None:
+        self.commit(self.source, {"standards/rust/rustfmt.toml": "max_width = 100\n"})
+        self.copied()
+        self.commit(self.project, {"rustfmt.toml": "max_width = 100\n"})
+        self.commit(self.source, {"README.md": "y\n"})
+        self.assertEqual(self.update("--check"), "")
+
+        self.commit(self.source, {"standards/rust/rustfmt.toml": "max_width = 90\n"})
+        self.copied()
+        self.assertEqual(self.text("rustfmt.toml"), "max_width = 90\n")
+
+        self.commit(self.project, {"rustfmt.toml": "max_width = 80\n"})
+        self.assertIn("\nrustfmt.toml", self.update(fails=True))
+        self.assertEqual(self.text("rustfmt.toml"), "max_width = 80\n")
+
+    def test_settings_of_the_projects_own_are_left_alone(self) -> None:
+        self.commit(self.source, {"standards/rust/rustfmt.toml": "max_width = 100\n"})
+        self.copied()
+        self.assertFalse((self.project / "rustfmt.toml").exists())
+
+        self.commit(self.project, {"rustfmt.toml": "max_width = 80\n"})
+        self.commit(self.source, {"standards/rust/rustfmt.toml": "max_width = 90\n"})
+        self.copied()
+        self.assertEqual(self.text("rustfmt.toml"), "max_width = 80\n")
+        self.assertNotIn("rustfmt.toml", json.loads(self.text(MANIFEST))["files"])
 
     def test_a_skill_of_the_projects_own_with_the_same_name_is_kept(self) -> None:
         self.copied()
