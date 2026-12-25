@@ -259,7 +259,8 @@ def start(branch: Branch, title: str) -> None:
 
 
 def step_name(step: str) -> str:
-    known = {name.lower(): name for name in (*STEPS, REVIEW_DOCUMENTATION)} | RENAMED
+    named = {name.lower(): name for name in (*STEPS, REVIEW_DOCUMENTATION)}
+    known = {**named, **RENAMED}
     return known.get(step.lower().replace("-", " "), step)
 
 
