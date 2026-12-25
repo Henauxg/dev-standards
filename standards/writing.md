@@ -9,7 +9,7 @@ The goal is that a reader who is new to the project understands each sentence th
 - Start a page with what it is about. Say who needs it if that is not obvious. Leave out introductions that only announce what follows, and summaries that repeat it.
 - Write what the reader needs to know or do. Leave out what they can easily see in the code. Keep the page as short as its content allows.
 - Explain each fact in one place, and link to it from the other pages. A page that is read alone, such as a skill, can repeat what it needs.
-- Describe the current state. The history belongs in the commit messages. This does not apply to a changelog, a decision record or a plan.
+- Describe the current state. The history belongs in the commit messages. This does not apply to a changelog, a decision record, a spec, a design document or a plan.
 - Give the reason for a rule that a reader could question. One short sentence is usually enough.
 - Check every command, option, path and name against the code before you write it.
 - Describe behavior, and refer to files and modules. Mention a type, a function or a constant of the project's code only if the reader needs to find it, because no tool reports a name that is out of date.
@@ -26,7 +26,8 @@ The goal is that a reader who is new to the project understands each sentence th
 
 ## Sentences
 
-- Write complete sentences with a subject and a verb. Name the person or the thing that acts: "The script deletes the branch" instead of "The branch is deleted". In a list or a table, short fragments are fine if they all have the same form.
+- Write complete sentences with a subject and a verb. In a list or a table, short fragments are fine if they all have the same form.
+- If the reader needs to know who or what acts, name it: "The script deletes the branch" instead of "The branch is deleted".
 - Express one idea per sentence. Do not add a second idea after a dash, a semicolon or ", and so does".
 - Give instructions in the imperative: "Run the tests before you commit".
 - Put the condition first if the reader must know it before they act: "If the build fails, run it again without `-q`". A short condition, or one with "only if", can follow the instruction.

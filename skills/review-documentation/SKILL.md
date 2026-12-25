@@ -44,7 +44,8 @@ your system) and the target. Omit the target to review the current branch. For a
 path, the script lists every file in it. Keep only the documentation.
 
 When you review changes, search the rest of the documentation for the names of the
-commands, options, files and steps that changed. These pages may now be outdated.
+commands, options, files and steps that changed. The pages that mention them may now
+be outdated.
 
 Read `writing.md`, then read each page completely.
 
@@ -65,7 +66,9 @@ and the commit messages. If you cannot tell, report the finding as one that need
 decision.
 
 A spec, a design document or a plan can describe something that is not built yet. Do not
-change it to match the code. Report the difference as a finding that needs a decision.
+change it to match the code, and do not report what is only missing from the code. If the
+code does something different from what the page says, report a finding that needs a
+decision.
 
 ## 3. Check the writing
 
@@ -107,7 +110,8 @@ may already have uncommitted changes. With `fix`, repeat these steps:
    words such as "must", "should" and "may" must keep the same strength. Do not rewrite
    sentences that already follow the rules.
 4. **Compare** each page with its saved copy, one sentence at a time:
-   - no rule, condition or exception is missing, added or changed;
+   - no rule, condition or exception is missing, added or changed, except where you
+     corrected an error;
    - code blocks, commands, paths and options are the same, except where you corrected an
      error;
    - links and anchors still work, including links from other pages to a renamed heading.

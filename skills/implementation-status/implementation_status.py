@@ -58,7 +58,7 @@ class State(Enum):
 
 ICONS: Mapping[State, str] = {State.DONE: "✅", State.WAITING: "⏳", State.FAILED: "❌"}
 STEPS = ("Implement", "Checks", "Review", "Review style", "Merge", "CI")
-# Only a plan that changes documentation has this step.
+# Only a plan whose documentation was reviewed has this step.
 REVIEW_DOCS = "Review docs"
 # In the order they run.
 REVIEWS = ("Review", "Review style", REVIEW_DOCS)
