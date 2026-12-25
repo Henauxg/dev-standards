@@ -10,6 +10,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
 
+# Python runs this file when it starts. A program on the path would do on Linux alone: Windows starts
+# no script by its bare name.
+STAND_INS = """
+import pathlib, subprocess, sys
+start = subprocess.Popen.__init__
+
+def start_stand_in(self, command, *args, **options):
+    script = pathlib.Path(__file__).parent / f"{command[0]}.py"
+    if script.exists():
+        command = [sys.executable, str(script), *command[1:]]
+    start(self, command, *args, **options)
+
+subprocess.Popen.__init__ = start_stand_in
+"""
+
 needs_cargo = unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
 
 
@@ -64,6 +79,14 @@ class RepoTest(unittest.TestCase):
         self.git(folder, "add", "-A")
         self.git(folder, "commit", "-q", "--allow-empty", "-m", message)
         return self.git(folder, "rev-parse", "HEAD")
+
+    def stand_in(self, name: str, code: str) -> None:
+        """Has the scripts run this code, `<name>.py` in `self.tools`, in place of the program."""
+        self.tools = self.temp / "tools"
+        self.tools.mkdir()
+        (self.tools / "sitecustomize.py").write_text(STAND_INS, encoding="utf-8")
+        (self.tools / f"{name}.py").write_text(code, encoding="utf-8")
+        self.env["PYTHONPATH"] = str(self.tools)
 
     def project(self, files: dict[str, str]) -> None:
         """A pushed repository in `self.main`, and the branch `feat/x` in `self.work`."""

@@ -1,4 +1,5 @@
 import json
+import os
 
 from repos import RepoTest
 
@@ -85,11 +86,17 @@ class UpdateTest(RepoTest):
     def links(self) -> list[str]:
         return self.git(self.project, "ls-files", "-s", ".agents").splitlines()
 
-    def link(self, name: str) -> None:
-        folder = self.project / ".agents/skills"
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / name).symlink_to(f"../../.claude/skills/{name}")
-        self.commit(self.project, {})
+    def link(self, path: str, to: str) -> None:
+        # Through the index, since Windows lets few users make a link.
+        target = self.temp / "target"
+        target.write_text(to, encoding="utf-8")
+        blob = self.git(self.project, "hash-object", "-w", str(target))
+        self.git(self.project, "update-index", "--add", "--cacheinfo", f"120000,{blob},{path}")
+        self.git(self.project, "checkout-index", "-f", path)
+        self.git(self.project, "commit", "-q", "-m", "link")
+
+    def link_skill(self, name: str) -> None:
+        self.link(f".agents/skills/{name}", f"../../.claude/skills/{name}")
 
     def test_it_reminds_of_the_line_that_has_agents_read_the_rules(self) -> None:
         self.assertNotIn("AGENTS.md", self.update("--force"))
@@ -110,15 +117,18 @@ class UpdateTest(RepoTest):
         self.assertEqual(self.links(), [])
 
     def test_a_project_with_agents_skills_gets_a_link_to_each_skill(self) -> None:
-        self.link("own")
+        self.link_skill("own")
         self.commit(self.source, {"skills/shared/helper.py": "x\n"})
         self.copied()
 
         names = [line.split("\t")[1] for line in self.links()]
         self.assertEqual(names, [".agents/skills/a", ".agents/skills/own"])
         self.assertTrue(all(line.startswith("120000") for line in self.links()))
-        read = self.project / ".agents/skills/a/SKILL.md"
-        self.assertEqual(read.read_text(encoding="utf-8"), "a\n")
+        skill = self.project / ".agents/skills/a"
+        if os.name == "nt" and skill.is_file():
+            # Where it may make no link, Git writes a file that holds the path.
+            skill = skill.parent / skill.read_text(encoding="utf-8")
+        self.assertEqual((skill / "SKILL.md").read_text(encoding="utf-8"), "a\n")
 
         self.git(self.source, "rm", "-q", "-r", "skills/a")
         self.commit(self.source, {"skills/b/SKILL.md": "b\n"})
@@ -128,21 +138,14 @@ class UpdateTest(RepoTest):
 
     def test_a_link_made_by_hand_is_taken_over(self) -> None:
         self.copied()
-        self.link("a")
+        self.link_skill("a")
 
         self.assertIn("Commit it", self.update())
         self.git(self.project, "commit", "-q", "-m", "links")
         self.assertIn("Already the same", self.update())
 
     def link_settings(self) -> None:
-        # Through the index, since Windows lets few users make a link.
-        target = self.temp / "target"
-        target.write_text(SETTINGS, encoding="utf-8")
-        blob = self.git(self.project, "hash-object", "-w", str(target))
-        entry = f"120000,{blob},rustfmt.toml"
-        self.git(self.project, "update-index", "--add", "--cacheinfo", entry)
-        self.git(self.project, "checkout-index", "-f", "rustfmt.toml")
-        self.git(self.project, "commit", "-q", "-m", "link")
+        self.link("rustfmt.toml", SETTINGS)
 
     def root_mode(self) -> str:
         return self.git(self.project, "ls-files", "-s", "rustfmt.toml").split(" ")[0]

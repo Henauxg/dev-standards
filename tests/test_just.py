@@ -80,6 +80,10 @@ class JustTest(RepoTest):
 
     @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
     def test_an_unused_dependency_fails_clippy(self) -> None:
+        version = self.run_in(self.folder, "cargo", "--version").split()[1]
+        if tuple(map(int, version.split(".")[:2])) < (1, 100):
+            self.skipTest(f"cargo finds unused dependencies from 1.100 on, and this is {version}")
+
         def manifest(name: str) -> str:
             return f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2024"\n'
 

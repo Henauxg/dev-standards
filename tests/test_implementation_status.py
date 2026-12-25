@@ -1,5 +1,4 @@
 import json
-import os
 import sys
 
 from repos import RepoTest
@@ -12,19 +11,13 @@ class StatusTest(RepoTest):
     def setUp(self) -> None:
         super().setUp()
         self.project({"code": "".join(f"{line}\n" for line in range(30)), **WORKFLOW})
+        self.stand_in("gh", "")
         self.runs([])
 
     def runs(self, runs: list[dict] | None) -> None:
-        """Puts a `gh` first on the path that lists these runs, or fails without any."""
-        tools = self.temp / "tools"
-        tools.mkdir(exist_ok=True)
-        answer = tools / "answer.py"
+        """Has `gh` list these runs, or fail without any."""
         body = "raise SystemExit(1)" if runs is None else f"print({json.dumps(runs)!r})"
-        answer.write_text(body, encoding="utf-8")
-        gh = tools / "gh"
-        gh.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{answer}"\n', encoding="utf-8")
-        gh.chmod(0o755)
-        self.env["PATH"] = f"{tools}{os.pathsep}{os.environ['PATH']}"
+        (self.tools / "gh.py").write_text(body, encoding="utf-8")
 
     def status(self, *args: str, fails: bool = False) -> str:
         return self.script(self.work, SCRIPT, *args, fails=fails)

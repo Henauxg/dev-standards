@@ -35,13 +35,7 @@ class MergeLoopTest(RepoTest):
     def setUp(self) -> None:
         super().setUp()
         self.project({"code": "old\n", "shared": "one\n"})
-        self.tools = self.temp / "tools"
-        self.tools.mkdir()
-        (self.tools / "just.py").write_text(JUST, encoding="utf-8")
-        just = self.tools / "just"
-        just.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{just}.py" "$@"\n', encoding="utf-8")
-        just.chmod(0o755)
-        self.env["PATH"] = f"{self.tools}{os.pathsep}{os.environ['PATH']}"
+        self.stand_in("just", JUST)
         self.other = self.temp / "other"
         self.git(self.temp, "clone", "-q", str(self.remote), str(self.other))
         self.just({})
