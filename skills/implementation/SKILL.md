@@ -37,16 +37,16 @@ implementation_status.py start "<the plan, in a few words>"  # once its branch e
 implementation_status.py set implement done "4 of 4 points"
 implementation_status.py run checks -- just check  # runs it, and records how it went
 implementation_status.py set review done "3 bugs fixed"
-implementation_status.py set review-style done "nothing to fix"
-implementation_status.py set review-docs done "2 sentences fixed"
+implementation_status.py set review-standard done "nothing to fix"
+implementation_status.py set review-documentation done "2 sentences fixed"
 implementation_status.py set merge waiting "waits for your answer"
 ```
 
 - Record a step when it is finished and its work is committed. If the code changes
   afterwards, the script asks for the checks and the reviews again. The fixes of a
   later review do not make it ask for an earlier one. If you change the code
-  after its reviews, run them again before you record `review-docs`, because the
-  script cannot tell such a change from a fix to the docs.
+  after its reviews, run them again before you record `review-documentation`,
+  because the script cannot tell such a change from a fix to the docs.
 - Run each check command with a separate `run`, so that the table shows the
   results. Use `set checks` only for a known failure (step 5):
   `implementation_status.py set checks done "1 known failure: <test>"`.
@@ -135,7 +135,7 @@ or if the part of the change that it covers is only a few lines with an obvious
 effect.
 
 If the change has no code, skip the first two reviews. Record `review` and
-`review-style` with `skip` if you do not run them.
+`review-standard` with `skip` if you do not run them.
 
 Sort the problems that remain after the reviews:
 

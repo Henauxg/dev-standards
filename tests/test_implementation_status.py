@@ -37,7 +37,7 @@ class StatusTest(RepoTest):
         """A plan with every step before the merge done."""
         self.status("start", "Better x")
         self.commit(self.work, {"new": "x\n"})
-        for step in ("implement", "checks", "review", "review-style"):
+        for step in ("implement", "checks", "review", "review-standard"):
             self.status("set", step, "done", f"{step} went well")
 
     def merged(self) -> str:
@@ -51,7 +51,7 @@ class StatusTest(RepoTest):
         self.status("start", "Better x")
 
         waits = dict.fromkeys(
-            ["Implement", "Checks", "Review", "Review style", "Merge"], "⏳ not started"
+            ["Implement", "Checks", "Review", "Review standard", "Merge"], "⏳ not started"
         )
         self.assertEqual(self.rows(), {**waits, "CI": "⏳ after the push"})
         self.assertIn("**Better x** (`feat/x`)", self.status())
@@ -66,12 +66,12 @@ class StatusTest(RepoTest):
         self.assertEqual(rows["Implement"], "✅ implement went well")
         self.assertEqual(rows["Checks"], "⏳ run again: the code changed since")
         self.assertEqual(rows["Review"], "⏳ one more pass: the code changed since")
-        self.assertEqual(rows["Review style"], "⏳ one more pass: the code changed since")
+        self.assertEqual(rows["Review standard"], "⏳ one more pass: the code changed since")
 
     def test_the_style_reviews_fixes_do_not_ask_for_the_first_review_again(self) -> None:
         self.built()
         self.commit(self.work, {"new": "styled\n"})
-        self.status("set", "review style", "done", "1 fix")
+        self.status("set", "review standard", "done", "1 fix")
 
         rows = self.rows()
         self.assertEqual(rows["Review"], "✅ review went well")
@@ -80,29 +80,43 @@ class StatusTest(RepoTest):
     def test_the_docs_reviews_fixes_do_not_ask_for_the_code_reviews_again(self) -> None:
         self.built()
         self.commit(self.work, {"README.md": "clearer\n"})
-        self.status("set", "review-docs", "done", "1 fix")
+        self.status("set", "review-documentation", "done", "1 fix")
 
         rows = self.rows()
         self.assertEqual(rows["Review"], "✅ review went well")
-        self.assertEqual(rows["Review style"], "✅ review-style went well")
-        self.assertEqual(rows["Review docs"], "✅ 1 fix")
+        self.assertEqual(rows["Review standard"], "✅ review-standard went well")
+        self.assertEqual(rows["Review documentation"], "✅ 1 fix")
         steps = list(rows)
-        self.assertEqual(steps[steps.index("Review style") + 1], "Review docs")
+        self.assertEqual(steps[steps.index("Review standard") + 1], "Review documentation")
 
     def test_a_change_after_the_docs_review_asks_for_every_review_again(self) -> None:
         self.built()
-        self.status("set", "review-docs", "done", "nothing to fix")
+        self.status("set", "review-documentation", "done", "nothing to fix")
         self.commit(self.work, {"new": "y\n"})
 
         again = "⏳ one more pass: the code changed since"
         rows = self.rows()
-        for step in ("Review", "Review style", "Review docs"):
+        for step in ("Review", "Review standard", "Review documentation"):
             self.assertEqual(rows[step], again)
 
         self.status("set", "review", "done", "nothing new")
         rows = self.rows()
         self.assertEqual(rows["Review"], "✅ nothing new")
-        self.assertEqual(rows["Review style"], again)
+        self.assertEqual(rows["Review standard"], again)
+
+    def test_a_plan_with_the_old_name_of_a_step_goes_on(self) -> None:
+        self.built()
+        text = self.record().read_text(encoding="utf-8")
+        old = text.replace('"Review standard"', '"Review style"')
+        self.assertNotEqual(old, text)
+        self.record().write_text(old, encoding="utf-8")
+
+        rows = self.rows()
+        self.assertEqual(rows["Review standard"], "✅ review-standard went well")
+        self.assertNotIn("Review style", rows)
+
+        self.status("set", "review-style", "done", "again")
+        self.assertEqual(self.rows()["Review standard"], "✅ again")
 
     def test_main_merged_in_asks_for_the_checks_only(self) -> None:
         self.built()
@@ -176,16 +190,16 @@ class StatusTest(RepoTest):
     def test_a_step_of_its_own_and_one_that_does_not_apply(self) -> None:
         self.built()
         self.status("set", "Trial in the app", "failed", "no | window\nshown")
-        self.status("set", "review-style", "skip")
+        self.status("set", "review-standard", "skip")
 
         shown = self.status()
         self.assertIn("| ❌ | Trial in the app | no \\| window shown", shown)
-        self.assertNotIn("Review style", shown)
+        self.assertNotIn("Review standard", shown)
 
     def test_a_skipped_style_review_vouches_for_nothing(self) -> None:
         self.built()
         self.commit(self.work, {"new": "y\n"})
-        self.status("set", "review-style", "skip")
+        self.status("set", "review-standard", "skip")
 
         self.assertEqual(self.rows()["Review"], "⏳ one more pass: the code changed since")
 

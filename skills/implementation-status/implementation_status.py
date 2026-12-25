@@ -57,11 +57,13 @@ class State(Enum):
 
 
 ICONS: Mapping[State, str] = {State.DONE: "✅", State.WAITING: "⏳", State.FAILED: "❌"}
-STEPS = ("Implement", "Checks", "Review", "Review style", "Merge", "CI")
+STEPS = ("Implement", "Checks", "Review", "Review standard", "Merge", "CI")
 # Only a plan whose documentation was reviewed has this step.
-REVIEW_DOCS = "Review docs"
+REVIEW_DOCUMENTATION = "Review documentation"
 # In the order they run.
-REVIEWS = ("Review", "Review style", REVIEW_DOCS)
+REVIEWS = ("Review", "Review standard", REVIEW_DOCUMENTATION)
+# Names that a record of an older version can have.
+RENAMED: Mapping[str, str] = {"review style": "Review standard"}
 SHOWN_LINES = 40
 END_SECONDS = 10
 
@@ -145,7 +147,7 @@ def plan_from(about: object) -> Plan:
                 Branch(branch),
                 Commit(start),
                 changed,
-                {str(name): step_from(step) for name, step in items(steps)},
+                {step_name(str(name)): step_from(step) for name, step in items(steps)},
                 ended=bool_from(more.get("ended", False)),
             )
         case _:
@@ -257,7 +259,7 @@ def start(branch: Branch, title: str) -> None:
 
 
 def step_name(step: str) -> str:
-    known = {name.lower(): name for name in (*STEPS, REVIEW_DOCS)}
+    known = {name.lower(): name for name in (*STEPS, REVIEW_DOCUMENTATION)} | RENAMED
     return known.get(step.lower().replace("-", " "), step)
 
 
@@ -574,15 +576,15 @@ class Shown:
 
 def shown_of(plan: Plan, main: str) -> Shown:
     place = place_of(plan, main)
-    others = [name for name in plan.steps if name not in (*STEPS, REVIEW_DOCS)]
+    others = [name for name in plan.steps if name not in (*STEPS, REVIEW_DOCUMENTATION)]
     found = [step_row(plan, place, name) for name in ("Implement", *others)]
     folder = worktrees().get(plan.branch)
     if place.merged is None and folder is not None and (files := len(uncommitted(folder))):
         note = f"{files} uncommitted file{'s' if files > 1 else ''}"
         found.append(Row(State.WAITING, "Commit", note))
     found += [step_row(plan, place, name) for name in STEPS[1:4]]
-    if REVIEW_DOCS in plan.steps:
-        found.append(step_row(plan, place, REVIEW_DOCS))
+    if REVIEW_DOCUMENTATION in plan.steps:
+        found.append(step_row(plan, place, REVIEW_DOCUMENTATION))
     found.append(merge_row(plan, place))
     ci_found = ci_row(plan, place)
     if ci_found is not None:
