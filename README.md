@@ -3,21 +3,22 @@
 Coding standards, for Rust so far, and five Claude Code skills: three review code with them, one takes a plan from agreed to merged, and one shows how far it got.
 
 - [standards/rust/](standards/rust/README.md) says how Rust code is organized, designed, written and documented. Its `rustfmt.toml` and `clippy.toml` apply the rules that tools can check.
-- [standards/develop.md](standards/develop.md) holds the rules for every change, in any language: who decides, and how to write commits, comments and docs. The steps of a change are in the `implement` skill.
+- [standards/develop.md](standards/develop.md) holds the rules for every change, in any language: who decides, and how to write commits, comments and docs. The steps of a change are in the `implementation` skill.
 - [standards/just/](standards/just/README.md) holds the `just` recipes that Rust projects share, such as `just check`, and the rules for a project's own.
 - [standards/android.md](standards/android.md) says when to build an APK, and how to share a computer's emulators and adb between projects.
 - [skills/](skills/) holds the skills:
   - `review` looks for bugs and security holes. With `fix`, it fixes each one with a test.
   - `review-standard` checks Rust code against the standard. With `fix`, it makes the code follow it.
   - `review-architecture` reviews a crate's design, and proposes a plan to discuss before anything changes.
-  - `implement` builds a plan you agreed to, has `review` and `review-standard` fix it, and asks before the merge. With `auto`, it merges and pushes when nothing is left to decide.
-  - `implement-status` shows where that work stands, as a table with a row per step, from what `implement` recorded and what git and CI say. `implement` ends with it.
+  - `implementation` builds a plan you agreed to, has `review` and `review-standard` fix it, and asks before the merge. With `auto`, it merges and pushes when nothing is left to decide.
+  - `implementation-status` shows where that work stands, as a table with a row per step, from what `implementation` recorded and what git and CI say. `implementation` ends with it.
 
   They leave what needs no judgment to Python scripts:
   - `review/scope.py` lists what a review covers: the files, the crates that hold or embed them, and the crates that depend on those.
-  - `implement/merge.py` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
-  - `implement/repeat_test.py` runs a Rust test many times, alone and beside others, to tell whether it fails at random.
-  - `implement-status/status.py` runs the checks, records each step, and draws the table.
+  - `implementation/merge_loop.py` brings the default branch into a finished branch, runs the checks and calls `merge.py`. It starts again when the default branch moved meanwhile, with fewer checks where the project has the recipes for it.
+  - `implementation/merge.py` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
+  - `implementation/repeat_test.py` runs a Rust test many times, alone and beside others, to tell whether it fails at random.
+  - `implementation-status/implementation_status.py` runs the checks, records each step, and draws the table.
   - `shared/` holds what they have in common.
 
 ## Use it in a project
@@ -61,7 +62,7 @@ python3 docs/standards/update.py          # main, or a tag, a branch or a full c
 python3 docs/standards/update.py --check  # says when main has a newer version
 ```
 
-- `/implement-status` runs the check too, so each run of `/implement` says when an update waits.
+- `/implementation-status` runs the check too, so each run of `/implementation` says when an update waits.
 - An update replaces the copy whole, and removes what this repository dropped. Make a change in this repository first: the script stops when the project changed its copy.
 - It reminds you of the line for `AGENTS.md` (step 5 above) until the project has it.
 - `docs/standards/dev-standards.json` keeps the version and the files copied.
@@ -69,7 +70,7 @@ python3 docs/standards/update.py --check  # says when main has a newer version
 ## Work on this repository
 
 `python3 -B -m unittest discover -s tests` runs the tests of the scripts, in throwaway git repositories. Those of the Rust scripts need cargo.
-A branch is squash-merged: `python3 skills/implement/merge.py <branch>`.
+A branch is squash-merged: `python3 skills/implementation/merge_loop.py <branch> --check "python3 -B -m unittest discover -s tests"`.
 
 ## License
 

@@ -1,6 +1,6 @@
 from repos import RepoTest, crate, needs_cargo
 
-SCRIPT = "skills/implement/repeat_test.py"
+SCRIPT = "skills/implementation/repeat_test.py"
 # `beside` fails only when `noisy` ran in the same process, as it does before it: on one thread, the
 # tests run by name.
 CODE = """

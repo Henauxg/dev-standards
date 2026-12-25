@@ -4,7 +4,7 @@ import sys
 
 from repos import RepoTest
 
-SCRIPT = "skills/implement-status/status.py"
+SCRIPT = "skills/implementation-status/implementation_status.py"
 WORKFLOW = {".github/workflows/ci.yml": "on: push\n"}
 
 

@@ -1,7 +1,7 @@
 from repos import RepoTest
 
-SCRIPT = "skills/implement/merge.py"
-STATUS = "skills/implement-status/status.py"
+SCRIPT = "skills/implementation/merge.py"
+STATUS = "skills/implementation-status/implementation_status.py"
 
 
 class MergeTest(RepoTest):

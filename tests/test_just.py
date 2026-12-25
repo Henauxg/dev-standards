@@ -15,10 +15,10 @@ class JustTest(RepoTest):
         shutil.copytree(ROOT / "standards", self.folder / "docs/standards")
         self.commit(self.folder, {"justfile": IMPORT, "sub/file": ""})
 
-    def would_run(self, recipe: str) -> list[str]:
+    def would_run(self, *recipe: str) -> list[str]:
         """The commands of a recipe, which just prints as errors."""
         done = subprocess.run(
-            ["just", "--dry-run", recipe],
+            ["just", "--dry-run", *recipe],
             cwd=self.folder,
             env=self.env,
             capture_output=True,
@@ -31,6 +31,15 @@ class JustTest(RepoTest):
     def test_check_runs_every_shared_check(self) -> None:
         commands = [" ".join(line.split()[:2]) for line in self.would_run("check")]
         self.assertEqual(commands, ["cargo +nightly", "cargo clippy", "cargo doc", "cargo test"])
+
+    def test_a_merge_checks_all_but_the_docs_and_the_tests(self) -> None:
+        commands = [" ".join(line.split()[:2]) for line in self.would_run("check-merge")]
+        self.assertEqual(commands, ["cargo +nightly", "cargo clippy"])
+
+    def test_one_crates_tests(self) -> None:
+        self.assertEqual(
+            self.would_run("test-crate", "tiny"), ["cargo test -q -p tiny --all-features --locked"]
+        )
 
     def test_the_projects_recipes_and_variables_replace_the_shared_ones(self) -> None:
         own = (
