@@ -15,7 +15,7 @@ Coding standards, for Rust so far, and five Claude Code skills: three review cod
 
   They leave what needs no judgment to Python scripts:
   - `review/scope.py` lists what a review covers: the files, the crates that hold or embed them, and the crates that depend on those.
-  - `implementation/merge_loop.py` brings the default branch into a finished branch, runs the checks and calls `merge.py`. It starts again when the default branch moved meanwhile, with fewer checks where the project has the recipes for it.
+  - `implementation/merge_loop.py` brings the default branch into a finished branch, runs the checks and calls `merge.py`. It starts again when the default branch moved meanwhile, with fewer checks where the project has the recipes for it. Several can be started at once: they take turns.
   - `implementation/merge.py` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
   - `implementation/repeat_test.py` runs a Rust test many times, alone and beside others, to tell whether it fails at random.
   - `implementation-status/implementation_status.py` runs the checks, records each step, and draws the table.

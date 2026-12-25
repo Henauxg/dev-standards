@@ -1,10 +1,12 @@
 import json
 import os
+import shlex
 import signal
 import subprocess
 import sys
 import time
 import unittest
+from pathlib import Path
 
 from repos import ROOT, RepoTest, crate, needs_cargo
 
@@ -307,3 +309,191 @@ class MergeLoopTest(RepoTest):
         with self.assertRaises(ProcessLookupError):
             os.kill(int(pid_file.read_text(encoding="utf-8")), 0)
         self.assert_not_merged()
+
+
+# A check that notes the branch it runs on, then waits until the test lets that branch go.
+HELD_CHECK = """
+import os, pathlib, subprocess, sys, time
+tools = pathlib.Path(sys.argv[1])
+command = ["git", "branch", "--show-current"]
+branch = subprocess.run(command, capture_output=True, text=True).stdout.strip().replace("/", "-")
+with (tools / "began").open("a") as log:
+    print(branch, file=log)
+end = time.monotonic() + 60
+while not (tools / f"go-{branch}").exists() and time.monotonic() < end:
+    time.sleep(0.05)
+# Windows keeps a folder that a process is in.
+os.chdir(pathlib.Path.home())
+with (tools / "ended").open("a") as log:
+    print(branch, file=log)
+"""
+
+
+class TurnTest(RepoTest):
+    """Merges of one repository that run at once."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.project({"code": "old\n"})
+        self.tools = self.temp / "tools"
+        self.tools.mkdir()
+        (self.tools / "check.py").write_text(HELD_CHECK, encoding="utf-8")
+        self.check = shlex.join([sys.executable, str(self.tools / "check.py"), str(self.tools)])
+        self.work_y = self.temp / "work-y"
+        self.git(self.main, "worktree", "add", "-q", "-b", "feat/y", str(self.work_y))
+        self.built(self.work, "Add x")
+        self.built(self.work_y, "Add y")
+        self.addCleanup(self.end_checks)
+
+    def built(self, folder: Path, title: str) -> None:
+        self.script(folder, STATUS, "start", title)
+        self.commit(folder, {title: "new\n"}, title)
+        for step in ("implement", "review", "review-style"):
+            self.script(folder, STATUS, "set", step, "done")
+
+    def let_go(self, *branches: str) -> None:
+        for branch in branches:
+            (self.tools / f"go-{branch}").touch()
+
+    def end_checks(self) -> None:
+        """A check outlives the merge that a test kills."""
+        self.let_go("feat-x", "feat-y")
+        deadline = time.monotonic() + 10
+        while self.said("tools/ended").count("\n") < self.said("tools/began").count("\n"):
+            if time.monotonic() > deadline:
+                break
+            time.sleep(0.05)
+
+    def begin(self, branch: str, name: str, folder: Path | None = None) -> subprocess.Popen:
+        """Starts a merge, which writes what it says in the file of that name."""
+        command = [sys.executable, str(ROOT / SCRIPT), branch, "--check", self.check]
+        with (self.temp / name).open("w", encoding="utf-8") as output:
+            running = subprocess.Popen(
+                command,
+                cwd=folder or self.main,
+                env=self.env,
+                stdout=output,
+                stderr=subprocess.STDOUT,
+            )
+        self.addCleanup(running.wait)
+        self.addCleanup(running.kill)
+        return running
+
+    def said(self, name: str) -> str:
+        path = self.temp / name
+        return path.read_text(encoding="utf-8") if path.exists() else ""
+
+    def wait_for(self, text: str, name: str) -> None:
+        deadline = time.monotonic() + 60
+        while text not in self.said(name):
+            self.assertLess(time.monotonic(), deadline, f"no {text!r} in {self.said(name)!r}")
+            time.sleep(0.05)
+
+    def hold(self) -> subprocess.Popen:
+        """The merge of `feat/x`, in the middle of its check."""
+        first = self.begin("feat/x", "first")
+        self.wait_for("feat-x", "tools/began")
+        return first
+
+    def on_remote(self) -> list[str]:
+        return self.git(self.remote, "log", "--format=%s", "main").splitlines()
+
+    def wait_behind(self, branch: str, name: str, folder: Path | None = None) -> subprocess.Popen:
+        running = self.begin(branch, name, folder)
+        self.wait_for("Waiting for the merge of feat/x, process ", name)
+        return running
+
+    def test_a_merge_waits_for_the_one_that_runs(self) -> None:
+        first = self.hold()
+        second = self.wait_behind("feat/y", "second")
+        self.assertEqual(self.said("tools/began").split(), ["feat-x"])
+        self.let_go("feat-x", "feat-y")
+
+        self.assertEqual((first.wait(60), second.wait(60)), (0, 0), self.said("second"))
+        self.assertEqual(self.on_remote(), ["Add y", "Add x", "change"])
+        # The second one checks once, on the default branch that holds the first.
+        self.assertEqual(self.said("tools/began").split(), ["feat-x", "feat-y"])
+        self.assertEqual(self.said("second").count("Waiting"), 1)
+        holder = self.said("main/.git/implement-status/merge.lock")
+        self.assertRegex(holder, r"^feat/y, process \d+$")
+
+    def test_a_merge_that_is_killed_frees_the_turn(self) -> None:
+        first = self.hold()
+        second = self.wait_behind("feat/y", "second")
+        other = self.temp / "other"
+        self.git(self.temp, "clone", "-q", str(self.remote), str(other))
+        self.commit(other, {"theirs": "new\n"}, "Add theirs")
+        self.git(other, "push", "-q")
+        first.kill()
+        self.let_go("feat-y")
+
+        self.assertEqual(second.wait(60), 0, self.said("second"))
+        self.assertEqual(self.on_remote(), ["Add y", "Add theirs", "change"])
+        # It checks once, on what was pushed while it waited.
+        self.assertEqual(self.said("tools/began").split(), ["feat-x", "feat-y"])
+
+    def test_a_branch_merged_while_another_run_waited_for_it(self) -> None:
+        first = self.hold()
+        again = self.wait_behind("feat/x", "again", self.work)
+        self.let_go("feat-x")
+
+        self.assertEqual((first.wait(60), again.wait(60)), (0, 1), self.said("first"))
+        self.assertIn("there is no branch feat/x to merge", self.said("again"))
+        self.assertIn("Removed the branch and its worktree.", self.said("first"))
+        self.assertEqual(self.on_remote(), ["Add x", "change"])
+
+    def test_a_step_that_is_not_done_stops_it_before_the_wait(self) -> None:
+        self.hold()
+        self.script(self.work_y, STATUS, "set", "review", "waiting")
+
+        self.assertEqual(self.begin("feat/y", "second").wait(60), 1)
+        self.assertIn("Review: ", self.said("second"))
+        self.assertNotIn("Waiting", self.said("second"))
+
+    def test_it_may_start_in_the_folder_that_the_first_merge_removes(self) -> None:
+        first = self.hold()
+        second = self.wait_behind("feat/y", "second", self.work)
+        self.let_go("feat-x", "feat-y")
+
+        self.assertEqual((first.wait(60), second.wait(60)), (0, 0), self.said("second"))
+        self.assertIn("Removed the branch and its worktree.", self.said("first"))
+
+    def test_a_step_taken_back_during_the_wait_stops_it(self) -> None:
+        self.hold()
+        second = self.wait_behind("feat/y", "second")
+        self.script(self.work_y, STATUS, "set", "review", "waiting")
+        self.script(self.work_y, STATUS, "set", "review-style", "waiting")
+        self.let_go("feat-x", "feat-y")
+
+        self.assertEqual(second.wait(60), 1)
+        self.assertIn("Review: ", self.said("second"))
+        self.assertEqual(self.said("tools/began").split(), ["feat-x"])
+
+    def test_a_commit_made_during_the_wait_needs_a_message(self) -> None:
+        self.hold()
+        second = self.wait_behind("feat/y", "second")
+        self.commit(self.work_y, {"more": "new\n"}, "Add more")
+        for step in ("implement", "review", "review-style"):
+            self.script(self.work_y, STATUS, "set", step, "done")
+        self.let_go("feat-x", "feat-y")
+
+        self.assertEqual(second.wait(60), 1)
+        self.assertIn("2 commits", self.said("second"))
+        self.assertEqual(self.said("tools/began").split(), ["feat-x"])
+
+    def test_a_branch_that_holds_one_merged_since_its_review(self) -> None:
+        self.git(self.work_y, "merge", "-q", "--no-edit", "feat/x")
+        self.let_go("feat-x", "feat-y")
+        # With its own message, the merge can get the hash of the branch's commit.
+        for branch, text in (("feat/x", "Add all of x"), ("feat/y", "Add all of y")):
+            message = self.temp / "message"
+            message.write_text(text, encoding="utf-8")
+            self.script(self.main, SCRIPT, branch, "--check", self.check, "-F", str(message))
+
+        self.assertEqual(self.on_remote(), ["Add all of y", "Add all of x", "change"])
+
+    def test_a_check_that_cannot_be_read_stops_it_before_the_wait(self) -> None:
+        self.hold()
+        for check, reason in (("just 'check", "cannot be read"), ("", "names no command")):
+            said = self.script(self.main, SCRIPT, "feat/y", "--check", check, fails=True)
+            self.assertIn(f"merge-loop: --check {reason}", said)
