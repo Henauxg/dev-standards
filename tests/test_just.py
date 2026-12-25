@@ -66,24 +66,26 @@ mod tests {
 
 # As the standard says for the files under `tests/`: Clippy checks their helpers in a workspace.
 ALLOWED_TESTS = """
-#![allow(
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic,
-    clippy::unwrap_used,
-    reason = "test code: a failure is a failed test"
-)]
+#![cfg(test)]
+
+mod support;
 
 fn helper(items: &[u8]) -> u8 {
     if items.len() > 9 {
         panic!("too many");
     }
-    items[0] + *items.first().unwrap() + *items.last().expect("an item")
+    items[0] + *items.first().unwrap() + support::last(items)
 }
 
 #[test]
 fn it_adds() {
     assert_eq!(helper(&[1]), 3);
+}
+"""
+
+ALLOWED_SUPPORT = """
+pub fn last(items: &[u8]) -> u8 {
+    *items.last().expect("an item")
 }
 """
 
@@ -281,6 +283,7 @@ class JustTest(RepoTest):
             "crates/tiny/Cargo.toml": manifest,
             "crates/tiny/src/lib.rs": ALLOWED,
             "crates/tiny/tests/whole.rs": ALLOWED_TESTS,
+            "crates/tiny/tests/support/mod.rs": ALLOWED_SUPPORT,
         }
         self.commit(self.folder, files)
         self.run_in(self.folder, "cargo", "generate-lockfile", "-q")

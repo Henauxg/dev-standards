@@ -24,17 +24,12 @@ not fire in a crate's test build: write `#[cfg_attr(not(test), expect(...))]`.
 
 Tests may use `unwrap`, `expect`, `panic!` and an index. Clippy accepts them in
 `#[test]` functions and in `#[cfg(test)]` modules. In a workspace, it still
-reports them in the helper functions of the files under `tests/`. Allow the
-lints that such a file needs at its top, with the reason:
+reports them in the helper functions of an integration test. If a test has such
+helpers, mark the whole test as test code. Write this line at the top of its main
+file, such as `tests/orders.rs`. It also covers the modules of that file:
 
 ```rust
-#![allow(
-    clippy::expect_used,
-    clippy::indexing_slicing,
-    clippy::panic,
-    clippy::unwrap_used,
-    reason = "test code: a failure is a failed test"
-)]
+#![cfg(test)]
 ```
 
 An index (`v[i]`) and the subtraction of a `Duration` can panic too. Iterate,
