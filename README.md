@@ -10,7 +10,7 @@ Coding standards, for Rust so far, and five Claude Code skills: three review cod
   - `review` looks for bugs and security holes. With `fix`, it fixes each one with a test.
   - `review-standard` checks Rust code against the standard. With `fix`, it makes the code follow it.
   - `review-architecture` reviews a crate's design, and proposes a plan to discuss before anything changes.
-  - `implementation` builds a plan you agreed to, has `review` and `review-standard` fix it, and asks before the merge. With `auto`, it merges and pushes when nothing is left to decide.
+  - `implementation` builds a plan you agreed to, has new agents review it with `review` and `review-standard`, fixes what they find, and asks before the merge. With `auto`, it merges and pushes when nothing is left to decide.
   - `implementation-status` shows where that work stands, as a table with a row per step, from what `implementation` recorded and what git and CI say. `implementation` ends with it.
 
   They leave what needs no judgment to Python scripts:

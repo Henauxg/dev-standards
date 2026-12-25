@@ -1,6 +1,6 @@
 ---
 name: implementation
-description: Build a plan the user already agreed to, from the discussion or a written document, and take it through the project's whole flow. Branch, code and tests, checks, the review and review-standard skills with fix, then stop for the user's approval, or with the `auto` argument merge, push and clean up when nothing is left to decide. Ends with a small status table. Use when the user says to implement, build or go ahead with an agreed plan. Not for a plan still being discussed.
+description: Build a plan the user already agreed to, from the discussion or a written document, and take it through the project's whole flow. Branch, code and tests, checks, a review by new agents with the review and review-standard skills, the fixes, then stop for the user's approval, or with the `auto` argument merge, push and clean up when nothing is left to decide. Ends with a small status table. Use when the user says to implement, build or go ahead with an agreed plan. Not for a plan still being discussed.
 license: MIT, in LICENSE.txt
 ---
 
@@ -97,14 +97,36 @@ tests.
 
 Once the plan is built and its checks pass:
 
-1. `/review fix`.
-2. `/review-standard fix`, once the first one's fixes are committed, when the
+1. `/review`.
+2. `/review-standard`, once the first one's fixes are committed, when the
    change has Rust code.
 
-A change without code, such as docs, has neither: read it again in full
+A new agent does each review, one after the other. It did not see the work, so
+it finds mistakes that the session that wrote the code overlooks.
+
+1. **Start the agent** with the path of the skill to follow, the branch's
+   worktree, and the plan as the intent. Say that it only reports, without
+   `fix`: it changes nothing in the worktree, tries things out in a copy, and
+   puts its questions and the tools it lacks in the report. Name the choices
+   the user made, but not your own opinion of the code, nor where you expect a
+   bug.
+2. **Judge each finding** against the code. Fix the ones that hold, as the
+   skill's fix mode says, a bug with its test. For the others, note why not.
+   What needs a decision goes to the user.
+3. **Commit, and send the fixes back** to the same agent, with the reasons for
+   what you left. It checks them, and looks for what they broke. When that agent
+   is gone, give a new one the earlier findings and your reasons too.
+4. **Stop** after a pass where no finding holds, or after five. Report each
+   finding you turned down, with the reason (step 7).
+
+Do the reviews yourself, with `/review fix` and `/review-standard fix`, when the
+session cannot start an agent, or when the change is a few lines whose effect
+is plain.
+
+A change without code, such as docs, needs neither review: read it again in full
 against the plan instead.
 
-Read what the reviews changed before you accept it. Sort what they leave open:
+Sort what the reviews leave open:
 
 - **Blocks the merge:** a bug of this change that is not fixed, or a design
   decision this change makes or depends on.
@@ -130,7 +152,7 @@ With `auto`, merge, push and remove the work branch and its worktree, but only
 when all of this holds:
 
 - every point of the plan is built;
-- each review ended with a pass that found nothing more to fix;
+- each review ended with a pass where no finding held;
 - nothing that blocks the merge is open;
 - every check passes, known failures aside;
 - the project's rules leave the merge to this user.

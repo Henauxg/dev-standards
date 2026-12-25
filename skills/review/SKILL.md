@@ -128,7 +128,8 @@ and trace it to the output. Check at least:
 - **Tests:** each behavior of step 1, and each edge case above that applies,
   has a test. A test asserts a result, not only that the code runs. A test
   that passes for the wrong reason (it asserts nothing, it tests a mock, its
-  input never reaches the branch) counts as missing.
+  input never reaches the branch) counts as missing. When reading does not
+  settle it, take out the code the test covers, in a copy, and see it fail.
 
 Performance is in scope only where it breaks behavior: a hang, a timeout,
 memory that grows with time, a quadratic loop on input sizes the app sees.
@@ -251,7 +252,8 @@ With `fix`, repeat:
    the review can tell.
 3. **Fix** each finding that needs no decision, the most severe first:
    1. write a test that fails because of the bug, and see it fail (for a
-      missing test, the test is the fix);
+      missing test, the test is the fix: take out the code it covers, see it
+      fail, and put the code back);
    2. make the smallest change that fixes the bug, and change no behavior the
       intent does not ask to change;
    3. see the test pass.

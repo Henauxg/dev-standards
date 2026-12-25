@@ -8,6 +8,7 @@ These rules hold for every change, in every project. The project's `AGENTS.md` a
 - Each task gets its own branch and worktree, since several sessions may work at once. The main checkout stays on a clean default branch: use it only to merge and to push.
 - The `implementation` skill holds the steps: the branch, the checks, the reviews, the merge and CI. Follow them for any change to the code, also when nobody typed `/implementation`.
 - Each bug fix comes with a test that failed before the fix.
+- Any other new test is seen to fail too: take out the code it covers, run the test, and put the code back.
 - Merge only once the user agrees. `/implementation auto` is such an agreement.
   A session that works for a contributor, or on a branch it was given, stops before the merge.
 - Never force-push, and push no tag unless the user asks for a release.
