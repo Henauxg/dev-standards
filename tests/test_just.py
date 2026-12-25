@@ -10,6 +10,112 @@ from repos import ROOT, RepoTest
 PYTHON_IMPORT = "import 'docs/standards/just/python.just'\n"
 IMPORT = "import 'docs/standards/just/rust.just'\n\ndefault:\n    @just --list\n"
 
+# What the standard allows, though a lint is about it.
+ALLOWED = """
+use std::time::Duration;
+
+#[derive(Clone, Copy)]
+pub enum Shape {
+    Round,
+    Square,
+}
+
+impl Shape {
+    pub fn sides(self) -> u32 {
+        use Shape::*;
+        match self {
+            Round => 0,
+            Square => 4,
+        }
+    }
+}
+
+pub fn left(limit: Duration, spent: Duration) -> Duration {
+    limit.saturating_sub(spent)
+}
+
+mod shapes {
+    pub fn area() -> u32 {
+        1
+    }
+}
+
+#[cfg_attr(not(test), expect(clippy::wildcard_imports, reason = "a sample"))]
+use shapes::*;
+
+pub fn twice() -> u32 {
+    area() * 2
+}
+
+#[expect(clippy::indexing_slicing, reason = "an array of three has a first item")]
+pub fn first(items: &[u8; 3], at: usize) -> u8 {
+    items[at % 3]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_counts() {
+        let sides = [Shape::Square.sides()];
+        assert_eq!(sides[0], *[4, 5].first().unwrap());
+    }
+}
+"""
+
+# Each lint of the standard at least once, and some of the functions it bans.
+FORBIDDEN = """
+mod folder;
+
+use std::collections::*;
+use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
+
+#[allow(clippy::len_zero)]
+pub fn silenced(map: &HashMap<u8, u8>) -> bool {
+    map.len() == 0
+}
+
+pub fn panics(at: usize, items: &[u8]) -> u8 {
+    match at {
+        0 => todo!(),
+        1 => unimplemented!(),
+        2 => unreachable!(),
+        3 => panic!("no"),
+        4 => *items.first().unwrap(),
+        5 => *items.first().expect("no"),
+        _ => items[at],
+    }
+}
+
+pub fn left(limit: Duration, spent: Duration) -> Duration {
+    limit - spent
+}
+
+pub fn save(is_damaged: bool, may_replace: bool) -> bool {
+    is_damaged && may_replace
+}
+
+pub fn named(name: &Option<String>) -> bool {
+    name.is_some()
+}
+
+pub fn show(items: &[u8]) {
+    items.iter().for_each(|item| println!("{item}"));
+}
+
+pub fn read(at: &u8) -> u8 {
+    unsafe { std::ptr::read(at) }
+}
+
+pub fn banned(count: &Mutex<u8>) -> u8 {
+    let _ = std::panic::catch_unwind(|| 1);
+    let _ = std::env::set_current_dir("/");
+    *count.lock().unwrap_or_else(PoisonError::into_inner)
+}
+"""
+
 
 @unittest.skipUnless(shutil.which("just"), "just is not installed")
 class JustTest(RepoTest):
@@ -142,6 +248,27 @@ class JustTest(RepoTest):
         self.assertIn("unresolved link", self.run_in(self.folder, "just", "docs", fails=True))
         self.commit(self.folder, {"src/lib.rs": code.replace("n + 1", "return n + 1;")})
         self.assertIn("needless_return", self.run_in(self.folder, "just", "clippy", fails=True))
+
+    @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
+    def test_clippy_has_the_standards_lints(self) -> None:
+        self.env["CLIPPY_CONF_DIR"] = str(ROOT / "standards/rust")
+        manifest = '[package]\nname = "tiny"\nversion = "0.1.0"\nedition = "2024"\n'
+        files = {"Cargo.toml": manifest, "src/lib.rs": ALLOWED}
+        self.commit(self.folder, files)
+        self.run_in(self.folder, "cargo", "generate-lockfile", "-q")
+        self.run_in(self.folder, "just", "clippy")
+
+        self.commit(self.folder, {"src/lib.rs": FORBIDDEN, "src/folder/mod.rs": ""})
+        said = self.run_in(self.folder, "just", "clippy", fails=True)
+        lints = (ROOT / "standards/rust/lints.txt").read_text(encoding="utf-8").split()
+        for lint in lints:
+            self.assertIn(f"`-D clippy::{lint.replace('_', '-')}`", said)
+        for banned in (
+            "panic::catch_unwind",
+            "sync::PoisonError::into_inner",
+            "env::set_current_dir",
+        ):
+            self.assertIn(f"disallowed method `std::{banned}`", said)
 
     def test_an_older_rust_fails_clippy(self) -> None:
         tools = self.temp / "tools"

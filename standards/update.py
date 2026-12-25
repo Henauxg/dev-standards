@@ -14,6 +14,7 @@ It needs git, Python 3.11 or later, and no package. SPDX-License-Identifier: MIT
 """
 
 import argparse
+import io
 import json
 import os
 import re
@@ -34,6 +35,8 @@ SETTINGS = "docs/standards/rust/rustfmt.toml"
 ROOT_SETTINGS = "rustfmt.toml"
 RULES = "docs/standards/develop.md"
 PYTHON_RECIPES = "docs/standards/just/python.just"
+RUST_RECIPES = "docs/standards/just/rust.just"
+CLIPPY_LINTS = "docs/standards/rust/lints.txt"
 SECONDS = 60
 FETCH_SECONDS = 600
 CHECK_SECONDS = 10
@@ -258,7 +261,8 @@ def python_reminder(copied: Files) -> str:
         return ""
     own = [path for path in git("ls-files", "-z", "--", "*.py").split("\0") if path not in copied]
     code = [path for path in own if path]
-    if not code or imports_python_recipes(copied):
+    # Loaded with `mod`, the recipes run in their own folder, and find no code.
+    if not code or re.search(r"^import\b.*python\.just", own_recipes(copied), re.MULTILINE):
         return ""
     return (
         f"No recipe checks this project's Python code yet, such as {code[0]}. Add the recipes of "
@@ -266,18 +270,38 @@ def python_reminder(copied: Files) -> str:
     )
 
 
-def imports_python_recipes(copied: Files) -> bool:
+def clippy_reminder(copied: Files) -> str:
+    """What to add for the project's own Clippy commands to have the standard's lints."""
+    recipes = own_recipes(copied)
+    if not Path(CLIPPY_LINTS).exists():
+        return ""
+    # A variable may hold the lints, with what else its commands share.
+    named = re.findall(r"^([\w-]+)\s*:=.*\bclippy_lints\b", recipes, re.MULTILINE)
+    has_lints = re.compile(rf"{{{{.*\b({'|'.join(['clippy_lints', *named])})\b")
+    lines = [line.strip() for line in recipes.splitlines() if "cargo clippy" in line]
+    lacking = [line for line in lines if not line.startswith("#") and not has_lints.search(line)]
+    if not lacking:
+        return ""
+    imported = re.search(r"^import\b.*rust\.just", recipes, re.MULTILINE) is not None
+    first = "" if imported else f" Import {RUST_RECIPES} first, which defines them."
+    return (
+        "These commands of the project's recipes run without the standard's lints. Add "
+        f"`{{{{ clippy_lints }}}}` after the `-- -D warnings` of each.{first}\n"
+        + "\n".join(f"  {line}" for line in lacking)
+    )
+
+
+def own_recipes(copied: Files) -> str:
+    """The text of the project's own justfiles."""
+    texts = []
     for name in git("ls-files", "-z").split("\0"):
         path = Path(name)
         # Just takes the first two names in any case.
         is_just = path.name.lower() in {"justfile", ".justfile"} or path.suffix == ".just"
         if is_just and name not in copied and path.exists():
             # Windows may start the file with a mark.
-            text = path.read_text(encoding="utf-8-sig", errors="replace")
-            # Loaded with `mod`, the recipes run in their own folder, and find no code.
-            if re.search(r"^import\b.*python\.just", text, re.MULTILINE):
-                return True
-    return False
+            texts.append(path.read_text(encoding="utf-8-sig", errors="replace"))
+    return "\n".join(texts)
 
 
 def rules_reminder() -> str:
@@ -297,6 +321,9 @@ def rules_reminder() -> str:
 
 
 def main() -> int:
+    # A Windows console's own encoding may lack what a justfile holds.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Copies dev-standards into this project, staged.")
     parser.add_argument("ref", nargs="?", default="main", help="tag, branch or full commit hash")
     parser.add_argument(
@@ -313,7 +340,8 @@ def main() -> int:
             said = [update(args.source, args.ref, force=args.force), rules_reminder()]
         # An older copy of this script, which does not say it, may have made the last update.
         manifest = read_manifest()
-        said.append(python_reminder(manifest.files if manifest is not None else {}))
+        copied = manifest.files if manifest is not None else {}
+        said += [python_reminder(copied), clippy_reminder(copied)]
     except UpdateError as error:
         print(f"dev-standards: {error}", file=sys.stderr)
         return 1

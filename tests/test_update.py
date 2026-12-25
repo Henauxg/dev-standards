@@ -5,6 +5,7 @@ from repos import RepoTest
 
 MANIFEST = "docs/standards/dev-standards.json"
 SETTINGS = "docs/standards/rust/rustfmt.toml"
+CLIPPY = "clippy:\n    cargo clippy -q -- -D warnings"
 
 
 class UpdateTest(RepoTest):
@@ -245,4 +246,26 @@ class UpdateTest(RepoTest):
         dev = {"Justfile": "import 'just/dev.just'\n", "just/dev.just": f"\ufeff{recipes}"}
         self.commit(self.folder, dev)
         self.assertNotIn("Python", self.update())
+        self.assertEqual(self.update("--check"), "")
+
+    def test_a_clippy_command_without_the_lints_is_named(self) -> None:
+        self.commit(
+            self.source, {"standards/rust/lints.txt": "", "standards/just/rust.just": CLIPPY}
+        )
+        self.assertNotIn("clippy", self.update(), "the copy is no recipe of the project's own")
+        self.commit(self.folder, {"justfile": CLIPPY})
+        said = self.update()
+        self.assertIn("  cargo clippy -q -- -D warnings", said)
+        self.assertIn("Import docs/standards/just/rust.just first", said)
+
+        start = "import 'docs/standards/just/rust.just'\n"
+        start += "all-shared := '-- -D warnings ' + clippy_lints\n"
+        good = "# Not cargo clippy.\na:\n    cargo clippy {{ all-shared }}\n"
+        good += "    cargo clippy {{ clippy_lints }}\n"
+        self.commit(self.folder, {"justfile": f"{start}{good}b:\n    cargo clippy -p b # →\n"})
+        said = self.update("--check")
+        self.assertEqual(said.splitlines()[1:], ["  cargo clippy -p b # →"])
+        self.assertNotIn("Import", said)
+
+        self.commit(self.folder, {"justfile": start + good})
         self.assertEqual(self.update("--check"), "")

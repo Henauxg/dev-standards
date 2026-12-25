@@ -4,7 +4,7 @@ Every project runs its commands with [just](https://just.systems), under the sam
 
 ## Use them
 
-At the top of the project's `justfile`:
+With just 1.39 or later, at the top of the project's `justfile`:
 
 ```just
 import 'docs/standards/just/rust.just'
@@ -21,7 +21,7 @@ default:
 | Recipe | What it does | Needs |
 | --- | --- | --- |
 | `fmt-check` | Checks the format | nightly rustfmt: `rustup toolchain install nightly --profile minimal --component rustfmt` |
-| `clippy` | Runs clippy and finds unused dependencies, warnings as errors | Rust 1.100, and fails with an older one |
+| `clippy` | Runs clippy with the [standard's lints](../rust/lints.txt) and finds unused dependencies, warnings as errors | Rust 1.100, and fails with an older one |
 | `docs` | Builds the docs, warnings as errors | |
 | `test` | Runs the tests | |
 
@@ -85,6 +85,8 @@ A recipe or a variable in the project's `justfile` replaces the shared one of th
   cargo_scope := "--workspace"
   ```
 
+- **Write a `clippy` of the project's own** with `{{ clippy_lints }}` after its `-- -D warnings`. A lint that the standard adds later then reaches it too.
+- **Add a lint, or turn one off**: the project's own lints go in `[workspace.lints.clippy]` of `Cargo.toml`. What it says about one of the standard's has no effect in `just clippy`: write `#![allow(...)]` with the reason at the top of the crate. A table that lists the standard's lints still serves an editor, and each `cargo clippy` that runs without `{{ clippy_lints }}`, such as one in CI.
 - **Format without rustup**, where the nightly rustfmt is already the one cargo runs, as in a Nix shell: `cargo_fmt := "cargo fmt"`.
 - **Keep a dependency that Cargo calls unused**, such as one that is there to turn on a feature of another crate. Name it in the code, with the reason:
 

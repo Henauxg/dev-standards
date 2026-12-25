@@ -2,7 +2,7 @@
 
 Coding standards for Rust and Python, and five Claude Code skills: three review code with them, one takes a plan from agreed to merged, and one shows how far it got.
 
-- [standards/rust/](standards/rust/README.md) says how Rust code is organized, designed, written and documented. Its `rustfmt.toml` and `clippy.toml` apply the rules that tools can check.
+- [standards/rust/](standards/rust/README.md) says how Rust code is organized, designed, written and documented. Its `rustfmt.toml`, `clippy.toml` and `lints.txt` apply the rules that tools can check.
 - [standards/python/](standards/python/README.md) holds ten strict rules for Python code on one page, and the settings for `ruff` and `ty`, which check most of them.
 - [standards/develop.md](standards/develop.md) holds the rules for every change, in any language: who decides, and how to write commits, comments and docs. The steps of a change are in the `implementation` skill.
 - [standards/just/](standards/just/README.md) holds the `just` recipes that projects share, such as `just check`, and the rules for a project's own.
@@ -33,8 +33,7 @@ Coding standards for Rust and Python, and five Claude Code skills: three review 
    CLIPPY_CONF_DIR = { value = "docs/standards/rust", relative = true, force = true }
    ```
 
-4. Add the lints that implementation.md lists under "Panics" to the workspace's `Cargo.toml`, as `[workspace.lints.clippy]`.
-5. Start the project's `AGENTS.md` with this line. Claude Code loads the file that an `@` names, and other agents read it because the line asks them to:
+4. Start the project's `AGENTS.md` with this line. Claude Code loads the file that an `@` names, and other agents read it because the line asks them to:
 
    ```md
    Before anything else, read @docs/standards/develop.md and follow it.
@@ -42,7 +41,7 @@ Coding standards for Rust and Python, and five Claude Code skills: three review 
 
    Claude Code needs a `CLAUDE.md` too, with the line `@AGENTS.md`.
    Name the Rust standard's folder in `AGENTS.md`, and the Python one's if the project has Python code, so that agents and the skills find them, and add only what is particular to the project.
-6. Import the shared recipes in the project's `justfile`, as [standards/just/](standards/just/README.md) says.
+5. Import the shared recipes in the project's `justfile`, as [standards/just/](standards/just/README.md) says. They run Clippy with the standard's lints.
 
 ## Copy or update
 
@@ -66,8 +65,9 @@ python3 docs/standards/update.py --check  # says when main has a newer version
 
 - `/implementation-status` runs the check too, so each run of `/implementation` says when an update waits.
 - An update replaces the copy whole, and removes what this repository dropped. Make a change in this repository first: the script stops when the project changed its copy.
-- It reminds you of the line for `AGENTS.md` (step 5 above) until the project has it.
+- It reminds you of the line for `AGENTS.md` (step 4 above) until the project has it.
 - It names Python code of the project that no recipe checks, until the `justfile` imports [python.just](standards/just/README.md#python-code). `--check` does so too.
+- Both also say when the project's own recipes run Clippy without the standard's lints.
 - `docs/standards/dev-standards.json` keeps the version and the files copied.
 
 ## Work on this repository

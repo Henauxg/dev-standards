@@ -12,6 +12,9 @@ cargo_fmt := "cargo +nightly fmt"
 # The crates and features that clippy, the tests and the docs build.
 cargo_scope := "--workspace --all-features"
 
+# The lints of the Rust standard, as arguments for clippy.
+clippy_lints := prepend("-D clippy::", read(source_directory() / "../rust/lints.txt"))
+
 python := if os() == "windows" { "python" } else { "python3" }
 
 # Runs every check.
@@ -39,9 +42,9 @@ needs-rust-1-100:
 # `-D warnings` leaves Cargo's own warnings alone, such as the one for an unused dependency.
 # `build.warnings` makes them errors too.
 
-# Runs clippy and finds unused dependencies, where a warning is an error.
+# Runs clippy with the standard's lints and finds unused dependencies, where a warning is an error.
 clippy: needs-rust-1-100
-    cargo clippy -q {{ cargo_scope }} --all-targets --locked --config "build.warnings='deny'" -- -D warnings
+    cargo clippy -q {{ cargo_scope }} --all-targets --locked --config "build.warnings='deny'" -- -D warnings {{ clippy_lints }}
 
 # Builds the docs, where a warning, such as a broken link, is an error.
 docs:

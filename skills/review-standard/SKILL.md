@@ -13,8 +13,8 @@ checks it.
 ## Where the standard is
 
 The Rust standard is a folder that holds `README.md`, `organization.md`,
-`api_design.md`, `implementation.md`, `documentation.md`, `clippy.toml` and
-`rustfmt.toml`. Use the project's copy when it has one: its `AGENTS.md` or
+`api_design.md`, `implementation.md`, `documentation.md`, `clippy.toml`,
+`lints.txt` and `rustfmt.toml`. Use the project's copy when it has one: its `AGENTS.md` or
 `CLAUDE.md` names it, or search the repository for `api_design.md`. Otherwise
 use the `standards/rust/` folder that comes with this skill, at
 `../../standards/rust/` from the skill's own folder. Below, `<standard>` is the folder's path.
@@ -68,16 +68,17 @@ review, the command that shows their changes, and the crates they are in. Run it
 with `python3` (`python` where that is the name) and the target, without one for
 the current branch. Only the `.rs`, `.py` and `Cargo.toml` files count here.
 
-For a fuzz crate (`<crate>/fuzz/`), which sits outside the workspace, check that
-its `[lints.clippy]` table matches the workspace's `[workspace.lints.clippy]`.
+A fuzz crate (`<crate>/fuzz/`) sits outside the workspace: check that a recipe of
+the project lints it.
 
 ## 3. Run the tools
 
-A project that applies the standard has its lints in `Cargo.toml`, its
+A project that applies the standard has the recipes of `rust.just`, its
 `rustfmt.toml` at the workspace root, and `CLIPPY_CONF_DIR` set. Its own checks
 then cover this step: run them, or take their result when they passed on this
 very code. Check that they do run Clippy and the formatter on the touched crates,
-and run below only what they leave out.
+and that each Clippy command gets the standard's lints, as `{{ clippy_lints }}`
+in a recipe. Run below only what they leave out.
 
 Use quiet flags, so the output stays short. For each touched crate:
 
@@ -96,13 +97,11 @@ Use quiet flags, so the output stays short. For each touched crate:
 
    ```sh
    CLIPPY_CONF_DIR=<standard> cargo clippy -q -p <crate> --all-targets -- \
-     -D clippy::unwrap_used -D clippy::expect_used -D clippy::panic -D clippy::todo \
-     -D clippy::unimplemented -D clippy::unreachable -W clippy::indexing_slicing \
-     -D clippy::mod_module_files
+     $(tr -d '\r' < <standard>/lints.txt | sed 's/^/-D clippy::/')
    ```
 
    Add `-D missing_docs` for a library crate. `CLIPPY_CONF_DIR` points Clippy
-   at the standard's `clippy.toml`, which exempts tests from the panic lints.
+   at the standard's `clippy.toml`.
 
 For changes, keep only the diagnostics on changed lines.
 
