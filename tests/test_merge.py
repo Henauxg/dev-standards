@@ -94,7 +94,7 @@ class MergeTest(RepoTest):
 
     def test_ci_that_has_not_run_does_not_stop_it(self) -> None:
         self.commit(self.work, {".github/workflows/ci.yml": "on: push\n"}, "Add CI")
-        for step in ("implement", "checks", "review", "review-style"):
+        for step in ("implement", "checks", "review", "review-standard"):
             self.script(self.work, STATUS, "set", step, "done")
         self.assertIn("| ⏳ | CI ", self.script(self.work, STATUS))
         text = self.temp / "message"

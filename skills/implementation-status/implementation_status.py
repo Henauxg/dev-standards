@@ -57,7 +57,13 @@ class State(Enum):
 
 
 ICONS: Mapping[State, str] = {State.DONE: "✅", State.WAITING: "⏳", State.FAILED: "❌"}
-STEPS = ("Implement", "Checks", "Review", "Review style", "Merge", "CI")
+STEPS = ("Implement", "Checks", "Review", "Review standard", "Merge", "CI")
+# Only a plan whose documentation was reviewed has this step.
+REVIEW_DOCUMENTATION = "Review documentation"
+# In the order they run.
+REVIEWS = ("Review", "Review standard", REVIEW_DOCUMENTATION)
+# Names that a record of an older version can have.
+RENAMED: Mapping[str, str] = {"review style": "Review standard"}
 SHOWN_LINES = 40
 END_SECONDS = 10
 
@@ -141,7 +147,7 @@ def plan_from(about: object) -> Plan:
                 Branch(branch),
                 Commit(start),
                 changed,
-                {str(name): step_from(step) for name, step in items(steps)},
+                {step_name(str(name)): step_from(step) for name, step in items(steps)},
                 ended=bool_from(more.get("ended", False)),
             )
         case _:
@@ -253,7 +259,8 @@ def start(branch: Branch, title: str) -> None:
 
 
 def step_name(step: str) -> str:
-    known = {name.lower(): name for name in STEPS}
+    named = {name.lower(): name for name in (*STEPS, REVIEW_DOCUMENTATION)}
+    known = {**named, **RENAMED}
     return known.get(step.lower().replace("-", " "), step)
 
 
@@ -504,6 +511,13 @@ def place_of(plan: Plan, main: str) -> Place:
     return Place(main, tip, Merged(merged, pushed=holds(main, merged)))
 
 
+def reviewed_at(plan: Plan, name: str) -> tuple[Commit, ...]:
+    """The commits of a review and of the later ones, whose fixes do not need it again."""
+    later = REVIEWS[REVIEWS.index(name) + 1 :] if name in REVIEWS else ()
+    steps = (plan.steps[each] for each in later if each in plan.steps)
+    return (plan.steps[name].commit, *(step.commit for step in steps if step.state is State.DONE))
+
+
 def step_row(plan: Plan, place: Place, name: str) -> Row:
     step = plan.steps.get(name)
     if step is None:
@@ -511,12 +525,9 @@ def step_row(plan: Plan, place: Place, name: str) -> Row:
     if step.state in (State.DONE, State.FAILED) and place.tip is not None and place.merged is None:
         if name == "Checks" and not same_tree(step.commit, place.tip):
             return Row(State.WAITING, name, "run again: the code changed since")
-        at = step.commit
-        style = plan.steps.get("Review style")
-        if name == "Review" and style is not None and style.state is State.DONE:
-            # The fixes of the second review come after the first one, which need not run again.
-            at = style.commit
-        if name.startswith("Review") and not same_change(place.main, at, place.tip):
+        if name.startswith("Review") and not any(
+            same_change(place.main, commit, place.tip) for commit in reviewed_at(plan, name)
+        ):
             return Row(State.WAITING, name, "one more pass: the code changed since")
     return Row(step.state, name, step.note)
 
@@ -566,13 +577,15 @@ class Shown:
 
 def shown_of(plan: Plan, main: str) -> Shown:
     place = place_of(plan, main)
-    others = [name for name in plan.steps if name not in STEPS]
+    others = [name for name in plan.steps if name not in (*STEPS, REVIEW_DOCUMENTATION)]
     found = [step_row(plan, place, name) for name in ("Implement", *others)]
     folder = worktrees().get(plan.branch)
     if place.merged is None and folder is not None and (files := len(uncommitted(folder))):
         note = f"{files} uncommitted file{'s' if files > 1 else ''}"
         found.append(Row(State.WAITING, "Commit", note))
     found += [step_row(plan, place, name) for name in STEPS[1:4]]
+    if REVIEW_DOCUMENTATION in plan.steps:
+        found.append(step_row(plan, place, REVIEW_DOCUMENTATION))
     found.append(merge_row(plan, place))
     ci_found = ci_row(plan, place)
     if ci_found is not None:
