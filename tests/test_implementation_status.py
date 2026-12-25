@@ -77,6 +77,33 @@ class StatusTest(RepoTest):
         self.assertEqual(rows["Review"], "✅ review went well")
         self.assertEqual(rows["Checks"], "⏳ run again: the code changed since")
 
+    def test_the_docs_reviews_fixes_do_not_ask_for_the_code_reviews_again(self) -> None:
+        self.built()
+        self.commit(self.work, {"README.md": "clearer\n"})
+        self.status("set", "review-docs", "done", "1 fix")
+
+        rows = self.rows()
+        self.assertEqual(rows["Review"], "✅ review went well")
+        self.assertEqual(rows["Review style"], "✅ review-style went well")
+        self.assertEqual(rows["Review docs"], "✅ 1 fix")
+        steps = list(rows)
+        self.assertEqual(steps[steps.index("Review style") + 1], "Review docs")
+
+    def test_a_change_after_the_docs_review_asks_for_every_review_again(self) -> None:
+        self.built()
+        self.status("set", "review-docs", "done", "nothing to fix")
+        self.commit(self.work, {"new": "y\n"})
+
+        again = "⏳ one more pass: the code changed since"
+        rows = self.rows()
+        for step in ("Review", "Review style", "Review docs"):
+            self.assertEqual(rows[step], again)
+
+        self.status("set", "review", "done", "nothing new")
+        rows = self.rows()
+        self.assertEqual(rows["Review"], "✅ nothing new")
+        self.assertEqual(rows["Review style"], again)
+
     def test_main_merged_in_asks_for_the_checks_only(self) -> None:
         self.built()
         self.commit(self.main, {"other": "z\n"})

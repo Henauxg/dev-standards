@@ -1,14 +1,14 @@
 ---
 name: implementation
-description: Implement a plan the user already agreed to, from the discussion or a written document, following the project's whole workflow. Create the branch, write the code and tests, run the checks, have new agents review the result with the review and review-standard skills, and fix what they find. Then ask the user to approve the merge, or with the `auto` argument merge, push and clean up if no decision is left. Ends with a small status table. Use when the user says to implement, build or go ahead with an agreed plan. Do not use for a plan that is still being discussed.
+description: Implement a plan the user already agreed to, from the discussion or a written document, following the project's whole workflow. Create the branch, write the code and tests, run the checks, have new agents review the result with the review, review-standard and review-documentation skills, and fix what they find. Then ask the user to approve the merge, or with the `auto` argument merge, push and clean up if no decision is left. Ends with a small status table. Use when the user says to implement, build or go ahead with an agreed plan. Do not use for a plan that is still being discussed.
 license: MIT, in LICENSE.txt
 ---
 
 # Implement an agreed plan
 
 This skill implements a plan that the user agreed to, has the result reviewed with
-`/review` and `/review-standard`, and merges it. It stops when the user has a
-decision to make.
+`/review`, `/review-standard` and `/review-documentation`, and merges it. It stops
+when the user has a decision to make.
 
 ## Arguments
 
@@ -38,6 +38,7 @@ implementation_status.py set implement done "4 of 4 points"
 implementation_status.py run checks -- just check  # runs it, and records how it went
 implementation_status.py set review done "3 bugs fixed"
 implementation_status.py set review-style done "nothing to fix"
+implementation_status.py set review-docs done "2 sentences fixed"
 implementation_status.py set merge waiting "waits for your answer"
 ```
 
@@ -101,6 +102,8 @@ When the plan is built and its checks pass, run these reviews:
 1. `/review`.
 2. `/review-standard`, if the change has Rust or Python code. Start it after you
    commit the fixes from the first review.
+3. `/review-documentation`, if the change adds or edits documentation. Start it
+   last, because the fixes of the other reviews can also change the docs.
 
 Use a new agent for each review, and run them one after the other. A new agent has
 not seen the work, so it can find mistakes that the session that wrote the code
@@ -122,12 +125,11 @@ misses.
 4. **Stop** after a pass without any valid finding, or after five passes. Report
    each finding you rejected, with the reason (step 7).
 
-Do the reviews yourself, with `/review fix` and `/review-standard fix`, if the
-session cannot start an agent, or if the change is only a few lines with an obvious
+Do a review yourself, with its `fix` argument, if the session cannot start an agent,
+or if the part of the change that it covers is only a few lines with an obvious
 effect.
 
-If the change has no code, for example only docs, skip both reviews. Read the whole
-change again and compare it with the plan.
+If the change has no code, skip the first two reviews and record them with `skip`.
 
 Sort the problems that remain after the reviews:
 
