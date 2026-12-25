@@ -22,8 +22,20 @@ An `expect` fails where its lint does not fire. For a lint that fires on one
 system only, write `#[cfg_attr(windows, expect(...))]`. `wildcard_imports` does
 not fire in a crate's test build: write `#[cfg_attr(not(test), expect(...))]`.
 
-Tests may use `unwrap`, `expect`, `panic!` and an index: in `#[test]`
-functions, in `#[cfg(test)]` modules, and in all the files under `tests/`.
+Tests may use `unwrap`, `expect`, `panic!` and an index. Clippy accepts them in
+`#[test]` functions and in `#[cfg(test)]` modules. In a workspace, it still
+reports them in the helper functions of the files under `tests/`. Allow the
+lints that such a file needs at its top, with the reason:
+
+```rust
+#![allow(
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::unwrap_used,
+    reason = "test code: a failure is a failed test"
+)]
+```
 
 An index (`v[i]`) and the subtraction of a `Duration` can panic too. Iterate,
 or use `.get(i)`, `saturating_sub`, or `checked_sub` for an `Instant`. Where the

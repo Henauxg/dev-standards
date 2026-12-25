@@ -64,6 +64,29 @@ mod tests {
 }
 """
 
+# As the standard says for the files under `tests/`: Clippy checks their helpers in a workspace.
+ALLOWED_TESTS = """
+#![allow(
+    clippy::expect_used,
+    clippy::indexing_slicing,
+    clippy::panic,
+    clippy::unwrap_used,
+    reason = "test code: a failure is a failed test"
+)]
+
+fn helper(items: &[u8]) -> u8 {
+    if items.len() > 9 {
+        panic!("too many");
+    }
+    items[0] + *items.first().unwrap() + *items.last().expect("an item")
+}
+
+#[test]
+fn it_adds() {
+    assert_eq!(helper(&[1]), 3);
+}
+"""
+
 # Each lint of the standard at least once, and some of the functions it bans.
 FORBIDDEN = """
 mod folder;
@@ -253,12 +276,18 @@ class JustTest(RepoTest):
     def test_clippy_has_the_standards_lints(self) -> None:
         self.env["CLIPPY_CONF_DIR"] = str(ROOT / "standards/rust")
         manifest = '[package]\nname = "tiny"\nversion = "0.1.0"\nedition = "2024"\n'
-        files = {"Cargo.toml": manifest, "src/lib.rs": ALLOWED}
+        files = {
+            "Cargo.toml": '[workspace]\nmembers = ["crates/*"]\nresolver = "3"\n',
+            "crates/tiny/Cargo.toml": manifest,
+            "crates/tiny/src/lib.rs": ALLOWED,
+            "crates/tiny/tests/whole.rs": ALLOWED_TESTS,
+        }
         self.commit(self.folder, files)
         self.run_in(self.folder, "cargo", "generate-lockfile", "-q")
         self.run_in(self.folder, "just", "clippy")
 
-        self.commit(self.folder, {"src/lib.rs": FORBIDDEN, "src/folder/mod.rs": ""})
+        source = "crates/tiny/src"
+        self.commit(self.folder, {f"{source}/lib.rs": FORBIDDEN, f"{source}/folder/mod.rs": ""})
         said = self.run_in(self.folder, "just", "clippy", fails=True)
         lints = (ROOT / "standards/rust/lints.txt").read_text(encoding="utf-8").split()
         for lint in lints:
