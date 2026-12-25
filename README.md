@@ -56,7 +56,7 @@ curl -fsSL https://raw.githubusercontent.com/Henauxg/dev-standards/main/standard
 
 In PowerShell: `irm https://raw.githubusercontent.com/Henauxg/dev-standards/main/standards/update.py | python -`.
 
-Afterwards, the project has the script:
+Afterwards, the project has the script (`python` in place of `python3` on Windows):
 
 ```sh
 python3 docs/standards/update.py          # main, or a tag, a branch or a full commit hash
@@ -70,8 +70,9 @@ python3 docs/standards/update.py --check  # says when main has a newer version
 
 ## Work on this repository
 
-`python3 -B -m unittest discover -s tests` runs the tests of the scripts, in throwaway git repositories. Those of the Rust scripts need cargo.
-A branch is squash-merged: `python3 skills/implementation/merge_loop.py <branch> --check "python3 -B -m unittest discover -s tests"`.
+`just check` runs the tests of the scripts, in throwaway git repositories. CI runs it on Windows and Linux. `just test turn` runs those with "turn" in their name.
+`python3 tests/run.py` runs the same tests without just. It skips those whose tool is missing, and lists them.
+A branch is squash-merged: `python3 skills/implementation/merge_loop.py <branch>` (`python` on Windows).
 
 ## License
 

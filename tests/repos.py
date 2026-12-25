@@ -25,6 +25,10 @@ def start_stand_in(self, command, *args, **options):
 subprocess.Popen.__init__ = start_stand_in
 """
 
+# In a virtual environment on Windows, `sys.executable` starts the real Python and waits for it, in a
+# folder that then cannot be removed.
+PYTHON = str(Path(sys.base_prefix) / "python.exe") if os.name == "nt" else sys.executable
+
 needs_cargo = unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
 
 
@@ -64,7 +68,7 @@ class RepoTest(unittest.TestCase):
         return self.run_in(folder, "git", *args)
 
     def script(self, folder: Path, script: str, *args: str, fails: bool | None = False) -> str:
-        return self.run_in(folder, sys.executable, str(ROOT / script), *args, fails=fails)
+        return self.run_in(folder, PYTHON, str(ROOT / script), *args, fails=fails)
 
     def repo(self, name: str) -> Path:
         folder = self.temp / name

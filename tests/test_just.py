@@ -1,3 +1,4 @@
+import os
 import shutil
 import subprocess
 import unittest
@@ -78,12 +79,20 @@ class JustTest(RepoTest):
         self.commit(self.folder, {"src/lib.rs": code.replace("n + 1", "return n + 1;")})
         self.assertIn("needless_return", self.run_in(self.folder, "just", "clippy", fails=True))
 
+    def test_an_older_rust_fails_clippy(self) -> None:
+        tools = self.temp / "tools"
+        tools.mkdir()
+        self.env["PATH"] = f"{tools}{os.pathsep}{self.env['PATH']}"
+        for version, fails in (("1.9.0", True), ("1.99.1", True), ("1.100.0", False)):
+            # The shell of the recipes starts the first on Windows, and the second elsewhere.
+            (tools / "cargo.cmd").write_text(f"@echo cargo {version}\n", encoding="utf-8")
+            (tools / "cargo").write_text(f"#!/bin/sh\necho cargo {version}\n", encoding="utf-8")
+            (tools / "cargo").chmod(0o755)
+            said = self.run_in(self.folder, "just", "clippy", fails=fails)
+            self.assertIn("rustup update stable" if fails else "cargo 1.100.0", said)
+
     @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
     def test_an_unused_dependency_fails_clippy(self) -> None:
-        version = self.run_in(self.folder, "cargo", "--version").split()[1]
-        if tuple(map(int, version.split(".")[:2])) < (1, 100):
-            self.skipTest(f"cargo finds unused dependencies from 1.100 on, and this is {version}")
-
         def manifest(name: str) -> str:
             return f'[package]\nname = "{name}"\nversion = "0.1.0"\nedition = "2024"\n'
 

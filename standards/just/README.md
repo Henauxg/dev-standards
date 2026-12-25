@@ -21,7 +21,7 @@ default:
 | Recipe | What it does | Needs |
 | --- | --- | --- |
 | `fmt-check` | Checks the format | nightly rustfmt: `rustup toolchain install nightly --profile minimal --component rustfmt` |
-| `clippy` | Runs clippy and finds unused dependencies, warnings as errors | Rust 1.100 for the unused dependencies |
+| `clippy` | Runs clippy and finds unused dependencies, warnings as errors | Rust 1.100, and fails with an older one |
 | `docs` | Builds the docs, warnings as errors | |
 | `test` | Runs the tests | |
 
@@ -64,6 +64,7 @@ A recipe or a variable in the project's `justfile` replaces the shared one of th
   ```
 
   Cargo does not check `[dev-dependencies]`.
+- **Stay on an older Rust**, which finds no unused dependencies: write a `clippy` of the project's own.
 - **Replace a recipe** when a variable is not enough, for example to test several sets of features. Keep its name and what it promises.
 
 `rust.just` sets `windows-shell`, and just refuses a setting made twice: remove it from the project's `justfile`.

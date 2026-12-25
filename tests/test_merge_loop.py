@@ -8,7 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
-from repos import ROOT, RepoTest, crate, needs_cargo
+from repos import PYTHON, ROOT, RepoTest, crate, needs_cargo
 
 SCRIPT = "skills/implementation/merge_loop.py"
 STATUS = "skills/implementation-status/implementation_status.py"
@@ -360,7 +360,7 @@ class TurnTest(RepoTest):
 
     def begin(self, branch: str, name: str, folder: Path | None = None) -> subprocess.Popen:
         """Starts a merge, which writes what it says in the file of that name."""
-        command = [sys.executable, str(ROOT / SCRIPT), branch, "--check", self.check]
+        command = [PYTHON, str(ROOT / SCRIPT), branch, "--check", self.check]
         with (self.temp / name).open("w", encoding="utf-8") as output:
             running = subprocess.Popen(
                 command,

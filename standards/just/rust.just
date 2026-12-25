@@ -28,11 +28,16 @@ fmt:
 fmt-check:
     {{ cargo_fmt }} --all -- --check
 
+# Cargo before 1.100 ignores `build.warnings`, and says nothing.
+[private]
+needs-rust-1-100:
+    @{{ if `cargo --version` =~ '^cargo 1\.\d\d?\.' { error("clippy needs Rust 1.100 to find unused dependencies: run `rustup update stable`, or raise the version that the project pins") } else { "" } }}
+
 # `-D warnings` leaves Cargo's own warnings alone, such as the one for an unused dependency.
 # `build.warnings` makes them errors too.
 
 # Runs clippy and finds unused dependencies, where a warning is an error.
-clippy:
+clippy: needs-rust-1-100
     cargo clippy -q {{ cargo_scope }} --all-targets --locked --config "build.warnings='deny'" -- -D warnings
 
 # Builds the docs, where a warning, such as a broken link, is an error.
