@@ -1,46 +1,48 @@
 # Python coding standard
 
-This is the standard for Python code: strict, and short enough to keep in mind. `just check-python` runs the tools, and `/review-standard` checks the rest. "Checked by" says which.
+These ten rules apply to all Python code. `just check-python` runs the tools, and `/review-standard` checks what the tools cannot. The table shows how each rule is checked.
 
 | Rule | Checked by |
 | --- | --- |
-| [1. Two tools, every rule on](#1-two-tools-every-rule-on) | the tools, and review for the reasons and for ignores of more than a line |
-| [2. Everything has a type](#2-everything-has-a-type) | the tools, and review for what `json` and `argparse` give |
-| [3. Data has a shape](#3-data-has-a-shape) | review |
-| [4. Invalid states cannot be written](#4-invalid-states-cannot-be-written) | review, and `ty` for a missing case |
-| [5. Errors are never hidden](#5-errors-are-never-hidden) | the tools, and review for the length of a `try`, `contextlib.suppress`, and an error that becomes `None` |
-| [6. No `assert` outside tests](#6-no-assert-outside-tests) | the tools |
-| [7. No shared state that changes](#7-no-shared-state-that-changes) | review, and `ruff` for `global` and defaults |
-| [8. Yes or no goes by name](#8-yes-or-no-goes-by-name) | the tools for `True` and `False`, and review for other values |
-| [9. Files and commands](#9-files-and-commands) | the tools, and review for the time limits, a command given as one text, and a path that is a `str` |
-| [10. Scripts need no package](#10-scripts-need-no-package) | review |
+| [1. Enable every rule of ruff and ty](#1-enable-every-rule-of-ruff-and-ty) | tools; review for the reasons, and for ignores that cover more than one line |
+| [2. Annotate all types](#2-annotate-all-types) | tools; review for values from `json` and `argparse` |
+| [3. Use dataclasses for structured data](#3-use-dataclasses-for-structured-data) | review |
+| [4. Make invalid states unrepresentable](#4-make-invalid-states-unrepresentable) | review; `ty` for missing cases |
+| [5. Do not hide errors](#5-do-not-hide-errors) | tools; review for long `try` blocks, `contextlib.suppress`, and errors converted to `None` |
+| [6. Do not use `assert` outside tests](#6-do-not-use-assert-outside-tests) | tools |
+| [7. Avoid shared mutable state](#7-avoid-shared-mutable-state) | review; `ruff` for `global` and mutable defaults |
+| [8. Pass booleans by name](#8-pass-booleans-by-name) | tools for `True` and `False`; review for other values |
+| [9. Handle files and commands safely](#9-handle-files-and-commands-safely) | tools; review for timeouts, commands passed as a single string, and paths stored as `str` |
+| [10. Write scripts without dependencies](#10-write-scripts-without-dependencies) | review |
 
-## 1. Two tools, every rule on
+## 1. Enable every rule of ruff and ty
 
-`ruff` formats the code and checks its patterns. `ty` checks its types. Every finished rule is an error, minus those that [ruff.toml](ruff.toml) and [ty.toml](ty.toml) turn off with a reason.
+`ruff` formats and lints the code, and `ty` checks the types. All their stable rules are enabled as errors, except those that [ruff.toml](ruff.toml) and [ty.toml](ty.toml) disable with a reason.
 
-Fix the code before you silence a rule. An ignore covers one line, never a range or a file, names its rule and gives the reason. `ty` has the same form, with `ty: ignore`:
+Fix the code if you can, and ignore a rule only if you cannot. An ignore comment must apply to a single line, name the rule and give a reason. Do not ignore a rule for a range of lines or a whole file. For `ty`, use the same format with `ty: ignore`:
 
 ```python
 import scope  # ruff: ignore[module-import-not-at-top-of-file] the path is set above
 ```
 
-## 2. Everything has a type
+## 2. Annotate all types
 
-- Every parameter and every result has a type. A `list` or a `dict` says of what.
-- No `Any`. A value that may be anything is an `object`, which `ty` lets nobody use before a check.
-- No `cast`, which the type checker believes without a check.
-- What `argparse` gives has no type: pass each value on to a function that says its type.
+- Annotate every parameter and return value, including the element types of a `list` or a `dict`.
+- Do not use `Any`. Use `object` for a value of unknown type, because `ty` then requires a check before the value is used.
+- Do not use `cast`, because the type checker trusts it without any verification.
+- `argparse` returns untyped values. Pass each one to a function with annotated parameters.
 
-A docstring says only what the name and the types do not.
+Do not repeat in a docstring what the name and the types already say.
 
-## 3. Data has a shape
+## 3. Use dataclasses for structured data
 
-A group of values is a frozen dataclass, never a `dict` with known keys or a tuple whose places have a meaning. A `dict` is for keys that the program learns as it runs. Two values may go in a tuple when the function's name says both, and so may the rows of a table that a loop takes apart at once.
+Use a frozen dataclass to group related values. Do not use a `dict` with a fixed set of keys, or a tuple where each position has a meaning. Use a `dict` only when the keys are not known until the program runs.
 
-What it holds cannot change either: a `tuple`, a `frozenset` or a `Mapping`, not a `list`, a `set` or a `dict`.
+A tuple is acceptable in two cases: a function that returns two values and whose name describes both, and the rows of a table that a loop unpacks immediately.
 
-JSON, a program's output and a saved file become such a type where they are read, and a `dict` again only where they are written:
+The fields must be immutable too: use a `tuple`, a `frozenset` or a `Mapping` instead of a `list`, a `set` or a `dict`.
+
+Convert JSON, command output and saved files to such a type as soon as you read them. Convert them back to a `dict` only when you write them:
 
 ```python
 @dataclass(frozen=True)
@@ -57,43 +59,43 @@ def package_from(about: object) -> Package:
             raise Stop(f"a package that cannot be read: {about}")
 ```
 
-## 4. Invalid states cannot be written
+## 4. Make invalid states unrepresentable
 
-- A value among a few is an `Enum`, not a `str`.
-- Cases that hold different data are a union of dataclasses, not one class with fields that may be `None`. Values that are there together or not at all are a dataclass of their own, in one field that may be `None`.
-- Take them apart with `match`, not a chain of `if`: `ty` then names a case that a later change forgets. It ends with `case _: assert_never(value)`, which also stops a program that runs unchecked.
-- An id is a `NewType`, such as a commit's hash, so that no other text can take its place.
+- Use an `Enum` instead of a `str` for a value from a fixed set.
+- If each case has different data, use a union of dataclasses instead of one class with optional fields. If several values are always present or absent together, group them in their own dataclass, and store it in a single optional field.
+- Handle the cases with `match` instead of a chain of `if`, so that `ty` reports any case that is not handled. End with `case _: assert_never(value)`, which also raises an error at runtime.
+- Use a `NewType` for ids, such as a commit hash, so that `ty` reports any other string used in their place.
 
-## 5. Errors are never hidden
+## 5. Do not hide errors
 
-- Catch the error you expect, by its name. `except Exception` is only for the top of a program that must go on, such as a server.
-- A `try` holds only the lines that can raise that error.
-- Raise a new error with `from`, which keeps the first one.
-- A function that turns an error into `None` says so, and its caller tells `None` from an empty answer.
-- What a `finally` runs must not raise an error that hides the first one.
+- Catch the specific exception that you expect. Use `except Exception` only at the top level of a program that must keep running, such as a server.
+- Put only the lines that can raise the exception in the `try` block.
+- When you raise a new exception from an `except` block, use `raise ... from` to keep the original one.
+- If a function returns `None` on error, document it. The caller must handle `None` differently from an empty result.
+- Code in a `finally` block must not raise an exception that hides the original one.
 
-## 6. No `assert` outside tests
+## 6. Do not use `assert` outside tests
 
-`python -O` removes every `assert`. Raise an error.
+`python -O` removes `assert` statements. Raise an exception instead.
 
-## 7. No shared state that changes
+## 7. Avoid shared mutable state
 
-- What a module holds is a constant: a `tuple`, a `frozenset`, or a `Mapping` as its type. A function gets what it needs as parameters, and returns what it made.
-- Importing a module does nothing but define things. A script's work starts in `main()`. Only a script that is run by its path may first add the folders of its modules to `sys.path`.
-- A default value cannot be changed: `None` or a tuple, never `[]`.
+- Define only constants at module level: a `tuple`, a `frozenset`, or a dictionary annotated as `Mapping`. Pass a function what it needs as parameters, and return its results.
+- Importing a module must have no side effects. Start the work of a script in `main()`. There is one exception: a script that is run by its path may first add the folders of its modules to `sys.path`.
+- Do not use a mutable default value such as `[]`. Use `None` or a tuple.
 
-## 8. Yes or no goes by name
+## 8. Pass booleans by name
 
-A `bool` parameter comes after `*`, so that the call says what it means: `merge(branch, unfinished=True)`. A dataclass's `bool` is passed by name too.
+Declare `bool` parameters as keyword-only, after `*`, so that calls are readable: `merge(branch, unfinished=True)`. Also pass the `bool` fields of a dataclass by name.
 
-## 9. Files and commands
+## 9. Handle files and commands safely
 
-- Paths are `Path`, not `str`. A path as git writes it may stay a text until the program opens the file.
-- Reading or writing text names the encoding: `encoding="utf-8"`. Without it, Windows takes another one.
-- A command is a list of arguments, and never goes through a shell. It says `check=` and has a `timeout`. A comment says why where it has none.
+- Use `Path` for paths instead of `str`. A path printed by git may stay a string until the program opens the file.
+- Pass `encoding="utf-8"` when you read or write text, because Windows uses a different default.
+- Pass a command as a list of arguments, and never run it through a shell. Always set `check=` and `timeout`. If a command has no timeout, explain why in a comment.
 
-## 10. Scripts need no package
+## 10. Write scripts without dependencies
 
-A script uses Python's standard library alone, so that it runs with nothing to install. Its tests use `unittest`. An application may have packages, such as `pytest`, each with a pinned version.
+A script uses only the standard library, so that it runs without installing anything. Its tests use `unittest`. An application may use packages, including `pytest`, if their versions are pinned.
 
-`ruff` and `ty` are for development: [requirements.txt](requirements.txt) names their versions, and `just check-python` installs them.
+`ruff` and `ty` are development tools. [requirements.txt](requirements.txt) pins their versions, and `just check-python` installs them.

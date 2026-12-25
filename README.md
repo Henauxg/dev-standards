@@ -1,54 +1,54 @@
 # Dev standards
 
-Coding standards for Rust and Python, and five Claude Code skills: three review code with them, one takes a plan from agreed to merged, and one shows how far it got.
+This repository contains coding standards for Rust and Python, and five Claude Code skills. Three of the skills review code, one implements an agreed plan, and one shows the progress of that work.
 
-- [standards/rust/](standards/rust/README.md) says how Rust code is organized, designed, written and documented. Its `rustfmt.toml`, `clippy.toml` and `lints.txt` apply the rules that tools can check.
-- [standards/python/](standards/python/README.md) holds ten strict rules for Python code on one page, and the settings for `ruff` and `ty`, which check most of them.
-- [standards/develop.md](standards/develop.md) holds the rules for every change, in any language: who decides, and how to write commits, comments and docs. The steps of a change are in the `implementation` skill.
-- [standards/just/](standards/just/README.md) holds the `just` recipes that projects share, such as `just check`, and the rules for a project's own.
-- [standards/android.md](standards/android.md) says when to build an APK, and how to share a computer's emulators and adb between projects.
-- [skills/](skills/) holds the skills:
-  - `review` looks for bugs and security holes. With `fix`, it fixes each one with a test.
-  - `review-standard` checks Rust and Python code against their standards. With `fix`, it makes the code follow it.
-  - `review-architecture` reviews a crate's design, and proposes a plan to discuss before anything changes.
-  - `implementation` builds a plan you agreed to, has new agents review it with `review` and `review-standard`, fixes what they find, and asks before the merge. With `auto`, it merges and pushes when nothing is left to decide.
-  - `implementation-status` shows where that work stands, as a table with a row per step, from what `implementation` recorded and what git and CI say. `implementation` ends with it.
+- [standards/rust/](standards/rust/README.md) explains how to organize, design, write and document Rust code. Its `rustfmt.toml`, `clippy.toml` and `lints.txt` enforce the rules that tools can check.
+- [standards/python/](standards/python/README.md) lists ten strict rules for Python code. It includes the settings for `ruff` and `ty`, which check most of them.
+- [standards/develop.md](standards/develop.md) contains the rules that apply to every change in any language: which decisions belong to the user, and how to write commits, comments and docs. The `implementation` skill describes the steps of a change.
+- [standards/just/](standards/just/README.md) contains the `just` recipes that projects share, such as `just check`, and the rules for writing project recipes.
+- [standards/android.md](standards/android.md) explains when to build an APK, and how several projects can share the emulators and adb on one computer.
+- [skills/](skills/) contains the skills:
+  - `review` looks for bugs and security holes. With `fix`, it also fixes them and adds a test for each one.
+  - `review-standard` checks Rust and Python code against the standards. With `fix`, it also corrects the code.
+  - `review-architecture` reviews the design of a crate and proposes a plan. It discusses the plan with you before changing anything.
+  - `implementation` builds a plan that you agreed to. It starts new agents to review the result with `review` and `review-standard`, fixes the problems they find, and asks you before merging. With `auto`, it merges and pushes without asking if no decision is left for you.
+  - `implementation-status` shows a table with the status of each step. It uses what `implementation` recorded, and the current state of git and CI. `implementation` shows this table at the end of each run.
 
-  They leave what needs no judgment to Python scripts:
-  - `review/scope.py` lists what a review covers: the files, the crates that hold or embed them, and the crates that depend on those.
-  - `implementation/merge_loop.py` brings the default branch into a finished branch, runs the checks and calls `merge.py`. It starts again when the default branch moved meanwhile, with fewer checks where the project has the recipes for it. Several can be started at once: they take turns.
+  Python scripts do the mechanical steps:
+  - `review/scope.py` lists what a review covers: the files, the crates that contain or embed them, and the crates that depend on those crates.
+  - `implementation/merge_loop.py` merges the default branch into a finished branch, runs the checks and calls `merge.py`. If the default branch changes in the meantime, it starts again. It then runs fewer checks if the project has the recipes for that. You can start several at once, and they run one after the other.
   - `implementation/merge.py` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
-  - `implementation/repeat_test.py` runs a Rust test many times, alone and beside others, to tell whether it fails at random.
-  - `implementation-status/implementation_status.py` runs the checks, records each step, and draws the table.
-  - `shared/` holds what they have in common.
+  - `implementation/repeat_test.py` runs a Rust test many times, alone and alongside other tests, to find out whether it is flaky.
+  - `implementation-status/implementation_status.py` runs the checks, records each step and prints the table.
+  - `shared/` contains the code that these scripts share.
 
 ## Use it in a project
 
-1. Copy the standards and the skills into the project, as "Copy or update" below says.
-2. Copy `docs/standards/rust/rustfmt.toml` to the workspace root. Updates then keep the two the same. Its settings need nightly rustfmt (`cargo +nightly fmt`). The code itself builds on stable Rust.
-3. Point Clippy at `clippy.toml`, in `.cargo/config.toml`:
+1. Copy the standards and the skills into the project, as described in [Copy or update](#copy-or-update).
+2. Copy `docs/standards/rust/rustfmt.toml` to the workspace root. Later updates keep this copy up to date. Its settings require nightly rustfmt (`cargo +nightly fmt`), but the code itself builds on stable Rust.
+3. Tell Clippy where to find `clippy.toml`, in `.cargo/config.toml`:
 
    ```toml
    [env]
    CLIPPY_CONF_DIR = { value = "docs/standards/rust", relative = true, force = true }
    ```
 
-4. Start the project's `AGENTS.md` with this line. Claude Code loads the file that an `@` names, and other agents read it because the line asks them to:
+4. Add this line at the top of the project's `AGENTS.md`. Claude Code automatically loads a file referenced with `@`, and other agents read the file because the line tells them to:
 
    ```md
    Before anything else, read @docs/standards/develop.md and follow it.
    ```
 
-   Claude Code needs a `CLAUDE.md` too, with the line `@AGENTS.md`.
-   Name the Rust standard's folder in `AGENTS.md`, and the Python one's if the project has Python code, so that agents and the skills find them, and add only what is particular to the project.
-5. Import the shared recipes in the project's `justfile`, as [standards/just/](standards/just/README.md) says. They run Clippy with the standard's lints.
+   Claude Code also needs a `CLAUDE.md` that contains the line `@AGENTS.md`.
+   In `AGENTS.md`, give the path of the Rust standard, and of the Python standard if the project has Python code, so that agents and skills can find them. Otherwise, only add rules that are specific to the project.
+5. Import the shared recipes in the project's `justfile`, as described in [standards/just/](standards/just/README.md). These recipes run Clippy with the lints of the standard.
 
 ## Copy or update
 
-[standards/update.py](standards/update.py) copies everything, staged and ready to commit: `standards/` into `docs/standards/`, itself included, and `skills/` into `.claude/skills/`.
-A project that keeps skills in `.agents/skills/` too, for other agents, gets a link there to each skill.
-A `rustfmt.toml` at the project's root that is a copy of the standard's, or a link to it, becomes a copy that each update refreshes. One with the project's own settings stays as it is.
-It needs git and Python 3.11 or later. The first time, from the project's root:
+[standards/update.py](standards/update.py) copies `standards/` (including the script itself) to `docs/standards/`, and `skills/` to `.claude/skills/`. It stages the changes so that you can commit them.
+If the project also has skills for other agents in `.agents/skills/`, the script adds a link to each skill there.
+If the `rustfmt.toml` at the project's root is a copy of the standard's file or a link to it, the script replaces it with a copy and refreshes it on each update. It does not change a `rustfmt.toml` that has the project's own settings.
+The script requires git and Python 3.11 or later. To run it for the first time, from the project's root:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Henauxg/dev-standards/main/standards/update.py | python3 -
@@ -56,31 +56,33 @@ curl -fsSL https://raw.githubusercontent.com/Henauxg/dev-standards/main/standard
 
 In PowerShell: `irm https://raw.githubusercontent.com/Henauxg/dev-standards/main/standards/update.py | python -`.
 
-Afterwards, the project has the script (`python` in place of `python3` on Windows):
+After that, use the project's copy of the script (with `python` instead of `python3` on Windows):
 
 ```sh
 python3 docs/standards/update.py          # main, or a tag, a branch or a full commit hash
-python3 docs/standards/update.py --check  # says when main has a newer version
+python3 docs/standards/update.py --check  # says whether main has a newer version
 ```
 
-- `/implementation-status` runs the check too, so each run of `/implementation` says when an update waits.
-- An update replaces the copy whole, and removes what this repository dropped. Make a change in this repository first: the script stops when the project changed its copy.
-- It reminds you of the line for `AGENTS.md` (step 4 above) until the project has it.
-- It names Python code of the project that no recipe checks, until the `justfile` imports [python.just](standards/just/README.md#python-code). `--check` does so too.
-- Both also say when the project's own recipes run Clippy without the standard's lints.
-- `docs/standards/dev-standards.json` keeps the version and the files copied.
+- `/implementation-status` also runs this check, so each run of `/implementation` tells you when an update is available.
+- An update replaces all the copied files and deletes those that were removed from this repository. If the project has modified its copy, the script stops. Make such changes in this repository first.
+- The script reminds you to add the line to `AGENTS.md` (step 4 above) if it is missing.
+- If the project has Python code but its `justfile` does not import [python.just](standards/just/README.md#python-code), the script lists that code. `--check` does the same.
+- With or without `--check`, the script also tells you when a recipe of the project runs Clippy without the standard's lints.
+- `docs/standards/dev-standards.json` records the version and the list of copied files.
 
 ## Work on this repository
 
-`just check` checks the scripts with `ruff` and `ty`, which it installs in `.python-tools`, and runs their tests, in throwaway git repositories. CI runs it on Windows and Linux. `just fmt` formats the scripts. `just test turn` runs those with "turn" in their name.
-`python3 tests/run.py` runs the same tests without just. It skips those whose tool is missing, and lists them.
-A branch is squash-merged: `python3 skills/implementation/merge_loop.py <branch>` (`python` on Windows).
+- `just check` checks the scripts with `ruff` and `ty`, then runs their tests in temporary git repositories. It installs both tools in `.python-tools`. CI runs it on Windows and Linux.
+- `just fmt` formats the scripts.
+- `just test turn` runs only the tests with "turn" in their name.
+- `python3 tests/run.py` runs all the tests without just. It skips the tests that need a missing tool, and lists them.
+- `python3 skills/implementation/merge_loop.py <branch>` squash-merges a branch (use `python` on Windows).
 
 ## License
 
 - The `just` recipes are under the [MIT license](standards/just/LICENSE.txt).
 - The Rust standard is under [CC BY 4.0](standards/rust/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - [standards/python/](standards/python/LICENSE.txt) is under the MIT license.
-- `standards/develop.md`, the skills and `standards/update.py` are under the MIT license, in the `LICENSE.txt` of each folder of `skills/`.
+- `standards/develop.md`, the skills and `standards/update.py` are under the MIT license. Each folder in `skills/` contains it as `LICENSE.txt`.
 
-Each license file sits inside the folder it covers, so a copy of the folder keeps it.
+Each license file is in the folder that it applies to, so it is included when you copy the folder.
