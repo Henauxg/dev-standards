@@ -99,7 +99,7 @@ Once the plan is built and its checks pass:
 
 1. `/review`.
 2. `/review-standard`, once the first one's fixes are committed, when the
-   change has Rust code.
+   change has Rust or Python code.
 
 A new agent does each review, one after the other. It did not see the work, so
 it finds mistakes that the session that wrote the code overlooks.
@@ -206,7 +206,6 @@ they could not before, what the reviews found that mattered, what was not
 checked, and the questions left, each with your recommendation. Say which tests
 ran only on an earlier default branch, as the table's Checks row shows.
 
-Then what `/implementation-status` shows: its table, and its line about a newer
-version of the skills when there is one.
+Then what `/implementation-status` shows: its table, and the lines under it.
 
 A question for the user comes last, under the table.

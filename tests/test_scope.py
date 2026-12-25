@@ -71,6 +71,18 @@ class ScopeTest(RepoTest):
         self.assertIn("check out", self.script(self.main, SCRIPT, "feat/x"))
         self.assertIn("nothing-such is no path", self.scope("nothing-such", fails=True))
 
+    def test_a_pull_request(self) -> None:
+        self.commit(self.work, {"crates/top/src/lib.rs": "// one\n"})
+        self.git(self.work, "push", "-q", "origin", "HEAD:refs/pull/7/head")
+        self.stand_in("gh", """print('{"baseRefName": "main", "title": "Better top"}')""")
+
+        said = self.scope("#7")
+        self.assertIn("Pull request 7, Better top: 1 file", said)
+        self.assertIn("Crates: top", said)
+
+        self.stand_in("gh", "print('{}')")
+        self.assertIn("nothing readable of pull request 7", self.scope("#7", fails=True))
+
     def crates(self, title: str = "Crates") -> list[str]:
         lines = [line for line in self.scope().splitlines() if line.startswith(f"{title}: ")]
         return lines[0].removeprefix(f"{title}: ").split(", ") if lines else []

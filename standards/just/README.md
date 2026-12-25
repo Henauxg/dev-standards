@@ -1,6 +1,6 @@
 # Just recipes
 
-Every project runs its commands with [just](https://just.systems), under the same names, so that a person or an agent who knows one project knows them all. `rust.just` holds the recipes that Rust projects share.
+Every project runs its commands with [just](https://just.systems), under the same names, so that a person or an agent who knows one project knows them all. `rust.just` holds the recipes that Rust projects share, and `python.just` those for Python code.
 
 ## Use them
 
@@ -35,6 +35,36 @@ Two more are for `merge_loop.py`, which the `implementation` skill merges with. 
 CI runs the other tests after the push. A project where that is not enough replaces them with recipes that check more.
 
 `just fmt` formats the code, and `just update-standard` updates the project's copy of this repository.
+
+## Python code
+
+For a Rust project that has some, import `python.just` beside `rust.just`, and add its recipes to the shared ones:
+
+```just
+import 'docs/standards/just/python.just'
+
+# Runs every check.
+check: check-rust check-python
+
+# Formats the code.
+fmt: fmt-rust fmt-python
+
+# Checks a finished branch again once it holds the newer default branch.
+check-merge: fmt-check clippy check-python
+```
+
+| Recipe | What it does |
+| --- | --- |
+| `check-python` | Checks the format and the rules with `ruff`, and the types with `ty`, for Linux, macOS and Windows |
+| `fmt-python` | Formats the code, and sorts its imports |
+
+The first run installs the [versions that the standard names](../python/requirements.txt) in `.python-tools`, which git ignores. The code itself needs no such folder.
+
+- **Choose the code** with `python_code := "scripts tools"`. The default is the whole project, minus the copies of this repository.
+- **Tell ty where modules are**, when the code adds their folder to its path as it runs: `ty_args := "--extra-search-path scripts/shared"`.
+- **Use a project's own ruff settings** in a file that starts with `extend = "docs/standards/python/ruff.toml"`: `ruff_settings := "ruff.toml"`. An editor that finds this file by itself also reports what is in the copies of this repository: the recipe leaves them out.
+
+`python.just` makes no setting. Without `rust.just`, the project's `justfile` has `set allow-duplicate-variables` and its own `windows-shell`.
 
 ## Adapt them
 

@@ -9,24 +9,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
+PROGRAMS = ROOT / "tests/programs"
 
-# Python runs this file when it starts. A program on the path would do on Linux alone: Windows starts
-# no script by its bare name.
-STAND_INS = """
-import pathlib, subprocess, sys
-start = subprocess.Popen.__init__
-
-def start_stand_in(self, command, *args, **options):
-    script = pathlib.Path(__file__).parent / f"{command[0]}.py"
-    if script.exists():
-        command = [sys.executable, str(script), *command[1:]]
-    start(self, command, *args, **options)
-
-subprocess.Popen.__init__ = start_stand_in
-"""
-
-# In a virtual environment on Windows, `sys.executable` starts the real Python and waits for it, in a
-# folder that then cannot be removed.
+# In a virtual environment on Windows, `sys.executable` starts the real Python and waits for it, in
+# a folder that then cannot be removed.
 PYTHON = str(Path(sys.base_prefix) / "python.exe") if os.name == "nt" else sys.executable
 
 needs_cargo = unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
@@ -57,7 +43,13 @@ class RepoTest(unittest.TestCase):
     def run_in(self, folder: Path, *command: str, fails: bool | None = False) -> str:
         """What it printed, its errors when it must fail, or both when it may do either."""
         done = subprocess.run(
-            command, cwd=folder, env=self.env, capture_output=True, encoding="utf-8", timeout=300
+            command,
+            check=False,
+            cwd=folder,
+            env=self.env,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=300,
         )
         if fails is None:
             return done.stdout + done.stderr
@@ -87,8 +79,8 @@ class RepoTest(unittest.TestCase):
     def stand_in(self, name: str, code: str) -> None:
         """Has the scripts run this code, `<name>.py` in `self.tools`, in place of the program."""
         self.tools = self.temp / "tools"
-        self.tools.mkdir()
-        (self.tools / "sitecustomize.py").write_text(STAND_INS, encoding="utf-8")
+        self.tools.mkdir(exist_ok=True)
+        shutil.copy(PROGRAMS / "sitecustomize.py", self.tools)
         (self.tools / f"{name}.py").write_text(code, encoding="utf-8")
         self.env["PYTHONPATH"] = str(self.tools)
 

@@ -8,39 +8,22 @@ import time
 import unittest
 from pathlib import Path
 
-from repos import PYTHON, ROOT, RepoTest, crate, needs_cargo
+from repos import PROGRAMS, PYTHON, ROOT, RepoTest, crate, needs_cargo
 
 SCRIPT = "skills/implementation/merge_loop.py"
 STATUS = "skills/implementation-status/implementation_status.py"
-
-# A `just` that notes what it is asked for, then does what the test wants of that recipe.
-JUST = """
-import json, pathlib, subprocess, sys, time
-tools = pathlib.Path(__file__).parent
-wanted = json.loads((tools / "wanted.json").read_text(encoding="utf-8"))
-asked = " ".join(sys.argv[1:])
-if asked == "--summary":
-    print(" ".join(wanted["recipes"]))
-    raise SystemExit
-with (tools / "asked").open("a", encoding="utf-8") as log:
-    print(asked, file=log)
-turns = wanted["turns"].get(asked, [])
-turn = turns.pop(0) if turns else ""
-(tools / "wanted.json").write_text(json.dumps(wanted), encoding="utf-8")
-exec(turn)
-"""
 
 
 class MergeLoopTest(RepoTest):
     def setUp(self) -> None:
         super().setUp()
         self.project({"code": "old\n", "shared": "one\n"})
-        self.stand_in("just", JUST)
+        self.stand_in("just", (PROGRAMS / "just.py").read_text(encoding="utf-8"))
         self.other = self.temp / "other"
         self.git(self.temp, "clone", "-q", str(self.remote), str(self.other))
         self.just({})
 
-    def just(self, turns: dict[str, list[str]], recipes: bool = True) -> None:
+    def just(self, turns: dict[str, list[str]], *, recipes: bool = True) -> None:
         """What each run of a recipe does, in turn, as Python code. Then it passes."""
         known = ["check", *(["check-merge", "test-crate"] if recipes else [])]
         wanted = {"recipes": known, "turns": turns}
@@ -60,10 +43,10 @@ class MergeLoopTest(RepoTest):
     def theirs(self, name: str = "theirs", text: str = "x\n") -> str:
         """The code that moves the default branch, for a turn of `just`."""
         file = self.other / name
-        run = f"subprocess.run({{}}, cwd={str(self.other)!r}, check=True)\n"
+        run = f"subprocess.run({{}}, cwd={str(self.other)!r}, check=True, timeout=60)\n"
         return (
             run.format(["git", "pull", "-q"])
-            + f"open({str(file)!r}, 'a').write({text!r})\n"
+            + f"open({str(file)!r}, 'a', encoding='utf-8').write({text!r})\n"
             + run.format(["git", "add", "-A"])
             + run.format(["git", "commit", "-q", "-m", f"Add to {name}"])
             + run.format(["git", "push", "-q"])
@@ -106,6 +89,17 @@ class MergeLoopTest(RepoTest):
         self.loop()
 
         self.assertEqual(self.asked(), ["fmt-check", "check"])
+
+    def test_fewer_checks_that_were_enough_stay_so(self) -> None:
+        self.built({"code": "new\n"})
+        self.script(self.work, STATUS, "run", "checks", "--", "just", "check-merge")
+        record = self.main / ".git/implement-status/feat%2Fx.json"
+        plan = json.loads(record.read_text(encoding="utf-8"))
+        plan["steps"]["Checks"]["limited"] = True
+        record.write_text(json.dumps(plan), encoding="utf-8")
+        self.loop()
+
+        self.assertEqual(self.asked(), ["check-merge"])
 
     def test_checks_set_by_hand_for_a_known_failure_are_enough(self) -> None:
         self.built({"code": "new\n"})
@@ -266,10 +260,11 @@ class MergeLoopTest(RepoTest):
         self.built({"code": "new\n"})
         self.just({"check": ["import os, signal\nos.kill(LOOP, signal.SIGHUP)\ntime.sleep(1)"]})
         code = (
-            "import os, runpy, signal, sys\n"
+            "import os, pathlib, runpy, signal, sys\n"
             "signal.signal(signal.SIGHUP, signal.SIG_IGN)\n"
-            "wanted = open(sys.argv[1]).read().replace('LOOP', str(os.getpid()))\n"
-            "open(sys.argv[1], 'w').write(wanted)\n"
+            "wanted = pathlib.Path(sys.argv[1])\n"
+            "turns = wanted.read_text(encoding='utf-8').replace('LOOP', str(os.getpid()))\n"
+            "wanted.write_text(turns, encoding='utf-8')\n"
             "sys.argv = sys.argv[2:]\n"
             "sys.path.insert(0, os.path.dirname(sys.argv[0]))\n"
             "runpy.run_path(sys.argv[0], run_name='__main__')\n"
@@ -305,24 +300,6 @@ class MergeLoopTest(RepoTest):
         self.assert_not_merged()
 
 
-# A check that notes the branch it runs on, then waits until the test lets that branch go.
-HELD_CHECK = """
-import os, pathlib, subprocess, sys, time
-tools = pathlib.Path(sys.argv[1])
-command = ["git", "branch", "--show-current"]
-branch = subprocess.run(command, capture_output=True, text=True).stdout.strip().replace("/", "-")
-with (tools / "began").open("a") as log:
-    print(branch, file=log)
-end = time.monotonic() + 60
-while not (tools / f"go-{branch}").exists() and time.monotonic() < end:
-    time.sleep(0.05)
-# Windows keeps a folder that a process is in.
-os.chdir(pathlib.Path.home())
-with (tools / "ended").open("a") as log:
-    print(branch, file=log)
-"""
-
-
 class TurnTest(RepoTest):
     """Merges of one repository that run at once."""
 
@@ -331,8 +308,8 @@ class TurnTest(RepoTest):
         self.project({"code": "old\n"})
         self.tools = self.temp / "tools"
         self.tools.mkdir()
-        (self.tools / "check.py").write_text(HELD_CHECK, encoding="utf-8")
-        self.check = shlex.join([sys.executable, str(self.tools / "check.py"), str(self.tools)])
+        check = PROGRAMS / "held_check.py"
+        self.check = shlex.join([sys.executable, str(check), str(self.tools)])
         self.work_y = self.temp / "work-y"
         self.git(self.main, "worktree", "add", "-q", "-b", "feat/y", str(self.work_y))
         self.built(self.work, "Add x")
@@ -358,7 +335,7 @@ class TurnTest(RepoTest):
                 break
             time.sleep(0.05)
 
-    def begin(self, branch: str, name: str, folder: Path | None = None) -> subprocess.Popen:
+    def begin(self, branch: str, name: str, folder: Path | None = None) -> subprocess.Popen[bytes]:
         """Starts a merge, which writes what it says in the file of that name."""
         command = [PYTHON, str(ROOT / SCRIPT), branch, "--check", self.check]
         with (self.temp / name).open("w", encoding="utf-8") as output:
@@ -383,7 +360,7 @@ class TurnTest(RepoTest):
             self.assertLess(time.monotonic(), deadline, f"no {text!r} in {self.said(name)!r}")
             time.sleep(0.05)
 
-    def hold(self) -> subprocess.Popen:
+    def hold(self) -> subprocess.Popen[bytes]:
         """The merge of `feat/x`, in the middle of its check."""
         first = self.begin("feat/x", "first")
         self.wait_for("feat-x", "tools/began")
@@ -392,7 +369,9 @@ class TurnTest(RepoTest):
     def on_remote(self) -> list[str]:
         return self.git(self.remote, "log", "--format=%s", "main").splitlines()
 
-    def wait_behind(self, branch: str, name: str, folder: Path | None = None) -> subprocess.Popen:
+    def wait_behind(
+        self, branch: str, name: str, folder: Path | None = None
+    ) -> subprocess.Popen[bytes]:
         running = self.begin(branch, name, folder)
         self.wait_for("Waiting for the merge of feat/x, process ", name)
         return running

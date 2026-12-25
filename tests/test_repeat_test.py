@@ -81,3 +81,11 @@ class RepeatTest(RepoTest):
         self.assertIn("Alone: 3 of 3 passed", theirs)
         self.assertEqual(len(self.git(self.main, "worktree", "list").splitlines()), 2)
         self.assertEqual([one.name for one in self.temp.glob("work-main-*")], [])
+
+    def test_a_default_branch_that_cannot_be_checked_out_says_why(self) -> None:
+        self.git(self.main, "remote", "remove", "origin")
+        self.git(self.main, "branch", "-q", "-m", "main", "trunk")
+
+        said = self.repeat("tests::quiet::steady", "--main", fails=None)
+        self.assertIn("invalid reference: master", said)
+        self.assertEqual([one.name for one in self.temp.glob("work-main-*")], [])

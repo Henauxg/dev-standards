@@ -21,7 +21,10 @@ check: check-rust
 check-rust: fmt-check clippy docs test
 
 # Formats the code.
-fmt:
+fmt: fmt-rust
+
+# Formats the Rust code.
+fmt-rust:
     {{ cargo_fmt }} --all
 
 # Checks the format of the code.

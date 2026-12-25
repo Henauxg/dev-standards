@@ -1,23 +1,27 @@
 ---
 name: review-standard
-description: Review Rust code against the Rust coding standard (the project's copy, or the one beside this skill), for a pull request, a branch, the working tree or a path. With the `fix` argument, fix what does not comply, in passes, until the code complies. Use when asked to review Rust changes against the standard, check compliance, or make code compliant.
+description: Review Rust and Python code against their coding standards (the project's copies, or those beside this skill), for a pull request, a branch, the working tree or a path. With the `fix` argument, fix what does not comply, in passes, until the code complies. Use when asked to review Rust or Python changes against the standard, check compliance, or make code compliant.
 license: MIT, in LICENSE.txt
 ---
 
-# Review Rust code against the coding standard
+# Review code against the coding standard
 
-This skill checks that Rust code follows the coding standard, and with `fix`
-makes the code follow it. Whether the code works is out of scope: `/review`
+This skill checks that Rust and Python code follows its coding standard, and with
+`fix` makes the code follow it. Whether the code works is out of scope: `/review`
 checks it.
 
 ## Where the standard is
 
-The standard is a folder that holds `README.md`, `organization.md`,
+The Rust standard is a folder that holds `README.md`, `organization.md`,
 `api_design.md`, `implementation.md`, `documentation.md`, `clippy.toml` and
 `rustfmt.toml`. Use the project's copy when it has one: its `AGENTS.md` or
 `CLAUDE.md` names it, or search the repository for `api_design.md`. Otherwise
 use the `standards/rust/` folder that comes with this skill, at
 `../../standards/rust/` from the skill's own folder. Below, `<standard>` is the folder's path.
+
+The Python standard is the `python/` folder beside the Rust one: `README.md`,
+`ruff.toml`, `ty.toml` and `requirements.txt`. Read and apply only the standards of
+the languages under review. "Python code" below says what differs for Python.
 
 ## Arguments
 
@@ -26,7 +30,7 @@ use the `standards/rust/` folder that comes with this skill, at
 - `fix`: fix what does not comply, in passes (below). Without it, only report.
 - `target`, what to review:
   - nothing: the current branch's changes, both committed since it left the
-    default branch and uncommitted, untracked `.rs` files included;
+    default branch and uncommitted, untracked files included;
   - a pull request number or URL: its changes against its base;
   - a branch or a commit range: `main..feature`;
   - a path (a file, a directory, a crate): all of its code, not only changes.
@@ -35,11 +39,14 @@ use the `standards/rust/` folder that comes with this skill, at
 
 - Rust code: `.rs` files, and the `[lints]` of the `Cargo.toml` of a touched
   crate.
+- Python code: `.py` files, apart from a project's copies of dev-standards, which
+  the Python standard's `ruff.toml` excludes by name.
 - For changes, only the changed lines and the items they touch. The code
   around them is context. A violation elsewhere in the same file is not
   reported. For a path, everything in it is judged.
 - A deviation the code already justifies is respected: an
-  `#[expect(lint, reason = "...")]`, or a comment giving the decision. Check
+  `#[expect(lint, reason = "...")]`, a `# ruff: ignore[rule] reason`, or a comment
+  giving the decision. Check
   that the reason holds.
 
 ## 1. Read the standard
@@ -59,7 +66,7 @@ recommendations for application code. Report them as such.
 `scope.py`, in the `review` skill's folder beside this one, lists the files under
 review, the command that shows their changes, and the crates they are in. Run it
 with `python3` (`python` where that is the name) and the target, without one for
-the current branch. Only the `.rs` files and the `Cargo.toml` files count here.
+the current branch. Only the `.rs`, `.py` and `Cargo.toml` files count here.
 
 For a fuzz crate (`<crate>/fuzz/`), which sits outside the workspace, check that
 its `[lints.clippy]` table matches the workspace's `[workspace.lints.clippy]`.
@@ -103,6 +110,27 @@ For changes, keep only the diagnostics on changed lines.
 
 Tools check little of the standard. Go through the rules that step 1 read, one
 by one, each `###` heading being one rule, and read the code against each.
+
+## Python code
+
+The steps are the same, with these differences:
+
+- **The standard** is one page. Each numbered rule is one rule, cited as
+  `python/README.md, "3. Data has a shape"`. It makes no difference between
+  library and application code.
+- **The tools** run with `just check-python`, where the project has it. Otherwise
+  run `python3 <python standard>/tools.py` from the project's root: it installs them
+  in `.python-tools`, in `bin/` or, on Windows, `Scripts/`. Then run
+  `ruff format --check` and `ruff check`, each with `--config <python standard>/ruff.toml`,
+  and `ty check --config-file <python standard>/ty.toml`, once with each of
+  `--python-platform linux`, `darwin` and `win32`.
+- **By eye**, look first at what the tools miss: dicts and tuples that should be a
+  dataclass, texts that should be an `Enum`, long `try` blocks, state that changes,
+  commands without a time limit, and ignores whose reason does not hold.
+- **After a fix**, format with `just fmt-python`, or `ruff format` with the same
+  settings, and run the project's Python tests.
+- **What needs a decision** is a change to the format of a file that the code saves,
+  or to what a script prints or takes as arguments.
 
 ## 5. Report
 
@@ -163,4 +191,4 @@ At the end, ask the user about each of them, with a recommendation.
 - the passes run, and in each the fixes made (file and line, rule);
 - what is left, and why;
 - the commands run and their results: formatting, Clippy, `cargo check`,
-  `cargo test`.
+  `cargo test`, and for Python `ruff`, `ty` and the tests.

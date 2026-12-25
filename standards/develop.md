@@ -31,4 +31,5 @@ These rules hold for every change, in every project. The project's `AGENTS.md` a
 
 - Run what the project's `justfile` offers, such as `just check`, rather than the commands behind it.
 - Build and test with a quiet flag, `cargo -q` or the tool's equivalent, so that the output does not flood the session. When a quiet run does not say why it failed, run it again without the flag.
+- A project with Python code checks it with `ruff` and `ty`, through [python.just](just/README.md#python-code), and follows the [Python standard](python/README.md).
 - In a project that builds an APK, follow [android.md](android.md).

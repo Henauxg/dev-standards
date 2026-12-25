@@ -15,28 +15,28 @@ class UpdateTest(RepoTest):
             self.source,
             {"standards/rust/README.md": "one\n", "skills/a/SKILL.md": "a\n", "README.md": "x\n"},
         )
-        self.project = self.repo("project")
-        self.commit(self.project, {".claude/skills/own/SKILL.md": "own\n", "docs/other.md": "o\n"})
+        self.folder = self.repo("project")
+        self.commit(self.folder, {".claude/skills/own/SKILL.md": "own\n", "docs/other.md": "o\n"})
 
     def update(self, *args: str, fails: bool = False) -> str:
         source = ("--source", str(self.source))
-        return self.script(self.project, "standards/update.py", *source, *args, fails=fails)
+        return self.script(self.folder, "standards/update.py", *source, *args, fails=fails)
 
     def copied(self) -> None:
         self.update()
-        self.git(self.project, "commit", "-q", "-m", "copy")
+        self.git(self.folder, "commit", "-q", "-m", "copy")
 
     def text(self, path: str) -> str:
-        return (self.project / path).read_text(encoding="utf-8")
+        return (self.folder / path).read_text(encoding="utf-8")
 
     def test_the_first_copy_is_staged_and_leaves_the_projects_own_files(self) -> None:
         self.assertIn("Commit it", self.update())
 
-        staged = self.git(self.project, "diff", "--cached", "--name-only").splitlines()
+        staged = self.git(self.folder, "diff", "--cached", "--name-only").splitlines()
         self.assertEqual(
             staged, [".claude/skills/a/SKILL.md", MANIFEST, "docs/standards/rust/README.md"]
         )
-        self.assertEqual(self.git(self.project, "diff"), "")
+        self.assertEqual(self.git(self.folder, "diff"), "")
         self.assertEqual(self.text(".claude/skills/own/SKILL.md"), "own\n")
 
     def test_an_update_adds_changes_and_removes(self) -> None:
@@ -47,18 +47,18 @@ class UpdateTest(RepoTest):
 
         self.assertEqual(self.text("docs/standards/rust/README.md"), "two\n")
         self.assertEqual(self.text(".claude/skills/b/SKILL.md"), "b\n")
-        self.assertFalse((self.project / ".claude/skills/a").exists())
+        self.assertFalse((self.folder / ".claude/skills/a").exists())
         self.assertEqual(self.text(".claude/skills/own/SKILL.md"), "own\n")
 
     def test_the_same_version_changes_nothing(self) -> None:
         self.copied()
 
         self.assertIn("Already the same", self.update())
-        self.assertEqual(self.git(self.project, "status", "--porcelain"), "")
+        self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
 
     def test_a_copy_the_project_changed_is_kept_until_forced(self) -> None:
         self.copied()
-        self.commit(self.project, {"docs/standards/rust/README.md": "mine\n"})
+        self.commit(self.folder, {"docs/standards/rust/README.md": "mine\n"})
 
         self.assertIn("docs/standards/rust/README.md", self.update(fails=True))
         self.assertEqual(self.text("docs/standards/rust/README.md"), "mine\n")
@@ -67,7 +67,7 @@ class UpdateTest(RepoTest):
 
     def test_uncommitted_changes_of_a_copy_stop_it(self) -> None:
         self.copied()
-        (self.project / "docs/standards/rust/README.md").write_text("mine\n", encoding="utf-8")
+        (self.folder / "docs/standards/rust/README.md").write_text("mine\n", encoding="utf-8")
 
         self.assertIn("uncommitted", self.update(fails=True))
         self.assertEqual(self.text("docs/standards/rust/README.md"), "mine\n")
@@ -81,19 +81,19 @@ class UpdateTest(RepoTest):
         self.commit(self.source, {"skills/a/SKILL.md": "newer\n"})
 
         self.assertIn("newer version (a)", self.update("--check"))
-        self.assertEqual(self.git(self.project, "status", "--porcelain"), "")
+        self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
 
     def links(self) -> list[str]:
-        return self.git(self.project, "ls-files", "-s", ".agents").splitlines()
+        return self.git(self.folder, "ls-files", "-s", ".agents").splitlines()
 
     def link(self, path: str, to: str) -> None:
         # Through the index, since Windows lets few users make a link.
         target = self.temp / "target"
         target.write_text(to, encoding="utf-8")
-        blob = self.git(self.project, "hash-object", "-w", str(target))
-        self.git(self.project, "update-index", "--add", "--cacheinfo", f"120000,{blob},{path}")
-        self.git(self.project, "checkout-index", "-f", path)
-        self.git(self.project, "commit", "-q", "-m", "link")
+        blob = self.git(self.folder, "hash-object", "-w", str(target))
+        self.git(self.folder, "update-index", "--add", "--cacheinfo", f"120000,{blob},{path}")
+        self.git(self.folder, "checkout-index", "-f", path)
+        self.git(self.folder, "commit", "-q", "-m", "link")
 
     def link_skill(self, name: str) -> None:
         self.link(f".agents/skills/{name}", f"../../.claude/skills/{name}")
@@ -107,9 +107,9 @@ class UpdateTest(RepoTest):
         for name in ("AGENTS.md", "CLAUDE.md"):
             with self.subTest(name):
                 line = "Before anything else, read @docs/standards/develop.md and follow it.\n"
-                (self.project / name).write_text(line, encoding="utf-8")
+                (self.folder / name).write_text(line, encoding="utf-8")
                 self.assertNotIn("@docs", self.update("--force"))
-                (self.project / name).unlink()
+                (self.folder / name).unlink()
 
     def test_a_project_without_agents_skills_gets_no_links(self) -> None:
         self.copied()
@@ -124,7 +124,7 @@ class UpdateTest(RepoTest):
         names = [line.split("\t")[1] for line in self.links()]
         self.assertEqual(names, [".agents/skills/a", ".agents/skills/own"])
         self.assertTrue(all(line.startswith("120000") for line in self.links()))
-        skill = self.project / ".agents/skills/a"
+        skill = self.folder / ".agents/skills/a"
         if os.name == "nt" and skill.is_file():
             # Where it may make no link, Git writes a file that holds the path.
             skill = skill.parent / skill.read_text(encoding="utf-8")
@@ -141,14 +141,14 @@ class UpdateTest(RepoTest):
         self.link_skill("a")
 
         self.assertIn("Commit it", self.update())
-        self.git(self.project, "commit", "-q", "-m", "links")
+        self.git(self.folder, "commit", "-q", "-m", "links")
         self.assertIn("Already the same", self.update())
 
     def link_settings(self) -> None:
         self.link("rustfmt.toml", SETTINGS)
 
     def root_mode(self) -> str:
-        return self.git(self.project, "ls-files", "-s", "rustfmt.toml").split(" ")[0]
+        return self.git(self.folder, "ls-files", "-s", "rustfmt.toml").split(" ")[0]
 
     def test_a_link_to_the_settings_becomes_a_copy_that_follows_them(self) -> None:
         self.commit(self.source, {"standards/rust/rustfmt.toml": "max_width = 100\n"})
@@ -156,14 +156,14 @@ class UpdateTest(RepoTest):
         self.copied()
 
         self.assertEqual(self.root_mode(), "100644")
-        self.assertFalse((self.project / "rustfmt.toml").is_symlink())
+        self.assertFalse((self.folder / "rustfmt.toml").is_symlink())
         self.assertEqual(self.text("rustfmt.toml"), "max_width = 100\n")
         self.assertIn("Already the same", self.update())
 
         self.commit(self.source, {"standards/rust/rustfmt.toml": "max_width = 90\n"})
         self.copied()
         self.assertEqual(self.text("rustfmt.toml"), "max_width = 90\n")
-        self.assertEqual(self.git(self.project, "status", "--porcelain"), "")
+        self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
 
     def test_the_check_speaks_of_a_link_left_at_the_same_version(self) -> None:
         self.commit(self.source, {"standards/rust/rustfmt.toml": "max_width = 100\n"})
@@ -178,7 +178,7 @@ class UpdateTest(RepoTest):
     def test_a_copy_of_the_settings_follows_them(self) -> None:
         self.commit(self.source, {"standards/rust/rustfmt.toml": "max_width = 100\n"})
         self.copied()
-        self.commit(self.project, {"rustfmt.toml": "max_width = 100\n"})
+        self.commit(self.folder, {"rustfmt.toml": "max_width = 100\n"})
         self.commit(self.source, {"README.md": "y\n"})
         self.assertEqual(self.update("--check"), "")
 
@@ -186,16 +186,16 @@ class UpdateTest(RepoTest):
         self.copied()
         self.assertEqual(self.text("rustfmt.toml"), "max_width = 90\n")
 
-        self.commit(self.project, {"rustfmt.toml": "max_width = 80\n"})
+        self.commit(self.folder, {"rustfmt.toml": "max_width = 80\n"})
         self.assertIn("\nrustfmt.toml", self.update(fails=True))
         self.assertEqual(self.text("rustfmt.toml"), "max_width = 80\n")
 
     def test_settings_of_the_projects_own_are_left_alone(self) -> None:
         self.commit(self.source, {"standards/rust/rustfmt.toml": "max_width = 100\n"})
         self.copied()
-        self.assertFalse((self.project / "rustfmt.toml").exists())
+        self.assertFalse((self.folder / "rustfmt.toml").exists())
 
-        self.commit(self.project, {"rustfmt.toml": "max_width = 80\n"})
+        self.commit(self.folder, {"rustfmt.toml": "max_width = 80\n"})
         self.commit(self.source, {"standards/rust/rustfmt.toml": "max_width = 90\n"})
         self.copied()
         self.assertEqual(self.text("rustfmt.toml"), "max_width = 80\n")
@@ -203,7 +203,7 @@ class UpdateTest(RepoTest):
 
     def test_a_skill_of_the_projects_own_with_the_same_name_is_kept(self) -> None:
         self.copied()
-        self.commit(self.project, {".claude/skills/b/SKILL.md": "mine\n"})
+        self.commit(self.folder, {".claude/skills/b/SKILL.md": "mine\n"})
         self.commit(self.source, {"skills/b/SKILL.md": "b\n"})
 
         self.assertIn(".claude/skills/b/SKILL.md", self.update(fails=True))
@@ -213,7 +213,36 @@ class UpdateTest(RepoTest):
         self.copied()
         manifest = json.loads(self.text(MANIFEST))
         manifest["files"]["docs/other.md"] = ["100644", "0"]
-        self.commit(self.project, {MANIFEST: json.dumps(manifest)})
+        self.commit(self.folder, {MANIFEST: json.dumps(manifest)})
 
         self.assertIn("which is no copy", self.update("--force", fails=True))
         self.assertEqual(self.text("docs/other.md"), "o\n")
+
+    def test_a_manifest_that_cannot_be_read_stops_it(self) -> None:
+        self.copied()
+        for text in ("{", "{}", '{"commit": "x", "files": {"docs/other.md": "100644"}}'):
+            self.commit(self.folder, {MANIFEST: text})
+            self.assertIn(f"{MANIFEST} cannot be read", self.update(fails=True))
+
+        (self.folder / MANIFEST).write_text("{}", encoding="utf-16")
+        self.commit(self.folder, {})
+        self.assertIn(f"{MANIFEST} cannot be read", self.update(fails=True))
+
+    def test_python_code_that_no_recipe_checks_is_named(self) -> None:
+        self.commit(self.source, {"standards/just/python.just": "", "skills/a/run.py": "\n"})
+        self.assertNotIn("Python", self.update(), "the copies are no code of the project's own")
+        self.commit(self.folder, {"tools/own.py": "\n", "Justfile": "check:\n"})
+        self.assertIn("Python code yet, such as tools/own.py", self.update())
+        self.assertIn("Python code yet, such as tools/own.py", self.update("--check"))
+        for other in (
+            "# To do: import python.just\n",
+            "mod py 'docs/standards/just/python.just'\n",
+        ):
+            self.commit(self.folder, {"Justfile": other})
+            self.assertIn("Python code yet", self.update())
+
+        recipes = "import '../docs/standards/just/python.just'\n"
+        dev = {"Justfile": "import 'just/dev.just'\n", "just/dev.just": f"\ufeff{recipes}"}
+        self.commit(self.folder, dev)
+        self.assertNotIn("Python", self.update())
+        self.assertEqual(self.update("--check"), "")

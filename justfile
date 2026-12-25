@@ -1,15 +1,21 @@
-# `just` lists the recipes.
+import 'standards/just/python.just'
 
+set allow-duplicate-variables
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 
-python := if os() == "windows" { "python" } else { "python3" }
+# The scripts add these folders to their path.
+ty_args := "--extra-search-path skills/shared --extra-search-path skills/review --extra-search-path skills/implementation --extra-search-path skills/implementation-status --extra-search-path tests"
 
+# Lists the recipes.
 [private]
 default:
     @just --list
 
 # Runs every check.
-check: needs-cargo test
+check: needs-cargo check-python test
+
+# Formats the code.
+fmt: fmt-python
 
 # Without cargo, the tests that need it would be skipped.
 [private]

@@ -1,10 +1,13 @@
+import importlib.util
 import os
 import shutil
 import subprocess
+import tomllib
 import unittest
 
 from repos import ROOT, RepoTest
 
+PYTHON_IMPORT = "import 'docs/standards/just/python.just'\n"
 IMPORT = "import 'docs/standards/just/rust.just'\n\ndefault:\n    @just --list\n"
 
 
@@ -20,6 +23,7 @@ class JustTest(RepoTest):
         """The commands of a recipe, which just prints as errors."""
         done = subprocess.run(
             ["just", "--dry-run", *recipe],
+            check=False,
             cwd=self.folder,
             env=self.env,
             capture_output=True,
@@ -64,6 +68,66 @@ class JustTest(RepoTest):
         said = self.run_in(sub, "just", "update-standard", "no-such-ref", fails=True)
         self.assertIn("no-such-ref", said)
         self.assertIn("dev-standards: ", said)
+
+    def test_python_code_joins_the_shared_recipes(self) -> None:
+        own = (
+            "\ncheck: check-rust check-python\n\nfmt: fmt-rust fmt-python\n"
+            "\ncheck-merge: fmt-check clippy check-python\n"
+        )
+        self.commit(self.folder, {"justfile": PYTHON_IMPORT + IMPORT + own})
+        for recipe, python in (("check", "ty check"), ("check-merge", "ty check"), ("fmt", "ruff")):
+            commands = "\n".join(self.would_run(recipe))
+            self.assertIn("cargo +nightly fmt", commands)
+            self.assertIn(python, commands)
+
+    def test_the_python_tools_leave_every_copy_alone(self) -> None:
+        skills = {f".claude/skills/{one.name}" for one in (ROOT / "skills").iterdir()}
+        for name, table in (("ruff.toml", None), ("ty.toml", "src")):
+            text = (ROOT / "standards/python" / name).read_text(encoding="utf-8")
+            settings = tomllib.loads(text)
+            left = settings["extend-exclude"] if table is None else settings[table]["exclude"]
+            self.assertEqual(set(left), {*skills, "docs/standards"})
+
+    @unittest.skipUnless(importlib.util.find_spec("ensurepip"), "Python cannot install packages")
+    def test_python_code_is_checked_beside_rust_code(self) -> None:
+        good = "import sys\n\nprint(sys.argv)\n"
+        files = {"justfile": PYTHON_IMPORT + IMPORT, "tool.py": good}
+        copy = {".claude/skills/review/copy.py": 'import os\n\nn: int = ""\n'}
+        tests = ("tests/tool.py", "test_tool.py", "tool_test.py", "conftest.py")
+        asserts = dict.fromkeys(tests, 'assert len("a") == 1\n')
+        self.commit(self.folder, {**files, **copy, **asserts})
+        self.run_in(self.folder, "just", "check-python")
+        self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
+
+        mistakes = {
+            "unannotated-parameter": "def one(n) -> int:\n    return 1\n",
+            "unspecified-encoding": 'from pathlib import Path\n\nprint(Path("x").read_text())\n',
+            "banned-api": "from typing import Any\n\nnames: Any = 1\n",
+            "missing-type-argument": "def one(n: list) -> int:\n    return len(n)\n",
+            "assert": "import sys\n\nassert sys.argv\n",
+        }
+        on_one = 'import sys\n\nif sys.platform == "{}":\n    n: int = ""\n'
+        systems = [
+            ("invalid-assignment", on_one.format(one)) for one in ("linux", "darwin", "win32")
+        ]
+        for rule, code in (*mistakes.items(), *systems):
+            with self.subTest(rule, code=code):
+                self.commit(self.folder, {"tool.py": code})
+                said = self.run_in(self.folder, "just", "check-python", fails=None)
+                self.assertIn(rule, said)
+                self.assertIn("error: recipe `check-python` failed", said.lower())
+
+        self.commit(self.folder, {"tool.py": good, ".claude/skills/own/run.py": "import os\n"})
+        said = self.run_in(self.folder, "just", "check-python", fails=None)
+        self.assertIn("unused-import", said)
+        self.git(self.folder, "rm", "-q", ".claude/skills/own/run.py")
+
+        self.commit(self.folder, {"tool.py": "import sys\nimport os\nprint( os.name,sys.argv )\n"})
+        self.run_in(self.folder, "just", "fmt-python")
+        self.assertEqual(
+            (self.folder / "tool.py").read_text(encoding="utf-8"),
+            "import os\nimport sys\n\nprint(os.name, sys.argv)\n",
+        )
 
     @unittest.skipUnless(shutil.which("cargo"), "cargo is not installed")
     def test_a_warning_fails_the_docs_and_clippy(self) -> None:

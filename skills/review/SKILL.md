@@ -260,8 +260,8 @@ With `fix`, repeat:
 
    When no test can reproduce the bug (timing, the UI), say how the fix was
    checked instead. For a security finding with two possible fixes, take the
-   safer one. Rust fixes follow the coding standard
-   (`/review-standard` says where it is).
+   safer one. Rust and Python fixes follow their coding
+   standard (`/review-standard` says where it is).
 4. **Verify:** build, and run the tests of the touched crates and of the
    crates that depend on them. Format what you changed as `/review-standard`
    does. If something broke, fix it before the next pass.

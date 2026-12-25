@@ -1,10 +1,12 @@
 import json
 import sys
+from collections.abc import Mapping
+from pathlib import Path
 
 from repos import RepoTest
 
 SCRIPT = "skills/implementation-status/implementation_status.py"
-WORKFLOW = {".github/workflows/ci.yml": "on: push\n"}
+WORKFLOW: Mapping[str, str] = {".github/workflows/ci.yml": "on: push\n"}
 
 
 class StatusTest(RepoTest):
@@ -14,12 +16,12 @@ class StatusTest(RepoTest):
         self.stand_in("gh", "")
         self.runs([])
 
-    def runs(self, runs: list[dict] | None) -> None:
+    def runs(self, runs: list[dict[str, str]] | None) -> None:
         """Has `gh` list these runs, or fail without any."""
         body = "raise SystemExit(1)" if runs is None else f"print({json.dumps(runs)!r})"
         (self.tools / "gh.py").write_text(body, encoding="utf-8")
 
-    def status(self, *args: str, fails: bool = False) -> str:
+    def status(self, *args: str, fails: bool | None = False) -> str:
         return self.script(self.work, SCRIPT, *args, fails=fails)
 
     def rows(self) -> dict[str, str]:
@@ -163,7 +165,6 @@ class StatusTest(RepoTest):
     def test_the_main_branch_holds_no_plan(self) -> None:
         self.assertIn("--branch", self.script(self.main, SCRIPT, "start", "x", fails=True))
 
-
     def python(self, code: str) -> tuple[str, ...]:
         return ("--", sys.executable, "-c", code)
 
@@ -200,8 +201,100 @@ class StatusTest(RepoTest):
         said = self.status("run", "checks", *self.python("pass"), fails=True)
         self.assertIn("commit first", said)
 
+    def record(self) -> Path:
+        return self.main / ".git/implement-status/feat%2Fx.json"
 
-if __name__ == "__main__":
-    import unittest
+    def test_a_plan_that_an_older_script_saved_is_read(self) -> None:
+        tip = self.commit(self.work, {"new": "x\n"})
+        step = {"state": "done", "note": "went well", "commit": tip}
+        plan = {
+            "title": "Better x",
+            "branch": "feat/x",
+            "start": self.git(self.main, "rev-parse", "HEAD"),
+            "changed": "2026-01-01T00:00:00+00:00",
+            "steps": {"Implement": step, "Checks": {**step, "runs": {"just check": True}}},
+        }
+        self.record().parent.mkdir()
+        self.record().write_text(json.dumps(plan), encoding="utf-8")
 
-    unittest.main()
+        self.assertEqual(self.rows()["Checks"], "✅ went well")
+        self.status("run", "checks", *self.python("pass"))
+        self.assertEqual(self.rows()["Checks"], "✅ 2 commands passed")
+
+    def test_an_older_script_can_read_what_is_saved(self) -> None:
+        self.status("start", "Better x")
+        self.status("set", "implement", "done", "all")
+        self.status("run", "checks", *self.python("pass"))
+        saved = json.loads(self.record().read_text(encoding="utf-8"))
+
+        self.assertNotIn("ended", saved)
+        # It takes a step without `runs` for one that was set by hand.
+        self.assertEqual(set(saved["steps"]["Implement"]), {"state", "note", "commit"})
+        self.assertEqual(
+            set(saved["steps"]["Checks"]), {"state", "note", "commit", "runs", "passed"}
+        )
+
+    def test_a_record_that_cannot_be_read_is_named(self) -> None:
+        self.status("start", "Better x")
+        self.status("run", "checks", *self.python("pass"))
+        plan = json.loads(self.record().read_text(encoding="utf-8"))
+        checks = plan["steps"]["Checks"]
+        damaged = [
+            "{",
+            {"title": "Better x"},
+            {**plan, "steps": None},
+            {**plan, "steps": [1]},
+            {**plan, "ended": "no"},
+            *(
+                {**plan, "steps": {"Checks": {**checks, **change}}}
+                for change in (
+                    {"runs": ["x"]},
+                    {"runs": {"x": "yes"}},
+                    {"passed": {"x": 1}},
+                    {"limited": 1},
+                )
+            ),
+        ]
+        for one in damaged:
+            with self.subTest(one):
+                text = one if isinstance(one, str) else json.dumps(one)
+                self.record().write_text(text, encoding="utf-8")
+                self.assertIn("feat%2Fx.json holds no plan", self.status(fails=True))
+                self.status("set", "review", "done", fails=True)
+                self.assertEqual(self.record().read_text(encoding="utf-8"), text)
+
+        self.record().write_bytes(b"\xff")
+        self.assertIn("feat%2Fx.json holds no plan", self.status(fails=True))
+
+    def test_a_new_plan_clears_one_that_ended(self) -> None:
+        self.status("start", "Better x")
+        plan = json.loads(self.record().read_text(encoding="utf-8"))
+        self.record().write_text(json.dumps({**plan, "ended": True}), encoding="utf-8")
+        log = self.record().with_name("feat%2Fx.checks.log")
+        log.touch()
+
+        self.git(self.main, "switch", "-q", "-c", "feat/y")
+        self.script(self.main, SCRIPT, "start", "Next")
+        self.assertFalse(self.record().exists())
+        self.assertFalse(log.exists())
+
+    def test_a_change_that_git_cannot_compare_needs_a_new_review(self) -> None:
+        self.git(self.work, "checkout", "-q", "--orphan", "feat/apart")
+        self.commit(self.work, {"code": "apart\n"})
+        self.status("start", "Apart")
+        self.status("set", "review", "done", "nothing found")
+        self.assertEqual(self.rows()["Review"], "✅ nothing found")
+
+        self.commit(self.work, {"code": "changed\n"})
+
+        self.assertEqual(self.rows()["Review"], "⏳ one more pass: the code changed since")
+
+    def test_a_merge_that_git_cannot_read_does_not_end_the_plan(self) -> None:
+        self.status("start", "Better x")
+        self.status("set", "merge", "done", "--commit", "HEAD")
+        plan = json.loads(self.record().read_text(encoding="utf-8"))
+        plan["steps"]["Merge"]["commit"] = "0" * 40
+        self.record().write_text(json.dumps(plan), encoding="utf-8")
+
+        self.assertEqual(self.rows()["CI"], "⏳ not known: git cannot read 00000000")
+        self.assertFalse(json.loads(self.record().read_text(encoding="utf-8")).get("ended", False))
