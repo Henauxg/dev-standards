@@ -44,7 +44,9 @@ implementation_status.py set merge waiting "waits for your answer"
 
 - Record a step when it is finished and its work is committed. If the code changes
   afterwards, the script asks for the checks and the reviews again. The fixes of a
-  later review do not make it ask for an earlier one.
+  later review do not make it ask for an earlier one. If you change the code
+  after its reviews, run them again before you record `review-docs`, because the
+  script cannot tell such a change from a fix to the docs.
 - Run each check command with a separate `run`, so that the table shows the
   results. Use `set checks` only for a known failure (step 5):
   `implementation_status.py set checks done "1 known failure: <test>"`.
