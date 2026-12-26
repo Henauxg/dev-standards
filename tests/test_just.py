@@ -211,6 +211,15 @@ class JustTest(RepoTest):
             self.assertIn("cargo +nightly fmt", commands)
             self.assertIn(python, commands)
 
+    def test_a_nix_shell_names_the_folder_of_the_python_tools(self) -> None:
+        self.commit(self.folder, {"justfile": PYTHON_IMPORT + IMPORT})
+        for given, folder in (("", ".python-tools/"), ("/nix/tools/bin", "/nix/tools/bin/")):
+            self.env["PYTHON_TOOLS"] = given
+            tools = [line for line in self.would_run("check-python") if " --config" in line]
+            self.assertEqual(len(tools), 5)
+            for line in tools:
+                self.assertTrue(line.startswith(folder), line)
+
     def test_the_python_tools_leave_every_copy_alone(self) -> None:
         skills = {f".claude/skills/{one.name}" for one in (ROOT / "skills").iterdir()}
         for name, table in (("ruff.toml", None), ("ty.toml", "src")):

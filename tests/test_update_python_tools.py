@@ -73,6 +73,7 @@ class UpdatePythonToolsTest(unittest.TestCase):
             mock.patch.object(tools.urllib.request, "urlopen", opened),
             mock.patch.object(tools, "REQUIREMENTS", self.requirements),
             mock.patch.object(tools, "NIX", self.nix),
+            mock.patch.object(sys, "argv", ["update_python_tools.py"]),
             contextlib.redirect_stdout(said),
             contextlib.redirect_stderr(said),
         ):
@@ -109,7 +110,8 @@ class UpdatePythonToolsTest(unittest.TestCase):
                     self.assertEqual(status, 1)
                     self.assertTrue(said.startswith("update python tools: "), said)
                     self.assertEqual(said.count("\n"), 1, said)
-                    self.assertIn(address if wrong is None else "", said)
+                    if wrong is None or "json" in address or "api." in address:
+                        self.assertIn(address if wrong != b"{}" else "", said)
                     self.assertEqual(self.requirements.read_text(encoding="utf-8"), "old")
                     self.assertEqual(self.nix.read_text(encoding="utf-8"), nix)
 

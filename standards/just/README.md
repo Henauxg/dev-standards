@@ -66,7 +66,11 @@ The programs that pip installs do not start on NixOS. To get both tools from Nix
 PYTHON_TOOLS = "${import ./docs/standards/python/tools.nix { inherit system; }}/bin";
 ```
 
-The recipes then use the tools in that folder, and fail if their versions are not the pinned ones. Leave the line out on an Intel Mac (`x86_64-darwin`), which this version of nixpkgs does not support: pip then installs the tools.
+The recipes then use the tools in that folder, and fail if their versions are not the pinned ones. This version of nixpkgs does not support Intel Macs. If the shell is also for `x86_64-darwin`, give an empty value there, and pip installs the tools:
+
+```nix
+PYTHON_TOOLS = if system == "x86_64-darwin" then "" else "${import ./docs/standards/python/tools.nix { inherit system; }}/bin";
+```
 
 - **Select the code to check:** `python_code := "scripts tools"`. By default, the recipes check the whole project except the files copied from this repository.
 - **Tell ty where to find modules**, if the code adds their folder to `sys.path` at runtime: `ty_args := "--extra-search-path scripts/shared"`.

@@ -2,6 +2,7 @@
 in `standards/python/requirements.txt` and `standards/python/tools.nix`.
 """
 
+import argparse
 import base64
 import hashlib
 import http.client
@@ -88,8 +89,16 @@ def read(address: str) -> bytes:
         raise UpdateError(f"{address}: {error}") from error
 
 
+def read_json(address: str) -> object:
+    data = read(address)
+    try:
+        return json.loads(data)
+    except ValueError as error:
+        raise UpdateError(f"{address} gives no JSON: {error}") from error
+
+
 def newest_commit() -> Commit:
-    match json.loads(read(f"https://api.github.com/repos/NixOS/nixpkgs/commits/{BRANCH}")):
+    match read_json(f"https://api.github.com/repos/NixOS/nixpkgs/commits/{BRANCH}"):
         case {"sha": str(sha)}:
             return Commit(sha)
         case _:
@@ -106,7 +115,7 @@ def nix_version(name: str, commit: Commit) -> str:
 
 
 def release(name: str, version: str) -> Release:
-    match json.loads(read(f"https://pypi.org/pypi/{name}/{version}/json")):
+    match read_json(f"https://pypi.org/pypi/{name}/{version}/json"):
         case {"urls": list(files)}:
             wheels = [wheel for file in files if (wheel := wheel_from(file)) is not None]
         case _:
@@ -234,6 +243,7 @@ def update() -> None:
 
 
 def main() -> int:
+    argparse.ArgumentParser(description=__doc__).parse_args()
     try:
         update()
     except (UpdateError, OSError, ValueError) as error:
