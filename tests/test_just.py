@@ -2,6 +2,7 @@ import importlib.util
 import os
 import shutil
 import subprocess
+import sys
 import tomllib
 import unittest
 
@@ -229,6 +230,10 @@ class JustTest(RepoTest):
         self.commit(self.folder, {**files, **copy, **asserts})
         self.run_in(self.folder, "just", "check-python")
         self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
+        if sys.platform == "linux":
+            for tool in ("ruff", "ty"):
+                with (self.folder / ".python-tools/bin" / tool).open("rb") as program:
+                    self.assertNotIn(b"/ld-linux", program.read(4096), f"{tool} needs a loader")
 
         mistakes = {
             "unannotated-parameter": "def one(n) -> int:\n    return 1\n",
