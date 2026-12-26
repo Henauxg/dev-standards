@@ -4,6 +4,7 @@ that has both, as in a Nix shell, it only checks their versions. SPDX-License-Id
 """
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,11 +16,16 @@ PYTHON = FOLDER / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 SECONDS = 300
 
 
+def pinned(requirements: str) -> list[tuple[str, str]]:
+    """Each tool with its version."""
+    found = re.finditer(r"^([\w-]+)==([\w.]+)", requirements, re.MULTILINE)
+    return [(str(one[1]), str(one[2])) for one in found]
+
+
 def wrong_versions(folder: str, wanted: str) -> list[str]:
     """What keeps the tools of this folder from being the wanted ones."""
     wrong = []
-    for line in wanted.split():
-        name, _, version = line.partition("==")
+    for name, version in pinned(wanted):
         program = shutil.which(name, path=folder)
         if program is None:
             wrong.append(f"{folder} has no {name}")
@@ -52,8 +58,18 @@ def main() -> int:
     # Another system's Python can share the folder, as in WSL.
     if PYTHON.exists() and installed.exists() and installed.read_text(encoding="utf-8") == wanted:
         return 0
-    print(f"Installing {', '.join(wanted.split())} in {FOLDER}")
-    pip = ("-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", str(REQUIREMENTS))
+    tools = ", ".join(f"{name} {version}" for name, version in pinned(wanted))
+    print(f"Installing {tools} in {FOLDER}")
+    pip = (
+        "-m",
+        "pip",
+        "install",
+        "-q",
+        "--disable-pip-version-check",
+        "--require-hashes",
+        "-r",
+        str(REQUIREMENTS),
+    )
     try:
         try:
             # `--clear` leaves what cannot be removed, such as a link that WSL made, for Windows.

@@ -4,7 +4,7 @@ set allow-duplicate-variables
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 
 # The scripts add these folders to their path.
-ty_args := "--extra-search-path skills/shared --extra-search-path skills/review --extra-search-path skills/implementation --extra-search-path skills/implementation-status --extra-search-path tests"
+ty_args := "--extra-search-path skills/shared --extra-search-path skills/review --extra-search-path skills/implementation --extra-search-path skills/implementation-status --extra-search-path scripts --extra-search-path standards/python --extra-search-path tests"
 
 # Lists the recipes.
 [private]
@@ -25,3 +25,7 @@ needs-cargo:
 # Runs the tests, or those with this text in their name.
 test name="":
     {{ python }} -B tests/run.py '{{ name }}'
+
+# Takes the newest ruff and ty that Nix has, or those of a commit of nixpkgs.
+update-python-tools commit="":
+    {{ python }} -B scripts/update_python_tools.py {{ commit }}

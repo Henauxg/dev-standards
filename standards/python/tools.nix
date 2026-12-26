@@ -1,5 +1,5 @@
 # The versions of ruff and ty that `requirements.txt` names, for the Nix shell of a project.
-# When you change them there, name a commit of nixos-unstable that has both here.
+# `just update-python-tools` of dev-standards writes both files.
 # SPDX-License-Identifier: MIT
 {
   system ? builtins.currentSystem,
