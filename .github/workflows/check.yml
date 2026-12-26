@@ -27,3 +27,16 @@ jobs:
         with:
           tool: just
       - run: just check
+
+  # The ruff and ty that a project's Nix shell gets.
+  nix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just
+      - run: nix-build standards/python/tools.nix --out-link nix-tools
+      - run: PYTHON_TOOLS="$PWD/nix-tools/bin" just check-python

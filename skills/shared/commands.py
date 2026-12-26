@@ -16,7 +16,7 @@ Commit = NewType("Commit", str)
 Branch = NewType("Branch", str)
 
 
-class Stop(Exception):  # ruff: ignore[exception-class-without-error-suffix] a program that stops may have met no error
+class Stop(Exception):  # ruff: ignore[error-suffix-on-exception-name] a program that stops may have met no error
     """A reason to stop, in words for whoever ran the script."""
 
 

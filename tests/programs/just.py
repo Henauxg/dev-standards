@@ -19,7 +19,7 @@ def main() -> None:
     turns = wanted["turns"].get(asked, [])
     turn = turns.pop(0) if turns else ""
     (tools / "wanted.json").write_text(json.dumps(wanted), encoding="utf-8")
-    exec(turn, {"subprocess": subprocess, "time": time})  # ruff: ignore[exec] the test wrote it
+    exec(turn, {"subprocess": subprocess, "time": time})  # ruff: ignore[exec-builtin] the test wrote it
 
 
 if __name__ == "__main__":

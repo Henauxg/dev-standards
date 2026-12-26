@@ -1,8 +1,10 @@
 """Installs the versions of ruff and ty that `requirements.txt` names, in `.python-tools` of the
-folder it runs in. It does nothing when they are there already. SPDX-License-Identifier: MIT
+folder it runs in. It does nothing when they are there already. When `PYTHON_TOOLS` names a folder
+that has both, as in a Nix shell, it only checks their versions. SPDX-License-Identifier: MIT
 """
 
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -13,9 +15,40 @@ PYTHON = FOLDER / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 SECONDS = 300
 
 
+def wrong_versions(folder: str, wanted: str) -> list[str]:
+    """What keeps the tools of this folder from being the wanted ones."""
+    wrong = []
+    for line in wanted.split():
+        name, _, version = line.partition("==")
+        program = shutil.which(name, path=folder)
+        if program is None:
+            wrong.append(f"{folder} has no {name}")
+            continue
+        said = subprocess.run(
+            [program, "--version"], check=True, capture_output=True, text=True, timeout=SECONDS
+        ).stdout.split()
+        if said[:2] != [name, version]:
+            wrong.append(f"{folder} has {' '.join(said[:2])}, and the standard wants {version}")
+    return wrong
+
+
+def check_given(folder: str, wanted: str) -> int:
+    try:
+        wrong = wrong_versions(folder, wanted)
+    except (OSError, subprocess.SubprocessError) as error:
+        wrong = [str(error)]
+    for problem in wrong:
+        print(f"python tools: {problem}", file=sys.stderr)
+    if wrong:
+        print("Open the Nix shell again, or unset PYTHON_TOOLS", file=sys.stderr)
+    return 1 if wrong else 0
+
+
 def main() -> int:
     installed = FOLDER / "installed.txt"
     wanted = REQUIREMENTS.read_text(encoding="utf-8")
+    if (given := os.environ.get("PYTHON_TOOLS")) is not None:
+        return check_given(given, wanted)
     # Another system's Python can share the folder, as in WSL.
     if PYTHON.exists() and installed.exists() and installed.read_text(encoding="utf-8") == wanted:
         return 0

@@ -124,7 +124,8 @@ Follow the same steps, with these differences:
   the same for library and application code.
 - **The tools:** run `just check-python` if the project has it. Otherwise, run
   `python3 <python standard>/tools.py` from the project's root. It installs the tools in
-  `.python-tools`, under `bin/`, or `Scripts/` on Windows. Then run
+  `.python-tools`, under `bin/`, or `Scripts/` on Windows. If the variable
+  `PYTHON_TOOLS` is set, the tools are in the folder that it names. Then run
   `ruff format --check` and `ruff check`, each with
   `--config <python standard>/ruff.toml`. Also run
   `ty check --config-file <python standard>/ty.toml` three times, with

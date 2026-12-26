@@ -36,7 +36,7 @@ ignore = [
     # A program prints.
     "print",
     # An error's text reads best where it is raised.
-    "raise-exception-with-message",
+    "raise-vanilla-args",
     # A tool, such as git, is found on the user's path.
     "start-process-with-partial-path",
     # It fires on every command that is not a fixed text. Other rules forbid `shell=True`.

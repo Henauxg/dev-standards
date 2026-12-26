@@ -60,6 +60,14 @@ check-merge: fmt-check clippy check-python
 
 The first run installs the [pinned versions](../python/requirements.txt) of both tools in `.python-tools`, which git ignores. The project's code does not need this folder.
 
+In a Nix shell, Nix provides both tools instead of pip. Add this line to the `mkShell` of the project's `flake.nix`:
+
+```nix
+PYTHON_TOOLS = "${import ./docs/standards/python/tools.nix { inherit system; }}/bin";
+```
+
+The recipes then use the tools in that folder, and fail if their versions are not the pinned ones.
+
 - **Select the code to check:** `python_code := "scripts tools"`. By default, the recipes check the whole project except the files copied from this repository.
 - **Tell ty where to find modules**, if the code adds their folder to `sys.path` at runtime: `ty_args := "--extra-search-path scripts/shared"`.
 - **Use custom ruff settings:** create a file that starts with `extend = "docs/standards/python/ruff.toml"`, and set `ruff_settings := "ruff.toml"`. An editor that detects this file also reports problems in the files copied from this repository. The recipe excludes them.

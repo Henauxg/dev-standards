@@ -10,12 +10,14 @@ python_code := "."
 ty_args := ""
 
 python_standard := source_directory() / "../python"
-python_tools := if os() == "windows" { ".python-tools/Scripts" } else { ".python-tools/bin" }
+
+# The folder of ruff and ty. A Nix shell names its own in `PYTHON_TOOLS`.
+python_tools := env("PYTHON_TOOLS", if os() == "windows" { ".python-tools/Scripts" } else { ".python-tools/bin" })
 
 ruff_settings := python_standard / "ruff.toml"
 ty_settings := python_standard / "ty.toml"
 
-# Installs the pinned versions of ruff and ty for this checkout.
+# Installs the pinned versions of ruff and ty for this checkout, or checks those of the Nix shell.
 [private]
 python-tools:
     @{{ python }} -B '{{ python_standard / "tools.py" }}'
