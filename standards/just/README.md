@@ -76,13 +76,14 @@ just run-hidden-window node ui_tests/run.mjs
 
 It prints the command's output and returns its exit code. When the command ends, or when you stop `just`, it also ends all the programs that the command started.
 
-If a recipe of the project opens windows, call the script in that recipe, so that nobody has to remember it:
+If a recipe of the project opens windows, hide them in that recipe, so that nobody has to remember it. Pass the command as separate strings:
 
 ```just
 # Tests the interface in real windows.
-test-window:
-    {{ python }} docs/standards/run_hidden_window.py node ui_tests/run.mjs
+test-window: (run-hidden-window "node" "ui_tests/run.mjs")
 ```
+
+A test runner can also start `docs/standards/run_hidden_window.py <command>` itself. Do not write this line in a recipe: if `just` is killed, the shell of the recipe continues, and so do the hidden programs.
 
 To see the windows, set `SHOW_WINDOW=1`. They can then take the keyboard.
 

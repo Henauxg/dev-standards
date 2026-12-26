@@ -170,6 +170,15 @@ class RunHiddenWindowTest(RepoTest):
         said = self.run_in(self.temp, *self.recipe(PYTHON, "-c", PRINT_WORDS, *WORDS))
         self.assertEqual(json.loads(said), WORDS)
 
+    @unittest.skipUnless(shutil.which("just"), "just is not installed")
+    def test_a_projects_recipe_can_use_the_shared_one(self) -> None:
+        self.env["SHOW_WINDOW"] = "1"
+        just = self.recipe()[:-1]
+        words = " ".join(f"'{word}'" for word in (PYTHON, "-c", PRINT_WORDS, *WORDS))
+        with Path(just[-1]).open("a", encoding="utf-8") as justfile:
+            print(f"\ntest-window: (run-hidden-window {words})", file=justfile)
+        self.assertEqual(json.loads(self.run_in(self.temp, *just, "test-window")), WORDS)
+
     def test_the_user_can_see_the_windows(self) -> None:
         self.env["SHOW_WINDOW"] = "1"
         said = self.launch(PYTHON, "-c", PRINT_WORDS, *WORDS)
