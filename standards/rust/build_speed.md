@@ -5,12 +5,13 @@ several sessions build at the same time, each in a worktree of its own.
 
 | setting | where | main gain |
 | --- | --- | --- |
-| [Link with `rust-lld`](#link-with-rust-lld-on-windows) | every project, on Windows | a rebuild after a small change |
-| [Reduce the debug info](#reduce-the-debug-info) | every project | disk space |
-| [Unify the features](#unify-the-features-in-a-workspace) | a workspace of several crates | a build of one crate after a build of all |
+| [Link with `rust-lld`](#link-with-rust-lld-on-windows) | every project, on Windows | faster rebuilds after a small change |
+| [Reduce the debug info](#reduce-the-debug-info) | every project | a smaller `target` |
+| [Unify the features](#unify-the-features-in-a-workspace) | a workspace of several crates | faster builds of one crate after a build of the whole workspace |
 
-Cargo compiles everything again after a change to one of the first two settings.
-Change them when no other session is building the project.
+After a change to one of the first two settings, Cargo compiles everything again, once
+in each worktree. Make the change when no other session is building, because several
+full builds at once slow each other down.
 
 ## Settings
 
@@ -26,7 +27,8 @@ linker = "rust-lld"
 
 ### Reduce the debug info
 
-Add this to the `Cargo.toml` of the workspace:
+Add this to the `Cargo.toml` at the workspace root. If it already has a `[profile.dev]`
+table, add only the `debug` line to it.
 
 ```toml
 [profile.dev]
@@ -38,18 +40,27 @@ of variables. To use a debugger, set `debug = true` for as long as you need it.
 
 ### Unify the features in a workspace
 
-Cargo compiles a library with the features that the selected crates need. This
-means that `cargo test -p <crate>` and `cargo test --workspace` can need different
-features of the same library. Cargo then compiles the library twice, and also each
-library that depends on it.
+Cargo compiles a library with the features that the crates in the current command
+need. `cargo test -p <crate>` and `cargo test --workspace` can therefore need
+different features of the same library. Cargo then compiles this library twice. It
+also compiles every library that depends on it twice.
 
-To avoid this, add a crate without code that depends on these libraries with all the
-features that the workspace needs, and make every other crate depend on it.
-[`cargo-hakari`](https://docs.rs/cargo-hakari) writes its list of dependencies.
+To avoid this, add a helper crate that contains no code. It depends on these
+libraries, with all the features that the workspace needs. Every other crate depends
+on the helper crate. [`cargo-hakari`](https://docs.rs/cargo-hakari) generates the
+dependency list of the helper crate.
 
-1. Install the tool with `cargo install cargo-hakari --locked`.
-2. Create the crate `workspace_hack`, with an empty `src/lib.rs` and these lines at
-   the end of its `Cargo.toml`:
+1. Install the tool with `cargo install cargo-hakari --locked`, on each computer and
+   in CI, because `just check` needs it.
+2. If the project also builds for a phone, save the output of this command. It lists
+   the libraries of the phone app with their features.
+
+   ```sh
+   cargo tree -p <app> --target aarch64-linux-android -e normal,build --prefix none -f "{p} {f}"
+   ```
+
+3. Create the helper crate `workspace_hack`, with an empty `src/lib.rs`. Add these
+   lines at the end of its `Cargo.toml`:
 
    ```toml
    # No code uses these dependencies.
@@ -60,7 +71,7 @@ features that the workspace needs, and make every other crate depend on it.
    ### END HAKARI SECTION
    ```
 
-3. Create `.config/hakari.toml`. List each platform that you develop on. Otherwise,
+4. Create `.config/hakari.toml`. List each platform that you develop on. Otherwise,
    the tool leaves out the libraries that only one platform uses, such as
    `windows-sys`, and most of the gain is lost.
 
@@ -71,27 +82,40 @@ features that the workspace needs, and make every other crate depend on it.
    platforms = ["x86_64-pc-windows-msvc"]
    ```
 
-4. Add the crate to the dependencies of every other crate of the workspace. If the
-   project also builds for a phone, leave the phone out, as in this example for
-   Android. Otherwise, the phone app gets the features of the desktop programs.
+5. Add `workspace_hack` to the dependencies of every other crate of the workspace:
+
+   ```toml
+   [dependencies]
+   workspace_hack = { path = "../workspace_hack" }
+   ```
+
+   If the project also builds for Android, put the line in this table instead of
+   `[dependencies]`. Otherwise, the phone app gets the features of the desktop
+   programs.
 
    ```toml
    [target.'cfg(not(target_os = "android"))'.dependencies]
-   workspace_hack = { version = "0.1", path = "../workspace_hack" }
    ```
 
-5. Name the crate once in each crate, in `lib.rs` or `main.rs`. Otherwise,
-   `just clippy` reports it as an unused dependency.
+6. Add this line to the `lib.rs` of each of these crates, or to its `main.rs` if it
+   has no `lib.rs`. Otherwise, `just clippy` reports an unused dependency.
 
    ```rust
-   #[cfg(not(target_os = "android"))]
    use workspace_hack as _;
    ```
 
-6. Add these recipes to the `justfile`, and add `check-workspace-hack` to `check` and
-   `check-merge`:
+   If the project also builds for Android, add `#[cfg(not(target_os = "android"))]`
+   above the line.
+7. Add these recipes to the `justfile`. If it already defines `check` or
+   `check-merge`, add `check-workspace-hack` to them instead of defining them again.
 
    ```just
+   # Runs every check.
+   check: check-workspace-hack check-rust
+
+   # Checks a finished branch again once it holds the newer default branch.
+   check-merge: check-workspace-hack fmt-check clippy
+
    # Checks that the crate workspace_hack is up to date.
    check-workspace-hack:
        cargo hakari generate --diff
@@ -102,23 +126,22 @@ features that the workspace needs, and make every other crate depend on it.
        cargo hakari generate
    ```
 
-7. Run `just update-workspace-hack`.
-8. If the project builds for a phone, check that the features of the phone app's
-   libraries are the same as before. Compare the output of this command:
+8. Run `just update-workspace-hack`.
+9. If the project also builds for a phone, run the command of step 2 again. The output
+   must be the same as before.
 
-   ```sh
-   cargo tree -p <app> --target aarch64-linux-android -e normal,build --prefix none -f "{p} {f}"
-   ```
+After a change to the dependencies or their features, run `just update-workspace-hack`.
+When you add a crate to the workspace, repeat steps 5 and 6 for it.
 
 ## What the settings save
 
-These times come from one Windows computer that was busy with other builds, and from
-a workspace of 12 crates and about 500 libraries. Each row was measured once.
+These numbers come from a workspace of 12 crates and about 500 libraries, on one
+Windows computer that was busy with other builds. Each row was measured once.
 
 | | without the settings | with the settings |
 | --- | --- | --- |
 | build everything in a new worktree | 19 min | 9 min |
-| then build two of its programs | 77 s | 2 s |
+| then build two programs of the workspace | 77 s | 2 s |
 | then build the tests of one crate | 163 s | 6 s |
 | size of `target/debug` after the first build | 12.7 GB | 7.3 GB |
 
@@ -128,10 +151,12 @@ another one by less than 0.1%.
 
 ## Tools that we do not use
 
-- **`sccache`** saves little time between the worktrees of a project. It does not cache
-  programs, macro crates or crates that compile incrementally. On Windows, it also
-  misses many libraries that use macros, because two builds of the same macro crate
-  are not identical. It needs more disk space, because each `target` keeps its own copy
-  of the libraries.
-- **A shared `build.build-dir`** saves time and disk space, but Cargo locks the folder
-  during a build, so the builds of different projects wait for each other.
+- **`sccache`** saves little time between the worktrees of a project. In one test, the
+  build of a second worktree took 315 s instead of 381 s. By default, `sccache` does
+  not cache programs, procedural macro crates or crates that compile incrementally. In
+  the same test on Windows, it also missed 103 of 463 libraries. It uses more disk
+  space than Cargo alone, because it stores a copy of the libraries in its cache and
+  each `target` still has its own.
+- **A shared `build.build-dir`** would save time and disk space, because all projects
+  would use the same compiled libraries. However, Cargo locks the folder during a
+  build. The builds of different projects would then wait for each other.
