@@ -185,7 +185,9 @@ Check at least:
   WASM host), the reasoning in the `SAFETY:` comment is correct for every input that
   can reach it.
 - **Dependencies:** a new dependency is maintained, comes from a known source, and
-  enables only the necessary features. Run `cargo audit` or
+  enables only the necessary features. Report a new Rust crate that needs the user's
+  agreement according to the Rust standard's `dependencies.md`, if the project has it,
+  unless the user agreed to it. Run `cargo audit` or
   `cargo deny check advisories` if one is installed. Otherwise, say in the report that
   you did not check the advisories.
 
