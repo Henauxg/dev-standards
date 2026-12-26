@@ -155,7 +155,7 @@ class JustTest(RepoTest):
             ["just", "--dry-run", *recipe],
             check=False,
             cwd=self.folder,
-            env=self.env,
+            env={"RUSTC_WRAPPER": "sccache", **self.env},
             capture_output=True,
             encoding="utf-8",
             timeout=60,
@@ -201,6 +201,14 @@ class JustTest(RepoTest):
         for chosen in ("", "mine"):
             self.env["RUSTC_WRAPPER"] = chosen
             self.assertEqual(self.run_in(self.folder, "just", "show"), repr(chosen))
+
+    def test_a_build_without_sccache_says_so_once(self) -> None:
+        said = "sccache is not used"
+        for wrapper, count in (("", 1), ("sccache", 0)):
+            self.env["RUSTC_WRAPPER"] = wrapper
+            self.assertEqual("\n".join(self.would_run("check")).count(said), count)
+            self.assertEqual("\n".join(self.would_run("test-crate", "tiny")).count(said), count)
+            self.assertEqual("\n".join(self.would_run("fmt")).count(said), 0)
 
     def test_one_crates_tests(self) -> None:
         self.assertEqual(

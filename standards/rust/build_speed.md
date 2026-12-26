@@ -69,7 +69,8 @@ helper crate.
 [`sccache`](https://github.com/mozilla/sccache) keeps the compiled libraries of all
 projects in one cache. A new worktree then takes them from the cache instead of
 compiling them. The shared recipes use it on each computer where it is installed, so CI
-and other people do not need it.
+and other people do not need it. If it is not used, the recipes that compile print a
+line that says so.
 
 - To install it, run `winget install Mozilla.sccache` on Windows, or
   `cargo install sccache --locked`.

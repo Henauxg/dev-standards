@@ -46,11 +46,16 @@ fmt-check:
 needs-rust-1-100:
     @{{ if `cargo --version` =~ '^cargo 1\.\d\d?\.' { error("clippy needs Rust 1.100 to find unused dependencies: run `rustup update stable`, or raise the version that the project pins") } else { "" } }}
 
+# Says it once for each `just` command, for a computer where nobody noticed.
+[private]
+says-without-sccache:
+    @{{ if RUSTC_WRAPPER == "" { "echo 'sccache is not used, so the first build of a new worktree is slower. docs/standards/rust/build_speed.md says how to install it.'" } else { "" } }}
+
 # `-D warnings` leaves Cargo's own warnings alone, such as the one for an unused dependency.
 # `build.warnings` makes them errors too.
 
 # Runs clippy with the standard's lints and finds unused dependencies, where a warning is an error.
-clippy: needs-rust-1-100 check-workspace-hack
+clippy: needs-rust-1-100 says-without-sccache check-workspace-hack
     cargo clippy -q {{ cargo_scope }} --all-targets --locked --config "build.warnings='deny'" -- -D warnings {{ clippy_lints }}
 
 # Checks that the crate workspace_hack is up to date, in a project that has it.
@@ -62,11 +67,11 @@ update-workspace-hack:
     {{ python }} {{ hack_script }}
 
 # Builds the docs, where a warning, such as a broken link, is an error.
-docs:
+docs: says-without-sccache
     cargo doc -q {{ cargo_scope }} --no-deps --locked --config "build.rustdocflags=['-Dwarnings']"
 
 # Runs the tests.
-test:
+test: says-without-sccache
     cargo test -q {{ cargo_scope }} --locked
 
 # `merge_loop.py` runs these two when the default branch moved after every check passed.
@@ -75,7 +80,7 @@ test:
 check-merge: fmt-check clippy
 
 # Runs one crate's tests.
-test-crate crate:
+test-crate crate: says-without-sccache
     cargo test -q -p {{ crate }} --all-features --locked
 
 # Copies the coding standards and the skills of dev-standards, staged: its main branch, or a tag, a branch or a full commit hash.
