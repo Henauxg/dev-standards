@@ -47,6 +47,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
    Claude Code also needs a `CLAUDE.md` that contains the line `@AGENTS.md`.
    In `AGENTS.md`, give the path of the Rust standard, and of the Python standard if the project has Python code, so that agents and skills can find them. Otherwise, only add rules that are specific to the project.
 5. Import the shared recipes in the project's `justfile`, as described in [standards/just/](standards/just/README.md). These recipes run Clippy with the lints of the standard.
+6. If the project has Rust code, apply the settings of [standards/rust/build_speed.md](standards/rust/build_speed.md).
 
 ## Copy or update
 
