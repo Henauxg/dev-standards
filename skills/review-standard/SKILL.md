@@ -21,9 +21,9 @@ Otherwise, use the `standards/rust/` folder that comes with this skill, at
 of this folder.
 
 The Python standard is the `python/` folder next to the Rust one. It contains
-`README.md`, `ruff.toml`, `ty.toml` and `requirements.txt`. Read and apply only the
-standards for the languages under review. The "Python code" section below describes the
-differences for Python.
+`README.md`, `ruff.toml`, `ty.toml` and the files that install both tools. Read and
+apply only the standards for the languages under review. The "Python code" section below
+describes the differences for Python.
 
 ## Arguments
 
@@ -124,8 +124,9 @@ Follow the same steps, with these differences:
   the same for library and application code.
 - **The tools:** run `just check-python` if the project has it. Otherwise, run these
   commands from the project's root. Start each one with
-  `uv run --locked --project <python standard>`, or run the programs in the folder that
-  the variable `PYTHON_TOOLS` names, if it is set. Run `ruff format --check` and
+  `uv run --frozen --project <python standard>`, or run the programs in the folder that
+  the variable `PYTHON_TOOLS` names, if it is set. If the code uses packages, tell ty
+  where they are, for example with `--python .venv`. Run `ruff format --check` and
   `ruff check`, each with `--config <python standard>/ruff.toml`. Also run
   `ty check --config-file <python standard>/ty.toml` three times, with
   `--python-platform` set to `linux`, `darwin` and `win32`.

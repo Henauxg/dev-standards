@@ -3,8 +3,6 @@ import 'standards/just/python.just'
 set allow-duplicate-variables
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
 
-python := if os() == "windows" { "python" } else { "python3" }
-
 # The scripts add these folders to their path.
 ty_args := "--extra-search-path skills/shared --extra-search-path skills/review --extra-search-path skills/implementation --extra-search-path skills/implementation-status --extra-search-path tests"
 
@@ -14,7 +12,7 @@ default:
     @just --list
 
 # Runs every check.
-check: needs-cargo check-python test
+check: needs-cargo check-python-lock check-python test
 
 # Formats the code.
 fmt: fmt-python
@@ -27,6 +25,11 @@ needs-cargo:
 # Runs the tests, or those with this text in their name.
 test name="":
     {{ python }} -B tests/run.py '{{ name }}'
+
+# `just check-python` installs what the lock file names, even when `pyproject.toml` asks for something else.
+[private]
+check-python-lock:
+    uv lock -q --check --project standards/python
 
 # Takes the newest ruff and ty that are at least a week old.
 update-python-tools:

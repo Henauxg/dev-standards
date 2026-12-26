@@ -4,7 +4,7 @@ import subprocess
 import tomllib
 import unittest
 
-from repos import ROOT, RepoTest
+from repos import PYTHON, ROOT, RepoTest
 
 PYTHON_IMPORT = "import 'docs/standards/just/python.just'\n"
 IMPORT = "import 'docs/standards/just/rust.just'\n\ndefault:\n    @just --list\n"
@@ -146,8 +146,7 @@ class JustTest(RepoTest):
     def setUp(self) -> None:
         super().setUp()
         self.folder = self.repo("project")
-        no_venv = shutil.ignore_patterns(".venv")
-        shutil.copytree(ROOT / "standards", self.folder / "docs/standards", ignore=no_venv)
+        shutil.copytree(ROOT / "standards", self.folder / "docs/standards")
         self.commit(self.folder, {"justfile": IMPORT, "sub/file": ""})
 
     def would_run(self, *recipe: str) -> list[str]:
@@ -213,13 +212,35 @@ class JustTest(RepoTest):
 
     def test_a_nix_shell_names_the_folder_of_the_python_tools(self) -> None:
         self.commit(self.folder, {"justfile": PYTHON_IMPORT + IMPORT})
-        for given, start in (("", "uv run "), ("nix/tools/bin", "nix/tools/bin/")):
+        for given, start in (("", ".python-tools/"), ("nix/tools/bin", "nix/tools/bin/")):
             self.env["PYTHON_TOOLS"] = given
             for recipe, count in (("check-python", 5), ("fmt-python", 2)):
                 commands = self.would_run(recipe)
-                self.assertEqual(len(commands), count)
-                for command in commands:
-                    self.assertTrue(command.startswith(start), command)
+                installs = [line for line in commands if line.startswith("uv sync ")]
+                self.assertEqual(len(installs), 0 if given else 1)
+                tools = [line for line in commands if line.startswith(start)]
+                self.assertEqual(len(tools), count)
+                self.assertEqual(len(commands), len(installs) + len(tools))
+
+    @unittest.skipUnless(shutil.which("uv"), "uv is not installed")
+    def test_the_users_environments_do_not_disturb_the_python_tools(self) -> None:
+        self.commit(
+            self.folder,
+            {"justfile": PYTHON_IMPORT + IMPORT, "tool.py": "import own\n\nprint(own)\n"},
+        )
+        self.run_in(self.folder, PYTHON, "-m", "venv", "--without-pip", ".venv")
+        packages = next((self.folder / ".venv").rglob("site-packages"))
+        (packages / "own.py").write_text("", encoding="utf-8")
+        other = self.temp / "other"
+        self.env |= {
+            "PYTHON_TOOLS": "",
+            "UV_DEFAULT_INDEX": "https://mirror.invalid/simple",
+            "UV_EXCLUDE_NEWER": "2026-01-01",
+            "UV_PROJECT_ENVIRONMENT": str(other),
+        }
+        # ty also finds the project's own packages.
+        self.run_in(self.folder, "just", "check-python")
+        self.assertFalse(other.exists())
 
     def test_the_python_tools_leave_every_copy_alone(self) -> None:
         skills = {f".claude/skills/{one.name}" for one in (ROOT / "skills").iterdir()}
@@ -229,7 +250,9 @@ class JustTest(RepoTest):
             left = settings["extend-exclude"] if table is None else settings[table]["exclude"]
             self.assertEqual(set(left), {*skills, "docs/standards"})
 
-    @unittest.skipUnless(shutil.which("uv"), "uv is not installed")
+    @unittest.skipUnless(
+        shutil.which("uv") or os.environ.get("PYTHON_TOOLS"), "uv is not installed"
+    )
     def test_python_code_is_checked_beside_rust_code(self) -> None:
         good = "import sys\n\nprint(sys.argv)\n"
         files = {"justfile": PYTHON_IMPORT + IMPORT, "tool.py": good}
