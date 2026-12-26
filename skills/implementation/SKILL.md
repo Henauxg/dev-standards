@@ -34,24 +34,33 @@ the progress, even in a later conversation:
 
 ```sh
 implementation_status.py start "<the plan, in a few words>"  # once its branch exists
+implementation_status.py set implement waiting "1 of 4 points"  # after each point
 implementation_status.py set implement done "4 of 4 points"
 implementation_status.py run checks -- just check  # runs it, and records how it went
+implementation_status.py set review waiting "pass 1 is running"  # when it starts
+implementation_status.py set review waiting "pass 1: 3 bugs fixed, pass 2 is running"
 implementation_status.py set review done "3 bugs fixed"
 implementation_status.py set review-standard done "nothing to fix"
 implementation_status.py set review-documentation done "2 sentences fixed"
 implementation_status.py set merge waiting "waits for your answer"
 ```
 
-- Record a step when it is finished and its work is committed. If the code changes
-  afterwards, the script asks for the checks and the reviews again. The fixes of a
-  later review do not make it ask for an earlier one. If you change the code
-  after its reviews, run them again before you record `review-documentation`,
-  because the script cannot tell such a change from a fix to the docs.
+- Record each review with `set <step> waiting "<pass>"` when it starts. Record it again
+  after each pass, once the fixes of that pass are committed. Do the same for any other
+  step that takes a long time, such as building the plan or running long checks. The
+  table shows a step as "not recorded" until you do.
+- Record a step as `done` when it is finished and its work is committed. If the code
+  changes afterwards, the script asks for the checks and the reviews again. The fixes
+  of a later review do not make it ask for an earlier one. If you change the code
+  after a review for another reason, run that review again before you record a later
+  one, because the script cannot tell such a change from the later review's fixes.
 - Run each check command with a separate `run`, so that the table shows the
-  results. Use `set checks` only for a known failure (step 5):
-  `implementation_status.py set checks done "1 known failure: <test>"`.
+  results. Use `set checks done` only for a known failure (step 5), such as
+  `implementation_status.py set checks done "1 known failure: <test>"`, or to record
+  checks that already passed without `run`.
 - The states are `done`, `waiting`, `failed`, and `skip` for a step that does not
-  apply. Use `waiting` or `failed` for a step that is only partly done.
+  apply. Use `waiting` for a step that is running, and `waiting` or `failed` for a
+  step that is only partly done.
 - Add a separate step for each missing point of the plan, and for any other
   important step, such as testing the change in the app.
 - The script tracks the merge, the push and CI automatically.
@@ -94,7 +103,8 @@ If you find that a point is wrong, or that it needs a design change that is not 
 the plan, do not make that decision yourself. Finish the points that do not depend
 on it, then ask the user and give your recommendation. A design change is a change
 that other work depends on: a public API, a format or a protocol, what a user sees,
-a new dependency, or the way the code is divided into parts.
+a new dependency that `develop.md` tells you to ask about, or the way the code is
+divided into parts.
 
 If possible, try the change in the running program in addition to the tests.
 
@@ -114,21 +124,23 @@ Use a new agent for each review, and run them one after the other. A new agent h
 not seen the work, so it can find mistakes that the session that wrote the code
 misses.
 
-1. **Start the agent.** Give it the path of the skill to follow, the branch's
-   worktree, and the plan as the intent. Tell it to report without fixing: it must
-   not change anything in the worktree, it must use a copy for its experiments, and
-   it must include its questions and any missing tools in the report. Tell it which
-   choices the user made. Do not give your own opinion of the code or say where you
-   expect a bug.
+1. **Start the agent**, and record that the review is running. Give the agent the
+   path of the skill to follow, the branch's worktree, and the plan as the intent.
+   Tell it to report without fixing: it must not change anything in the worktree, it
+   must use a copy for its experiments, and it must include its questions and any
+   missing tools in the report. Tell it which choices the user made. Do not give your
+   own opinion of the code or say where you expect a bug.
 2. **Check each finding** against the code. Fix the valid ones as described in the
    skill's fix mode, and add a test for each bug. For the others, write down why
    you reject them. If a finding needs a decision, ask the user.
-3. **Commit, and send the fixes back** to the same agent, with your reasons for the
-   findings you rejected. The agent checks the fixes and looks for new problems
-   that they cause. If that agent is no longer available, start a new one and also
-   give it the earlier findings and your reasons.
-4. **Stop** after a pass without any valid finding, or after five passes. Report
-   each finding you rejected, with the reason (step 7).
+3. **Commit, record the pass, and send the fixes back** to the same agent, with your
+   reasons for the findings you rejected. The agent checks the fixes and looks for new
+   problems that they cause. If that agent is no longer available, start a new one and
+   also give it the earlier findings and your reasons.
+4. **Stop** after a pass without any valid finding, or after five passes. Record the
+   review as `done` only if its last pass had no valid finding. Otherwise, record it as
+   `failed`, and say in the note what remains or that the last fix was not reviewed.
+   Report each finding you rejected, with the reason (step 7).
 
 Do a review yourself, with its `fix` argument, if the session cannot start an agent,
 or if the part of the change that it covers is only a few lines with an obvious
@@ -222,6 +234,7 @@ checked, and the remaining questions, each with your recommendation. If the Chec
 row of the table says that some tests only ran on an earlier default branch, say
 which ones.
 
-Then show the output of `/implementation-status`: its table and the lines under it.
+Then follow `/implementation-status` without an argument, and show its output: the
+table and the lines under it.
 
 If you have a question for the user, put it last, under the table.

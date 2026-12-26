@@ -1,9 +1,12 @@
 """Keeps where each implementation stands, and shows it as a table.
 
-    implementation_status.py                            shows the plans under way, or the last one
+    implementation_status.py show [branch ...]          shows the plans of these branches
     implementation_status.py start "<title>"            starts a plan on the current branch
     implementation_status.py run <step> -- <command>    runs a command, and records how it went
     implementation_status.py set <step> <state> [note]  records a step of the current branch's plan
+
+Without a branch, `show` shows every plan under way, or the last one that ended. So does the script
+without arguments. With branches, it also counts the other plans under way.
 
 A state is done, waiting, failed, or skip for a step that does not apply. `--branch` names another
 branch than the current one. `set merge done --commit <hash>` names the commit that merged the plan.
@@ -395,8 +398,13 @@ def set_step(branch: Branch, step: str, state: State, note: str, commit: str | N
         if commit is not None or "Merge" not in plan.steps:
             raise Stop(f"there is no commit {at}")
         found = plan.steps["Merge"].commit
-    changed = plan.with_step(name, Step(state, note, found))
-    write(replace(changed, changed=now(), ended=False))
+    before = plan.steps.get(name)
+    if state is State.WAITING and before is not None and before.ran is not None:
+        # Keep the results of the commands, and the commit that they ran on.
+        changed = replace(before, state=state, note=note)
+    else:
+        changed = Step(state, note, found)
+    write(replace(plan.with_step(name, changed), changed=now(), ended=False))
 
 
 # What git and CI say now
@@ -503,7 +511,11 @@ def place_of(plan: Plan, main: str) -> Place:
     # Without a record, the built plan's commit in main shows it. The tip alone does not: a new
     # branch that takes main in is there too.
     implement = plan.steps.get("Implement")
-    built = implement is not None and implement.commit != plan.start
+    built = (
+        implement is not None
+        and implement.state is not State.WAITING
+        and implement.commit != plan.start
+    )
     if merged is None and tip is not None and built and holds(main, tip):
         merged = tip
     if merged is None:
@@ -512,16 +524,22 @@ def place_of(plan: Plan, main: str) -> Place:
 
 
 def reviewed_at(plan: Plan, name: str) -> tuple[Commit, ...]:
-    """The commits of a review and of the later ones, whose fixes do not need it again."""
+    """The commits of a review and of the later ones, whose fixes do not need it again. A later
+    review that still runs or that failed counts too, because the session records it after each
+    pass."""
     later = REVIEWS[REVIEWS.index(name) + 1 :] if name in REVIEWS else ()
     steps = (plan.steps[each] for each in later if each in plan.steps)
-    return (plan.steps[name].commit, *(step.commit for step in steps if step.state is State.DONE))
+    return (
+        plan.steps[name].commit,
+        *(step.commit for step in steps if step.state is not State.SKIP),
+    )
 
 
 def step_row(plan: Plan, place: Place, name: str) -> Row:
     step = plan.steps.get(name)
     if step is None:
-        return Row(State.WAITING, name, "not started" if place.merged is None else "not known")
+        # The step may be under way or done, because a session can forget to record it.
+        return Row(State.WAITING, name, "not recorded")
     if step.state in (State.DONE, State.FAILED) and place.tip is not None and place.merged is None:
         if name == "Checks" and not same_tree(step.commit, place.tip):
             return Row(State.WAITING, name, "run again: the code changed since")
@@ -542,7 +560,7 @@ def merge_row(plan: Plan, place: Place) -> Row:
     if place.tip is None:
         return Row(State.WAITING, "Merge", "the branch is gone")
     state = recorded.state if recorded is not None else State.WAITING
-    note = note or "not started"
+    note = note or "not merged yet"
     missing = ask("git", "rev-list", "--count", f"{place.tip}..{place.main}")
     if missing is None:
         note += f"; git cannot compare it with {place.main}"
@@ -638,30 +656,65 @@ def newer_standards() -> str | None:
     return ask(sys.executable, str(script), "--check")
 
 
-def show() -> str:
-    known = plans()
-    if not known:
-        return "No implementation is recorded in this repository."
-    has_remote = ask("git", "remote") not in {None, ""}
-    offline = has_remote and ask("git", "fetch", "-q", "origin") is None
-    main = main_branch()
+def shown_now(plan: Plan, main: str) -> Shown:
+    """What to show of the plan. Records whether it ended."""
+    found = shown_of(plan, main)
+    if found.ended != plan.ended:
+        write(replace(plan, ended=found.ended))
+    return found
+
+
+def every_table(known: list[Plan], main: str) -> list[str]:
+    """The tables of the plans under way, or that of the last one that ended."""
     under_way: list[str] = []
     last: str | None = None
     for plan in known:
         # One that ended stays so: only the last of them is worth a look.
         if plan.ended and (last is not None or under_way):
             continue
-        found = shown_of(plan, main)
-        if found.ended != plan.ended:
-            write(replace(plan, ended=found.ended))
+        found = shown_now(plan, main)
         if not found.ended:
             under_way.append(table(plan, found.rows))
         elif last is None:
             last = table(plan, found.rows)
-    text = "\n\n".join(under_way) or last or ""
-    if offline:
-        text += "\n\nThe remote gave no answer: the merge is as this machine last saw it."
-    return text
+    return under_way or ([] if last is None else [last])
+
+
+def named_tables(known: list[Plan], main: str, branches: list[Branch]) -> list[str]:
+    """For each branch, the table of its plan, or a line when it has none."""
+    found = {plan.branch: plan for plan in known}
+    return [
+        table(plan, shown_now(plan, main).rows)
+        if (plan := found.get(branch)) is not None
+        else f"No plan is recorded for `{branch}`."
+        for branch in dict.fromkeys(branches)
+    ]
+
+
+def others_line(known: list[Plan], main: str, branches: list[Branch]) -> str | None:
+    """Counts the plans under way on other branches than these."""
+    others = [plan for plan in known if plan.branch not in branches and not plan.ended]
+    count = sum(not shown_now(plan, main).ended for plan in others)
+    if count == 0:
+        return None
+    return f"{count} plan{'s' if count > 1 else ''} of other sessions: `/implementation-status all`"
+
+
+def show(branches: list[Branch]) -> str:
+    """The text for the plans of these branches, or for those under way if no branch is given."""
+    known = plans()
+    if known:
+        has_remote = ask("git", "remote") not in {None, ""}
+        offline = has_remote and ask("git", "fetch", "-q", "origin") is None
+        main = main_branch()
+        parts = named_tables(known, main, branches) if branches else every_table(known, main)
+        if offline:
+            parts.append("The remote gave no answer: the merge is as this machine last saw it.")
+        others = others_line(known, main, branches) if branches else None
+    else:
+        parts, others = ["No implementation is recorded in this repository."], None
+    every = (*parts, newer_standards(), others)
+    return "\n\n".join(part for part in every if part is not None and part != "")
 
 
 def plan_branch(named: str | None) -> Branch:
@@ -675,10 +728,8 @@ def plan_branch(named: str | None) -> Branch:
 
 
 def run(args: argparse.Namespace) -> int:
-    if args.command is None:
-        print(show())
-        if (said := newer_standards()) is not None and said != "":
-            print(f"\n{said}")
+    if args.command in (None, "show"):
+        print(show([Branch(name) for name in getattr(args, "branches", [])]))
         return 0
     # A command runs on the code of this folder, so `run` takes no other branch.
     branch = plan_branch(getattr(args, "branch", None))
@@ -698,6 +749,13 @@ def main() -> int:
     print_utf8()
     parser = argparse.ArgumentParser(description="Keeps where each implementation stands.")
     commands = parser.add_subparsers(dest="command")
+    shows = commands.add_parser("show", help="show the plans of some branches, or those under way")
+    shows.add_argument(
+        "branches",
+        nargs="*",
+        metavar="branch",
+        help="a branch whose plan to show (default: every plan under way)",
+    )
     starts = commands.add_parser("start", help="start a plan on the branch")
     starts.add_argument("title")
     runs = commands.add_parser("run", help="run a step's command, and record how it went")

@@ -5,6 +5,7 @@ These rules apply to every change in every project. The project's `AGENTS.md` ad
 ## Changes
 
 - The user makes the decisions. Ask before making a design change or doing anything outside the request, and start with your recommendation.
+- Ask before you add a dependency, unless the language's standard allows it. Only the Rust standard allows some, in [rust/dependencies.md](rust/dependencies.md).
 - Create a branch and a worktree for each task, because several sessions may work at the same time. Keep the main checkout on a clean default branch, and use it only to merge and push.
 - Follow the `implementation` skill for any code change, even if the user did not type `/implementation`. It describes all the steps: branch, checks, reviews, merge and CI.
 - Add a test with each bug fix, and check that the test fails without the fix.
@@ -26,6 +27,10 @@ These rules apply to every change in every project. The project's `AGENTS.md` ad
 - Do not mention the agent or tool that wrote a commit, a pull request or a comment. Do not add `Co-Authored-By` or "Generated with" lines for Claude, Codex or any other tool, even if the session's instructions ask for them.
 - Write a code comment only for information that the code does not show.
 - Do not put private information in the repository: no host names, user names, home paths, emails, tokens or captured agent output. Write test data by hand, with made-up paths, ids and text.
+
+## User interface
+
+- Before you change what a graphical interface shows or does, read [ui_guidelines.md](ui_guidelines.md) and follow it.
 
 ## The user's desktop
 

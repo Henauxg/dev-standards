@@ -100,7 +100,7 @@ class MergeTest(RepoTest):
 
     def test_a_step_that_is_not_done_stops_it(self) -> None:
         self.script(self.work, STATUS, "set", "implement", "done", "all")
-        self.assertIn("Checks: not started", self.merge(fails=True))
+        self.assertIn("Checks: not recorded", self.merge(fails=True))
         self.assert_untouched()
 
         self.merge("--unfinished")

@@ -2,12 +2,13 @@
 
 This repository contains coding standards for Rust and Python, and seven Claude Code skills. Three of the skills review code, one reviews documentation, one implements an agreed plan, one shows the progress of that work, and one updates a project's copy of this repository.
 
-- [standards/rust/](standards/rust/README.md) explains how to organize, design, write and document Rust code. Its `rustfmt.toml`, `clippy.toml` and `lints.txt` enforce the rules that tools can check.
+- [standards/rust/](standards/rust/README.md) explains how to organize, design, write and document Rust code, and when to ask before adding a dependency. Its `rustfmt.toml`, `clippy.toml` and `lints.txt` enforce the rules that tools can check.
 - [standards/python/](standards/python/README.md) lists ten strict rules for Python code. It includes the settings for `ruff` and `ty`, which check most of them.
 - [standards/develop.md](standards/develop.md) contains the rules that apply to every change in any language: which decisions belong to the user, how to write commits and comments, and how to keep tests off the user's desktop. The `implementation` skill describes the steps of a change.
 - [standards/writing.md](standards/writing.md) explains how to write documentation that is easy to understand.
 - [standards/just/](standards/just/README.md) contains the `just` recipes that projects share, such as `just check`, and the rules for writing project recipes.
 - [standards/android.md](standards/android.md) explains when to build an APK, and how several projects can share the emulators and adb on one computer.
+- [standards/ui_guidelines.md](standards/ui_guidelines.md) contains the rules for graphical interfaces: mockups, icons, reactions to the user, progress, animations, dialogs and long names.
 - [standards/window_tests/](standards/window_tests/README.md) explains how to test windows without disturbing the user. Its `run_hidden_window.py` hides the windows, for now only on Windows.
 - [skills/](skills/) contains the skills:
   - `review` looks for bugs and security holes. With `fix`, it also fixes them and adds a test for each one.
@@ -15,7 +16,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
   - `review-architecture` reviews the design of a crate and proposes a plan. It discusses the plan with you before changing anything.
   - `review-documentation` checks that documentation matches the code and follows `writing.md`. With `fix`, it also corrects the pages.
   - `implementation` builds a plan that you agreed to. It starts new agents to review the result with `review`, `review-standard` and `review-documentation`, fixes the problems they find, and asks you before merging. With `auto`, it merges and pushes without asking if no decision is left for you.
-  - `implementation-status` shows a table with the status of each step. It uses what `implementation` recorded, and the current state of git and CI. `implementation` shows this table at the end of each run.
+  - `implementation-status` shows a table with the status of each step. It first records the steps that the session forgot to record. The table uses these records and the current state of git and CI. It shows the plans of the current session, or every plan under way with `all`. `implementation` shows this table at the end of each run.
   - `update-dev-standards` starts an agent that updates a project's copy of this repository. The agent copies the new version, adapts the project to it, runs the checks, then merges and pushes. It asks you only if a decision is left for you.
 
   Python scripts do the mechanical steps:
@@ -23,7 +24,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
   - `implementation/merge_loop.py` merges the default branch into a finished branch, runs the checks and calls `merge.py`. If the default branch changes in the meantime, it starts again. It then runs fewer checks if the project has the recipes for that. You can start several at once, and they run one after the other.
   - `implementation/merge.py` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
   - `implementation/repeat_test.py` runs a Rust test many times, alone and alongside other tests, to find out whether it is flaky.
-  - `implementation-status/implementation_status.py` runs the checks, records each step and prints the table.
+  - `implementation-status/implementation_status.py` runs the checks, records each step and prints the tables, for some branches or for every plan under way.
   - `shared/` contains the code that these scripts share.
 
 ## Use it in a project
