@@ -20,6 +20,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,6 +41,7 @@ CLIPPY_LINTS = "docs/standards/rust/lints.txt"
 CARGO_SETTINGS = "docs/standards/rust/cargo_config.toml"
 HACK_SCRIPT = "docs/standards/rust/workspace_hack.py"
 HACK_SETTINGS = ".config/hakari.toml"
+HACK_CHECK = "check-workspace-hack"
 SECONDS = 60
 FETCH_SECONDS = 600
 CHECK_SECONDS = 10
@@ -299,11 +301,8 @@ def clippy_reminder(copied: Files) -> str:
 
 def cargo_reminder(copied: Files) -> str:
     """What to add for Cargo to read the shared settings, in a project with Rust code."""
-    if not Path(CARGO_SETTINGS).exists() or not own_crates(copied):
-        return ""
     settings = Path(".cargo/config.toml")
-    text = settings.read_text(encoding="utf-8", errors="replace") if settings.exists() else ""
-    if CARGO_SETTINGS in text:
+    if not Path(CARGO_SETTINGS).exists() or not own_crates(copied) or includes(settings):
         return ""
     return (
         "Cargo does not read the shared settings yet. Add this line at the top of "
@@ -312,29 +311,63 @@ def cargo_reminder(copied: Files) -> str:
     )
 
 
+def includes(settings: Path) -> bool:
+    """Whether these settings of Cargo include the shared ones."""
+    match toml(settings).get("include"):
+        case list(files):
+            return any(CARGO_SETTINGS in str(file) for file in files)
+        case _:
+            return False
+
+
 def hack_reminder(copied: Files) -> str:
-    """What to run in a workspace of several crates without the helper crate."""
-    if not Path(HACK_SCRIPT).exists() or Path(HACK_SETTINGS).exists():
+    """What a workspace of several crates lacks to compile each library once."""
+    if not Path(HACK_SCRIPT).exists():
         return ""
-    if len(own_crates(copied)) <= 1:
+    if not Path(HACK_SETTINGS).exists():
+        if len(own_crates(copied)) <= 1:
+            return ""
+        return (
+            "Cargo can compile a library again for each crate of this workspace. Run "
+            "`just update-workspace-hack` to avoid it, as docs/standards/rust/build_speed.md says."
+        )
+    recipes = own_recipes(copied)
+    if re.search(r"^clippy\b[^=\n]*:(?!=)", recipes, re.MULTILINE) is None:
+        return ""
+    if HACK_CHECK in recipes:
         return ""
     return (
-        "Cargo can compile a library again for each crate of this workspace. Run "
-        "`just update-workspace-hack` to avoid it, as docs/standards/rust/build_speed.md says."
+        "The project's own recipe `clippy` replaces the one that checks the crate workspace_hack. "
+        f"Add `{HACK_CHECK}` to its dependencies."
     )
 
 
 def own_crates(copied: Files) -> list[str]:
-    """The manifests of the project's own crates."""
+    """The manifests of the project's own crates, without those that the workspace excludes."""
     names = git("ls-files", "-z", "--", "Cargo.toml", "*/Cargo.toml").split("\0")
-    return [
-        name
-        for name in names
-        if name
-        and name not in copied
-        and Path(name).exists()
-        and re.search(r"^\[package\]", Path(name).read_text(encoding="utf-8"), re.MULTILINE)
-    ]
+    match toml(Path("Cargo.toml")).get("workspace"):
+        case {"exclude": list(folders)}:
+            excluded = [Path(str(folder)) for folder in folders]
+        case _:
+            excluded = []
+    crates = []
+    for name in names:
+        path = Path(name)
+        if not name or name in copied or any(path.is_relative_to(one) for one in excluded):
+            continue
+        about = toml(path)
+        # A crate with a workspace of its own, such as a fuzz crate, is not in the main one.
+        if "package" in about and ("workspace" not in about or name == "Cargo.toml"):
+            crates.append(name)
+    return crates
+
+
+def toml(path: Path) -> Mapping[str, object]:
+    """What a TOML file holds, or nothing when it is missing or cannot be read."""
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8-sig"))
+    except (FileNotFoundError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return {}
 
 
 def own_recipes(copied: Files) -> str:

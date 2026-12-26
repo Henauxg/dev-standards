@@ -24,7 +24,8 @@ several sessions build at the same time, each in a worktree of its own.
 
 2. Remove the settings that the project has in common with the shared file. If the
    project needs another value for one of them, set it in its own `.cargo/config.toml`,
-   because a value in its `Cargo.toml` has no effect.
+   because a value in its `Cargo.toml` has no effect. Write another `CLIPPY_CONF_DIR` as
+   a table, as the shared file does. Cargo fails if one is a table and the other a string.
 3. If the workspace has several crates, install `cargo-hakari` with
    `cargo install cargo-hakari --locked`, on each computer and in CI. Then run
    `just update-workspace-hack`.
@@ -59,8 +60,17 @@ helper crate.
   features, and after you add a crate. The first run creates the helper crate and
   `.config/hakari.toml`. Each run adds the helper crate to the crates that lack it.
 - `just clippy`, which is part of `just check`, fails if the helper crate is out of date.
-- Phone apps and web pages do not use the helper crate, because they would get the
-  features of the desktop programs.
+- Phone apps, web pages and static Linux builds (`musl`) do not use the helper crate,
+  because they would get the features and the libraries of the desktop programs.
+- To keep another crate without it, list the crate in `.config/hakari.toml` before you
+  run the recipe. Do this for a small program that must stay small, for a crate that is
+  also built without its default features, and for a crate that a fuzz crate uses.
+
+  ```toml
+  [final-excludes]
+  workspace-members = ["small_tool"]
+  ```
+
 - `.config/hakari.toml` lists the systems that the project is developed on. Without its
   system in the list, a computer compiles some libraries twice, such as `windows-sys`.
 
@@ -74,7 +84,9 @@ line that says so.
 
 - To install it, run `winget install Mozilla.sccache` on Windows, or
   `cargo install sccache --locked`.
-- To turn it off, set the environment variable `RUSTC_WRAPPER` to an empty value.
+- To turn it off, set the environment variable `RUSTC_WRAPPER` to an empty value. To use
+  another wrapper with the recipes, name it there. They ignore `build.rustc-wrapper` of
+  Cargo's settings.
 - Cargo commands that you run without `just` do not use it. This does not make Cargo
   compile anything again.
 - It does not make `target` smaller, because each `target` keeps its own copy of the

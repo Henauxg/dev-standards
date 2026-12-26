@@ -148,14 +148,15 @@ class JustTest(RepoTest):
         self.folder = self.repo("project")
         shutil.copytree(ROOT / "standards", self.folder / "docs/standards")
         self.commit(self.folder, {"justfile": IMPORT, "sub/file": ""})
+        self.env["RUSTC_WRAPPER"] = ""
 
-    def would_run(self, *recipe: str) -> list[str]:
+    def would_run(self, *recipe: str, wrapper: str = "sccache") -> list[str]:
         """The commands of a recipe, which just prints as errors."""
         done = subprocess.run(
             ["just", "--dry-run", *recipe],
             check=False,
             cwd=self.folder,
-            env={"RUSTC_WRAPPER": "sccache", **self.env},
+            env={**self.env, "RUSTC_WRAPPER": wrapper},
             capture_output=True,
             encoding="utf-8",
             timeout=60,
@@ -186,8 +187,9 @@ class JustTest(RepoTest):
         folders = self.env["PATH"].split(os.pathsep)
         without = [one for one in folders if shutil.which("sccache", path=one) is None]
         self.env["PATH"] = os.pathsep.join(without)
-        self.env.pop("RUSTC_WRAPPER", None)
-        self.assertEqual(self.run_in(self.folder, "just", "show"), "''")
+        del self.env["RUSTC_WRAPPER"]
+        just = shutil.which("just") or "just"
+        self.assertEqual(self.run_in(self.folder, just, "show"), "''")
 
         tools = self.temp / "tools"
         tools.mkdir()
@@ -196,19 +198,22 @@ class JustTest(RepoTest):
         (tools / "sccache").write_text("#!/bin/sh\n", encoding="utf-8")
         (tools / "sccache").chmod(0o755)
         self.env["PATH"] = os.pathsep.join([str(tools), *without])
-        self.assertIn("sccache", self.run_in(self.folder, "just", "show"))
+        self.assertIn("sccache", self.run_in(self.folder, just, "show"))
 
         for chosen in ("", "mine"):
             self.env["RUSTC_WRAPPER"] = chosen
-            self.assertEqual(self.run_in(self.folder, "just", "show"), repr(chosen))
+            self.assertEqual(self.run_in(self.folder, just, "show"), repr(chosen))
 
     def test_a_build_without_sccache_says_so_once(self) -> None:
-        said = "sccache is not used"
+        said = "sccache is not installed"
         for wrapper, count in (("", 1), ("sccache", 0)):
-            self.env["RUSTC_WRAPPER"] = wrapper
-            self.assertEqual("\n".join(self.would_run("check")).count(said), count)
-            self.assertEqual("\n".join(self.would_run("test-crate", "tiny")).count(said), count)
-            self.assertEqual("\n".join(self.would_run("fmt")).count(said), 0)
+            for recipe, times in (
+                (["check"], count),
+                (["test-crate", "tiny"], count),
+                (["fmt"], 0),
+            ):
+                commands = "\n".join(self.would_run(*recipe, wrapper=wrapper))
+                self.assertEqual(commands.count(said), times, recipe)
 
     def test_one_crates_tests(self) -> None:
         self.assertEqual(

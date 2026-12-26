@@ -279,6 +279,10 @@ class UpdateTest(RepoTest):
         line = 'include = ["../docs/standards/rust/cargo_config.toml"]'
         self.assertIn(line, self.update("--check"))
 
+        for other in (f"# {line}\n", f"[env]\n{line}\n", "include = 1\n", "[\n"):
+            self.commit(self.folder, {".cargo/config.toml": other})
+            self.assertIn(line, self.update("--check"), other)
+
         self.commit(self.folder, {".cargo/config.toml": line + "\n"})
         self.assertEqual(self.update("--check"), "")
 
@@ -286,8 +290,29 @@ class UpdateTest(RepoTest):
         self.commit(self.source, {"standards/rust/workspace_hack.py": ""})
         self.commit(self.folder, {"a/Cargo.toml": "[package]\n", "Cargo.toml": "[workspace]\n"})
         self.assertNotIn("update-workspace-hack", self.update(), "a single crate")
+        self.commit(
+            self.folder,
+            {
+                "Cargo.toml": '[workspace]\nexclude = ["tools"]\n',
+                "a/fuzz/Cargo.toml": "[package]\n[workspace]\n",
+                "tools/b/Cargo.toml": "[package]\n",
+                "c/Cargo.toml": "[package\n",
+            },
+        )
+        self.assertEqual(self.update("--check"), "", "crates outside the workspace")
         self.commit(self.folder, {"b/Cargo.toml": "[package]\n"})
         self.assertIn("just update-workspace-hack", self.update("--check"))
 
         self.commit(self.folder, {".config/hakari.toml": ""})
         self.assertEqual(self.update("--check"), "")
+
+    def test_an_own_clippy_recipe_that_skips_the_helper_crate_is_named(self) -> None:
+        self.commit(self.source, {"standards/rust/workspace_hack.py": ""})
+        self.update()
+        self.commit(self.folder, {".config/hakari.toml": "", "justfile": "clippy := 'x'\n"})
+        self.assertNotIn("check-workspace-hack", self.update("--check"))
+        for recipe in ("clippy:\n", "clippy *args: fmt\n"):
+            self.commit(self.folder, {"justfile": recipe})
+            self.assertIn("Add `check-workspace-hack`", self.update("--check"))
+        self.commit(self.folder, {"justfile": "clippy: check-workspace-hack\n"})
+        self.assertNotIn("check-workspace-hack", self.update("--check"))

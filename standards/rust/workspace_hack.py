@@ -20,19 +20,35 @@ import subprocess
 import sys
 import tomllib
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 NAME = "workspace_hack"
 SETTINGS = Path(".config/hakari.toml")
 INSTALL = "cargo install cargo-hakari --locked"
+UPDATE = "Run `just update-workspace-hack`."
 SECONDS = 600
+OUT_OF_DATE = 1
 
-# A phone app and a web page must not get the features of the desktop programs.
-WHERE = 'cfg(not(any(target_os = "android", target_os = "ios", target_family = "wasm")))'
-TABLE = f"[target.'{WHERE}'.dependencies]"
-USE = f"// Cargo reports a dependency that no code names.\n#[{WHERE}]\nuse {NAME} as _;\n"
+# These builds must not get the features and the libraries of the desktop programs: a phone app, a
+# web page, and a server that is linked statically for any Linux.
+NOT_FOR = (
+    'target_os = "android"',
+    'target_os = "ios"',
+    'target_family = "wasm"',
+    'target_env = "musl"',
+)
+TABLE = f"[target.'cfg(not(any({', '.join(NOT_FOR)})))'.dependencies]"
+# In the layout of rustfmt.
+NEXT_LINE = ",\n    "
+USE = f"""\
+// Cargo reports a dependency that no code names.
+#[cfg(not(any(
+    {NEXT_LINE.join(NOT_FOR)}
+)))]
+use {NAME} as _;"""
+HAS_USE = re.compile(rf"^\s*use {NAME} as _;", re.MULTILINE)
 
 NEW_SETTINGS = f"""\
 # The settings of `cargo hakari`, which writes the dependencies of the crate {NAME}.
@@ -63,6 +79,17 @@ NEW_CODE = (
     "//! Makes every Cargo command build the libraries with the same features. It has no code.\n"
 )
 
+MARK = "\ufeff"
+SPACE = re.compile(r"\s+")
+# Four slashes start a comment, and three the docs of the next item.
+LINE_COMMENT = re.compile(r"//(?!/(?!/))[^\n]*")
+ATTRIBUTE = re.compile(r"#!\s*\[")
+BLOCK_EDGE = re.compile(r"/\*|\*/")
+# What can hold a bracket that is not one of the attribute's own.
+TEXT = re.compile(
+    r"""b?r(?P<hashes>#*)".*?"(?P=hashes)|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)'|//[^\n]*""", re.DOTALL
+)
+
 
 class HackError(Exception):
     """A reason to stop, for the user."""
@@ -74,55 +101,84 @@ class Crate:
 
     name: str
     manifest: Path
+    code: Path
+    has_helper: bool
+
+
+@dataclass(frozen=True)
+class Workspace:
     root: Path
+    crates: tuple[Crate, ...]
 
 
 def cargo(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(
-        ("cargo", *args),
-        check=False,
-        capture_output=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=SECONDS,
-    )
+    try:
+        return subprocess.run(
+            ("cargo", *args),
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=SECONDS,
+        )
+    except FileNotFoundError as error:
+        raise HackError("cargo is not installed") from error
+    except subprocess.TimeoutExpired as error:
+        raise HackError(f"cargo {args[0]} did not end in {SECONDS} seconds") from error
 
 
 def crate_from(about: object) -> Crate:
     match about:
-        case {"name": str(name), "manifest_path": str(manifest), "targets": list(targets)}:
-            return Crate(name, Path(manifest), root_from(name, targets))
+        case {
+            "name": str(name),
+            "manifest_path": str(manifest),
+            "targets": list(targets),
+            "dependencies": list(needs),
+        }:
+            has_helper = any(is_helper(need) for need in needs)
+            return Crate(name, Path(manifest), code_from(name, targets), has_helper)
         case _:
             raise HackError(f"cargo metadata gave a crate that cannot be read: {about}")
 
 
-def root_from(name: str, targets: Iterable[object]) -> Path:
-    """The library's file, or a program's in a crate without one."""
-    programs = []
+def is_helper(need: object) -> bool:
+    match need:
+        case {"name": str(name), "kind": None}:
+            return name == NAME
+        case _:
+            return False
+
+
+def code_from(name: str, targets: Iterable[object]) -> Path:
+    """The library's file, else that of a program, else that of a test or an example."""
+    ranked: dict[int, Path] = {}
     for target in targets:
         match target:
+            case {"kind": ["custom-build"]}:
+                continue
+            case {"kind": ["bin"], "src_path": str(path), "required-features": [_, *_]}:
+                rank = 2
             case {"kind": ["bin"], "src_path": str(path)}:
-                programs.append(Path(path))
-            case {"kind": ["example" | "test" | "bench" | "custom-build"]}:
-                pass
+                rank = 1
+            case {"kind": ["example" | "test" | "bench"], "src_path": str(path)}:
+                rank = 3
             case {"src_path": str(path)}:
-                return Path(path)
+                rank = 0
             case _:
                 raise HackError(f"cargo metadata gave a target of {name} that cannot be read")
-    if not programs:
-        raise HackError(f"{name} has no library and no program")
-    return programs[0]
+        ranked.setdefault(rank, Path(path))
+    if not ranked:
+        raise HackError(f"{name} has no code")
+    return ranked[min(ranked)]
 
 
-def crates() -> tuple[Crate, ...]:
-    """The crates of the workspace, whose root becomes the current folder."""
+def read_workspace() -> Workspace:
     done = cargo("metadata", "--no-deps", "--format-version", "1")
     if done.returncode != 0:
         raise HackError(done.stderr.strip())
     match json.loads(done.stdout):
         case {"packages": list(packages), "workspace_root": str(root)}:
-            os.chdir(root)
-            return tuple(crate_from(package) for package in packages)
+            return Workspace(Path(root), tuple(crate_from(package) for package in packages))
         case _:
             raise HackError("cargo metadata gave an answer that cannot be read")
 
@@ -134,88 +190,196 @@ def needs_hakari() -> None:
 
 def read(path: Path) -> str:
     # Keeps the ends of lines as they are.
-    return path.read_bytes().decode("utf-8")
+    try:
+        return path.read_bytes().decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise HackError(f"{path} is not UTF-8") from error
 
 
-def write(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(text.encode("utf-8"))
-
-
-def has_dependency(manifest: str) -> bool:
-    about = tomllib.loads(manifest)
-    tables = [about, *about.get("target", {}).values()]
-    return any(NAME in table.get("dependencies", {}) for table in tables)
+def left_out() -> frozenset[str]:
+    """The crates that the settings of hakari keep without the helper crate."""
+    if not SETTINGS.exists():
+        return frozenset()
+    try:
+        about = tomllib.loads(read(SETTINGS))
+    except tomllib.TOMLDecodeError as error:
+        raise HackError(f"{SETTINGS.as_posix()} cannot be read: {error}") from error
+    if (other := about.get("hakari-package")) != NAME:
+        raise HackError(
+            f"{SETTINGS.as_posix()} names the helper crate {other}. Rename it to {NAME} first."
+        )
+    names: set[str] = set()
+    for table in ("final-excludes", "traversal-excludes"):
+        match about.get(table):
+            case {"workspace-members": list(members)}:
+                names.update(str(member) for member in members)
+            case _:
+                pass
+    return frozenset(names)
 
 
 def with_dependency(manifest: str, path: str) -> str:
     end = "\r\n" if "\r\n" in manifest else "\n"
-    line = f'{NAME} = {{ path = "{path}" }}{end}'
-    if WHERE in tomllib.loads(manifest).get("target", {}):
-        head = manifest.find(TABLE)
-        after = manifest.find("\n", head) + 1
-        if head >= 0 and after > 0:
-            return manifest[:after] + line + manifest[after:]
-    return f"{manifest.rstrip()}{end}{end}{TABLE}{end}{line}"
+    line = f'{NAME} = {{ path = "{path}" }}'
+    whole = re.search(rf"^{re.escape(TABLE)}[ \t]*\r?$", manifest, re.MULTILINE)
+    if whole is not None:
+        at = whole.end()
+        return f"{manifest[:at].rstrip()}{end}{line}{manifest[at:].removeprefix(chr(13))}"
+    return f"{manifest.rstrip()}{end}{end}{TABLE}{end}{line}{end}"
 
 
 def with_use(code: str) -> str:
-    """The code with the helper named after the comments and the attributes of the file."""
+    """The code with the helper named after the comments and the attributes of the whole file."""
     end = "\r\n" if "\r\n" in code else "\n"
-    lines = code.splitlines(keepends=True)
-    at = 0
-    depth = 0
-    for number, line in enumerate(lines, start=1):
-        text = line.strip()
-        if depth > 0 or text.startswith("#!["):
-            depth += text.count("[") - text.count("]")
-            at = number
-        elif text.startswith("//!") or not text:
-            at = number
-        elif not text.startswith("//") or text.startswith("///"):
+    at = head_end(code)
+    parts = (code[:at].rstrip(), USE.replace("\n", end), code[at:].strip())
+    # The mark stays the first character of the file.
+    mark = MARK if parts[0] == MARK else ""
+    return mark + (end * 2).join(part for part in parts if part.strip(MARK)) + end
+
+
+def head_end(code: str) -> int:
+    """Where the docs and the attributes of the whole file end, or its first comment."""
+    at = end = start = len(MARK) if code.startswith(MARK) else 0
+    if code.startswith("#!", at) and ATTRIBUTE.match(code, at) is None:
+        at = end = code.find("\n", at) if "\n" in code else len(code)
+    while at < len(code):
+        if (space := SPACE.match(code, at)) is not None:
+            at = space.end()
+        elif (line := LINE_COMMENT.match(code, at)) is not None:
+            # A comment on the line of an attribute is about the attribute.
+            is_beside = end > start and "\n" not in code[end:at]
+            at = line.end()
+            if line[0].startswith("//!") or is_beside or is_apart(code, at):
+                end = at
+        elif code.startswith("/*", at) and not is_outer_doc(code, at):
+            is_inner = code.startswith("/*!", at)
+            at = block_end(code, at)
+            if is_inner or is_apart(code, at):
+                end = at
+        elif (attribute := ATTRIBUTE.match(code, at)) is not None:
+            at = end = attribute_end(code, attribute.end())
+        else:
             break
-    head = "".join(lines[:at]).rstrip()
-    rest = "".join(lines[at:]).lstrip("\r\n")
-    parts = [part for part in (head, USE.rstrip().replace("\n", end), rest.rstrip()) if part]
-    return (end * 2).join(parts) + end
+    return end
 
 
-def folder_for(others: Iterable[Crate]) -> Path:
-    """Where most crates are."""
-    parents = Counter(crate.manifest.parent.parent for crate in others)
-    return parents.most_common(1)[0][0] / NAME
+def is_apart(code: str, at: int) -> bool:
+    """Whether an empty line follows, so that the comment is not about the next item."""
+    space = SPACE.match(code, at)
+    return space is None or space[0].count("\n") > 1 or space.end() == len(code)
+
+
+def is_outer_doc(code: str, at: int) -> bool:
+    """Whether a block comment documents the next item: `/**`, but neither `/***` nor `/**/`."""
+    return re.compile(r"/\*\*(?![*/])").match(code, at) is not None
+
+
+def block_end(code: str, at: int) -> int:
+    depth = 0
+    for edge in BLOCK_EDGE.finditer(code, at):
+        depth += 1 if edge[0] == "/*" else -1
+        if depth == 0:
+            return edge.end()
+    raise HackError("a comment that does not end")
+
+
+def attribute_end(code: str, at: int) -> int:
+    depth = 1
+    while at < len(code):
+        if (text := TEXT.match(code, at)) is not None:
+            at = text.end()
+        elif code.startswith("/*", at):
+            at = block_end(code, at)
+        else:
+            depth += {"[": 1, "]": -1}.get(code[at], 0)
+            at += 1
+            if depth == 0:
+                return at
+    raise HackError("an attribute that does not end")
+
+
+def folder_for(workspace: Workspace) -> Path:
+    """Where most crates are, inside the workspace."""
+    folders = [crate.manifest.parent for crate in workspace.crates]
+    parents = Counter(folder.parent for folder in folders if folder != workspace.root)
+    inside = [one for one, _ in parents.most_common() if one.is_relative_to(workspace.root)]
+    return (inside[0] if inside else workspace.root / "crates") / NAME
+
+
+def changes(workspace: Workspace) -> Mapping[Path, str]:
+    """The new text of each file to write, the helper crate's first."""
+    skipped = left_out()
+    others = [one for one in workspace.crates if one.name != NAME and one.name not in skipped]
+    if len(others) <= 1:
+        raise HackError("a workspace with a single crate does not need the helper crate")
+    helpers = [crate.manifest.parent for crate in workspace.crates if crate.name == NAME]
+    helper = helpers[0] if helpers else folder_for(workspace)
+    texts: dict[Path, str] = {}
+    if not helpers:
+        texts[helper / "src/lib.rs"] = NEW_CODE
+        texts[helper / "Cargo.toml"] = NEW_CRATE
+    if not SETTINGS.exists():
+        texts[workspace.root / SETTINGS] = NEW_SETTINGS
+    for crate in others:
+        if not crate.has_helper:
+            path = Path(os.path.relpath(helper, crate.manifest.parent)).as_posix()
+            texts[crate.manifest] = with_dependency(read(crate.manifest), path)
+        code = read(crate.code)
+        if HAS_USE.search(code) is None:
+            try:
+                texts[crate.code] = with_use(code)
+            except HackError as error:
+                raise HackError(f"{crate.code} has {error}") from error
+    return texts
+
+
+def write(texts: Mapping[Path, str], root: Path) -> None:
+    """Writes every file, or none when Cargo cannot read the result."""
+    before = {path: path.read_bytes() if path.exists() else None for path in texts}
+    try:
+        for path, text in texts.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(text.encode("utf-8"))
+        needs_readable_crates()
+    except BaseException:
+        for path, content in before.items():
+            if content is None:
+                remove(path, root)
+            else:
+                path.write_bytes(content)
+        raise
+
+
+def needs_readable_crates() -> None:
+    done = cargo("metadata", "--no-deps", "--format-version", "1")
+    if done.returncode != 0:
+        raise HackError(
+            f"Cargo cannot read the changed files, so nothing was changed. Add `{NAME}` to the "
+            f"dependencies of this crate by hand, under\n{TABLE}\n{done.stderr.strip()}"
+        )
+
+
+def remove(path: Path, root: Path) -> None:
+    """Removes a file and the folders that it leaves empty, which Cargo could take for crates."""
+    path.unlink(missing_ok=True)
+    for folder in path.parents:
+        if folder == root or not folder.exists() or any(folder.iterdir()):
+            return
+        folder.rmdir()
 
 
 def update() -> None:
     needs_hakari()
-    found = crates()
-    others = [crate for crate in found if crate.name != NAME]
-    if len(others) <= 1:
-        raise HackError("a workspace with a single crate does not need the helper crate")
-    helpers = [crate.manifest.parent for crate in found if crate.name == NAME]
-    helper = helpers[0] if helpers else folder_for(others)
-    if not (helper / "Cargo.toml").exists():
-        write(helper / "Cargo.toml", NEW_CRATE)
-        write(helper / "src/lib.rs", NEW_CODE)
-        print(f"Made the crate {NAME}.")
-    if not SETTINGS.exists():
-        write(SETTINGS, NEW_SETTINGS)
-        print(f"Made {SETTINGS.as_posix()}.")
-    for crate in others:
-        manifest = read(crate.manifest)
-        if not has_dependency(manifest):
-            path = Path(os.path.relpath(helper, crate.manifest.parent)).as_posix()
-            changed = with_dependency(manifest, path)
-            if not has_dependency(changed):
-                raise HackError(f"add {NAME} to the dependencies of {crate.name} by hand")
-            write(crate.manifest, changed)
-            print(f"Added {NAME} to the dependencies of {crate.name}.")
-        code = read(crate.root)
-        if re.search(rf"^\s*use {NAME} as _;", code, re.MULTILINE) is None:
-            write(crate.root, with_use(code))
+    workspace = read_workspace()
+    os.chdir(workspace.root)
+    texts = changes(workspace)
+    write(texts, workspace.root)
+    for path in texts:
+        print(f"Changed {path.relative_to(workspace.root).as_posix()}")
     done = cargo("hakari", "generate")
-    # It ends with 1 when it wrote something.
-    if done.returncode not in {0, 1}:
+    # It also ends with this code when it wrote something.
+    if done.returncode not in {0, OUT_OF_DATE}:
         raise HackError(done.stderr.strip())
     if problem := out_of_date():
         raise HackError(problem)
@@ -226,17 +390,25 @@ def out_of_date() -> str:
     """What `cargo hakari` would change, or nothing."""
     for args in (("generate", "--diff"), ("manage-deps", "--dry-run")):
         done = cargo("hakari", *args)
+        said = (done.stdout + done.stderr).strip()
+        if done.returncode == OUT_OF_DATE:
+            return said
         if done.returncode != 0:
-            return (done.stdout + done.stderr).strip()
+            raise HackError(said)
     return ""
 
 
 def check() -> None:
+    os.chdir(read_workspace().root)
     if not SETTINGS.exists():
         return
     needs_hakari()
+    # `cargo hakari` would update a lock file that is out of date.
+    done = cargo("metadata", "--locked", "--format-version", "1")
+    if done.returncode != 0:
+        raise HackError(f"{done.stderr.strip()}\n{UPDATE}")
     if problem := out_of_date():
-        raise HackError(f"{problem}\n{NAME} is out of date. Run `just update-workspace-hack`.")
+        raise HackError(f"{problem}\n{NAME} is out of date. {UPDATE}")
 
 
 def main() -> int:

@@ -23,6 +23,8 @@ hack_script := "docs/standards/rust/workspace_hack.py"
 export RUSTC_WRAPPER := env("RUSTC_WRAPPER", if os() == "windows" { `(Get-Command sccache -ErrorAction Ignore).Name` } else { `command -v sccache || true` })
 # Without this, it compiles most libraries that use macros again in each worktree.
 export SCCACHE_CACHE_PROC_MACROS := env("SCCACHE_CACHE_PROC_MACROS", "1")
+# Compiles without its server when it ends during a build, instead of failing.
+export SCCACHE_IGNORE_SERVER_IO_ERROR := env("SCCACHE_IGNORE_SERVER_IO_ERROR", "1")
 
 # Runs every check.
 check: check-rust
@@ -49,7 +51,7 @@ needs-rust-1-100:
 # Says it once for each `just` command, for a computer where nobody noticed.
 [private]
 says-without-sccache:
-    @{{ if RUSTC_WRAPPER == "" { "echo 'sccache is not used, so the first build of a new worktree is slower. docs/standards/rust/build_speed.md says how to install it.'" } else { "" } }}
+    @{{ if RUSTC_WRAPPER == "" { "echo 'sccache is not installed, or RUSTC_WRAPPER turns it off, so the first build of a new worktree is slower. See docs/standards/rust/build_speed.md.'" } else { "" } }}
 
 # `-D warnings` leaves Cargo's own warnings alone, such as the one for an unused dependency.
 # `build.warnings` makes them errors too.

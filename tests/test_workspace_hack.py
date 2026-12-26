@@ -1,3 +1,4 @@
+import re
 import shutil
 import tomllib
 import unittest
@@ -7,6 +8,10 @@ from repos import ROOT, RepoTest
 SCRIPT = "standards/rust/workspace_hack.py"
 WORKSPACE = '[workspace]\nmembers = ["crates/*"]\nresolver = "3"\n'
 ANDROID = "[target.'cfg(not(target_os = \"android\"))'.dependencies]\n"
+TABLE = (
+    '[target.\'cfg(not(any(target_os = "android", target_os = "ios", '
+    'target_family = "wasm", target_env = "musl")))\'.dependencies]'
+)
 LINE = 'workspace_hack = { path = "../workspace_hack" }\n'
 
 
@@ -62,6 +67,7 @@ class WorkspaceHackTest(RepoTest):
         self.assertTrue(code.endswith("use workspace_hack as _;\n\nmod part;\n"), code)
         code = self.text("crates/two/src/main.rs")
         self.assertTrue(code.endswith("use workspace_hack as _;\n\n/// Starts.\nfn main() {}\n"))
+        self.run_in(self.folder, "cargo", "fmt", "--check", "-p", "two")
 
     def test_a_second_run_changes_nothing(self) -> None:
         self.hack()
@@ -78,9 +84,14 @@ class WorkspaceHackTest(RepoTest):
                 "crates/three/src/lib.rs": "",
             },
         )
+        lock = self.text("Cargo.lock")
+        self.assertIn("just update-workspace-hack", self.hack("--check", fails=True))
+        self.assertEqual(self.text("Cargo.lock"), lock)
+
+        self.run_in(self.folder, "cargo", "metadata", "-q", "--offline", "--format-version", "1")
         said = self.hack("--check", fails=True)
         self.assertIn("three", said)
-        self.assertIn("just update-workspace-hack", said)
+        self.assertIn("workspace_hack is out of date", said)
 
         self.hack()
         self.hack("--check")
@@ -106,6 +117,107 @@ class WorkspaceHackTest(RepoTest):
         for path in ("crates/one/Cargo.toml", "crates/one/src/lib.rs"):
             text = (self.folder / path).read_bytes()
             self.assertEqual(text.count(b"\n"), text.count(b"\r\n"), path)
+
+    def test_some_systems_build_without_it(self) -> None:
+        self.hack()
+        for system, count in (
+            ("x86_64-pc-windows-msvc", 2),
+            ("x86_64-unknown-linux-gnu", 2),
+            ("x86_64-unknown-linux-musl", 0),
+            ("aarch64-linux-android", 0),
+            ("aarch64-apple-ios", 0),
+            ("wasm32-unknown-unknown", 0),
+        ):
+            tree = self.run_in(
+                self.folder,
+                "cargo",
+                "tree",
+                "--offline",
+                "--target",
+                system,
+                "-p",
+                "one",
+                "-p",
+                "two",
+            )
+            self.assertEqual(tree.count("── workspace_hack"), count, system)
+
+    def test_the_line_goes_after_the_head_of_the_file(self) -> None:
+        body = "/// Starts.\nfn main() {}\n"
+        for head in (
+            "",
+            "\ufeff//! Two.\n",
+            "#!/usr/bin/env run\n",
+            "// A licence.\n\n",
+            "/* A licence. /* Nested. */ */\n\n",
+            "/*! Two. */\n",
+            '#![doc = "]"]\n#![allow(dead_code /* ] */)] // ]\n',
+            '#![doc = r#"a "] b"#]\n//! More.\n',
+        ):
+            with self.subTest(head):
+                self.commit(self.folder, {"crates/two/src/main.rs": head + body})
+                self.hack()
+                code = self.text("crates/two/src/main.rs")
+                self.assertTrue(code.startswith(head.rstrip()), code)
+                self.assertTrue(code.endswith(f"use workspace_hack as _;\n\n{body}"), code)
+                self.run_in(self.folder, "cargo", "check", "-q", "--offline", "-p", "two")
+
+    def test_a_comment_about_the_first_item_stays_with_it(self) -> None:
+        for body in ("// Starts.\nfn main() {}\n", "/** Starts. */\nfn main() {}\n"):
+            self.commit(self.folder, {"crates/two/src/main.rs": f"\ufeff{body}"})
+            self.hack()
+            code = self.text("crates/two/src/main.rs")
+            self.assertTrue(code.endswith(f"use workspace_hack as _;\n\n{body}"), code)
+
+    def test_a_crate_that_the_settings_leave_out_stays_without_it(self) -> None:
+        self.commit(self.folder, {"crates/three/src/lib.rs": ""})
+        self.commit(self.folder, {"crates/three/Cargo.toml": manifest("three")})
+        self.hack()
+        settings = self.text(".config/hakari.toml")
+        left_out = '\n[final-excludes]\nworkspace-members = ["three"]\n'
+        self.commit(
+            self.folder,
+            {
+                ".config/hakari.toml": settings + left_out,
+                "crates/three/Cargo.toml": manifest("three"),
+                "crates/three/src/lib.rs": "",
+            },
+        )
+        self.hack()
+        self.hack("--check")
+        self.assertEqual(self.text("crates/three/Cargo.toml"), manifest("three"))
+        self.assertEqual(self.text("crates/three/src/lib.rs"), "")
+
+    def test_the_settings_of_another_helper_crate_are_kept(self) -> None:
+        settings = 'hakari-package = "my-hack"\n'
+        self.commit(self.folder, {".config/hakari.toml": settings})
+        self.assertIn("my-hack", self.hack(fails=True))
+        self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
+
+    def test_nothing_is_changed_when_cargo_cannot_read_the_result(self) -> None:
+        # The same table in another spelling, which TOML does not allow twice.
+        table = re.sub(r"'(.*)'", r'"\1"', TABLE.replace('"', '\\"'))
+        self.commit(self.folder, {"crates/two/Cargo.toml": manifest("two", f"{table}\n")})
+        said = self.hack(fails=True)
+        self.assertIn("nothing was changed", said)
+        self.assertIn("crates", said)
+        self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
+        self.assertFalse((self.folder / "crates/workspace_hack").exists())
+        self.assertFalse((self.folder / ".config").exists())
+
+    def test_the_helper_crate_stays_inside_the_workspace(self) -> None:
+        self.commit(
+            self.folder,
+            {
+                "Cargo.toml": manifest("root") + '[workspace]\nmembers = ["one"]\n',
+                "src/lib.rs": "",
+                "one/Cargo.toml": manifest("one"),
+                "one/src/lib.rs": "",
+            },
+        )
+        self.hack()
+        self.assertTrue((self.folder / "workspace_hack/Cargo.toml").exists())
+        self.assertIn('{ path = "workspace_hack" }', self.text("Cargo.toml"))
 
     def test_a_single_crate_does_not_need_it(self) -> None:
         self.git(self.folder, "rm", "-q", "-r", "crates/two")
