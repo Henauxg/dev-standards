@@ -231,7 +231,7 @@ class JustTest(RepoTest):
         self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
 
         mistakes = {
-            "unannotated-parameter": "def one(n) -> int:\n    return 1\n",
+            "missing-type-function-argument": "def one(n) -> int:\n    return 1\n",
             "unspecified-encoding": 'from pathlib import Path\n\nprint(Path("x").read_text())\n',
             "banned-api": "from typing import Any\n\nnames: Any = 1\n",
             "missing-type-argument": "def one(n: list) -> int:\n    return len(n)\n",
