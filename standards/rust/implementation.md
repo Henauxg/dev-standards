@@ -39,7 +39,7 @@ An index (`v[i]`) and the subtraction of a `Duration` can panic too. Instead of
 an index, iterate or use `.get(i)`. Instead of the subtraction, use
 `saturating_sub`, or `checked_sub` for an `Instant`. If the surrounding code
 clearly makes the panic impossible, an `expect` attribute that says how is fine.
-Clippy does not report a subtraction written with `-=`.
+Clippy does not report `-=` on a `Duration`.
 
 ### Prefer pattern matching to check-then-unwrap
 
