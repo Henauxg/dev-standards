@@ -8,6 +8,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
 - [standards/writing.md](standards/writing.md) explains how to write documentation that is easy to understand.
 - [standards/just/](standards/just/README.md) contains the `just` recipes that projects share, such as `just check`, and the rules for writing project recipes.
 - [standards/android.md](standards/android.md) explains when to build an APK, and how several projects can share the emulators and adb on one computer.
+- [standards/ui_guidelines.md](standards/ui_guidelines.md) contains the rules for graphical interfaces: mockups, icons, reactions to the user, progress, animations, dialogs and long names.
 - [standards/window_tests/](standards/window_tests/README.md) explains how to test windows without disturbing the user. Its `run_hidden_window.py` hides the windows, for now only on Windows.
 - [skills/](skills/) contains the skills:
   - `review` looks for bugs and security holes. With `fix`, it also fixes them and adds a test for each one.

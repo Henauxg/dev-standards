@@ -28,6 +28,10 @@ These rules apply to every change in every project. The project's `AGENTS.md` ad
 - Write a code comment only for information that the code does not show.
 - Do not put private information in the repository: no host names, user names, home paths, emails, tokens or captured agent output. Write test data by hand, with made-up paths, ids and text.
 
+## User interface
+
+- Before you change what a graphical interface shows or does, read [ui_guidelines.md](ui_guidelines.md) and follow it.
+
 ## The user's desktop
 
 - During tests and trials, do not open windows on the user's desktop or take the keyboard, unless the user asks to see the windows. Run each command that opens windows with `python docs/standards/window_tests/run_hidden_window.py <command>`, as described in [window_tests/](window_tests/README.md). If it cannot hide windows on the current system, ask the user before you show them.
