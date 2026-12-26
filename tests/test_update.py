@@ -271,3 +271,23 @@ class UpdateTest(RepoTest):
 
         self.commit(self.folder, {"justfile": start + good})
         self.assertEqual(self.update("--check"), "")
+
+    def test_a_project_that_lacks_the_settings_of_cargo_is_told(self) -> None:
+        self.commit(self.source, {"standards/rust/cargo_config.toml": ""})
+        self.assertNotIn("Cargo", self.update(), "a project without Rust code")
+        self.commit(self.folder, {"Cargo.toml": "[package]\n"})
+        line = 'include = ["../docs/standards/rust/cargo_config.toml"]'
+        self.assertIn(line, self.update("--check"))
+
+        self.commit(self.folder, {".cargo/config.toml": line + "\n"})
+        self.assertEqual(self.update("--check"), "")
+
+    def test_a_workspace_without_the_helper_crate_is_told(self) -> None:
+        self.commit(self.source, {"standards/rust/workspace_hack.py": ""})
+        self.commit(self.folder, {"a/Cargo.toml": "[package]\n", "Cargo.toml": "[workspace]\n"})
+        self.assertNotIn("update-workspace-hack", self.update(), "a single crate")
+        self.commit(self.folder, {"b/Cargo.toml": "[package]\n"})
+        self.assertIn("just update-workspace-hack", self.update("--check"))
+
+        self.commit(self.folder, {".config/hakari.toml": ""})
+        self.assertEqual(self.update("--check"), "")

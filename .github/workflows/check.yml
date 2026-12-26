@@ -25,7 +25,7 @@ jobs:
       - run: rustup default stable
       - uses: taiki-e/install-action@v2
         with:
-          tool: just,uv
+          tool: just,uv,cargo-hakari
       - run: just check
 
   # The ruff and ty that a project's Nix shell gets.

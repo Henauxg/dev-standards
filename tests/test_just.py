@@ -171,6 +171,14 @@ class JustTest(RepoTest):
         commands = [" ".join(line.split()[:2]) for line in self.would_run("check-merge")]
         self.assertEqual(commands, ["cargo +nightly", "cargo clippy"])
 
+    def test_only_a_project_with_the_helper_crate_checks_it(self) -> None:
+        command = "docs/standards/rust/workspace_hack.py --check"
+        for recipe in ("check", "check-merge"):
+            self.assertNotIn(command, "\n".join(self.would_run(recipe)))
+        self.commit(self.folder, {".config/hakari.toml": ""})
+        for recipe in ("check", "check-merge"):
+            self.assertIn(command, "\n".join(self.would_run(recipe)))
+
     def test_one_crates_tests(self) -> None:
         self.assertEqual(
             self.would_run("test-crate", "tiny"), ["cargo test -q -p tiny --all-features --locked"]

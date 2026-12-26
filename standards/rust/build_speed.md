@@ -5,133 +5,63 @@ several sessions build at the same time, each in a worktree of its own.
 
 | setting | where | main gain |
 | --- | --- | --- |
-| [Link with `rust-lld`](#link-with-rust-lld-on-windows) | every project, on Windows | faster rebuilds after a small change |
-| [Reduce the debug info](#reduce-the-debug-info) | every project | a smaller `target` |
+| Link with `rust-lld` | every project, on Windows | faster rebuilds after a small change |
+| Reduce the debug info | every project | a smaller `target` |
 | [Unify the features](#unify-the-features-in-a-workspace) | a workspace of several crates | faster builds of one crate after a build of the whole workspace |
 
-After a change to one of the first two settings, Cargo compiles everything again, once
-in each worktree. Make the change when no other session is building, because several
-full builds at once slow each other down.
+`update.py` says which of them a project still lacks.
 
-## Settings
+## Set them up
 
-### Link with rust-lld on Windows
+1. Add this line at the top of `.cargo/config.toml`. Cargo then reads
+   [cargo_config.toml](cargo_config.toml), which sets the linker, the debug info and the
+   folder of `clippy.toml`.
 
-Add this to `.cargo/config.toml`. `rust-lld` comes with Rust, and it is faster than
-the linker of Visual Studio.
+   ```toml
+   include = ["../docs/standards/rust/cargo_config.toml"]
+   ```
 
-```toml
-[target.x86_64-pc-windows-msvc]
-linker = "rust-lld"
-```
+2. Remove the settings that the project has in common with the shared file. If the
+   project needs another value for one of them, set it in its own `.cargo/config.toml`,
+   because a value in its `Cargo.toml` has no effect.
+3. If the workspace has several crates, install `cargo-hakari` with
+   `cargo install cargo-hakari --locked`, on each computer and in CI. Then run
+   `just update-workspace-hack`.
 
-### Reduce the debug info
+Cargo compiles everything again after this change, once in each worktree. Make the
+change when no other session is building, because several full builds at once slow each
+other down.
 
-Add this to the `Cargo.toml` at the workspace root. If it already has a `[profile.dev]`
-table, add only the `debug` line to it.
+With the reduced debug info, a backtrace still shows files and lines, but a debugger no
+longer shows the values of variables. To use a debugger, set `debug = true` in
+`.cargo/config.toml` for as long as you need it:
 
 ```toml
 [profile.dev]
-debug = "line-tables-only"
+debug = true
 ```
 
-A backtrace still shows files and lines, but a debugger no longer shows the values
-of variables. To use a debugger, set `debug = true` for as long as you need it.
-
-### Unify the features in a workspace
+## Unify the features in a workspace
 
 Cargo compiles a library with the features that the crates in the current command
 need. `cargo test -p <crate>` and `cargo test --workspace` can therefore need
 different features of the same library. Cargo then compiles this library twice. It
 also compiles every library that depends on it twice.
 
-To avoid this, add a helper crate that contains no code. It depends on these
-libraries, with all the features that the workspace needs. Every other crate depends
-on the helper crate. [`cargo-hakari`](https://docs.rs/cargo-hakari) generates the
-dependency list of the helper crate.
+To avoid this, the workspace has a helper crate, `workspace_hack`, that contains no
+code. It depends on these libraries, with all the features that the workspace needs.
+Every other crate depends on the helper crate.
+[`cargo-hakari`](https://docs.rs/cargo-hakari) generates the dependency list of the
+helper crate.
 
-1. Install the tool with `cargo install cargo-hakari --locked`, on each computer and
-   in CI, because `just check` needs it.
-2. If the project also builds for a phone, save the output of this command. It lists
-   the libraries of the phone app with their features.
-
-   ```sh
-   cargo tree -p <app> --target aarch64-linux-android -e normal,build --prefix none -f "{p} {f}"
-   ```
-
-3. Create the helper crate `workspace_hack`, with an empty `src/lib.rs`. Add these
-   lines at the end of its `Cargo.toml`:
-
-   ```toml
-   # No code uses these dependencies.
-   [lints.cargo]
-   unused_dependencies = "allow"
-
-   ### BEGIN HAKARI SECTION
-   ### END HAKARI SECTION
-   ```
-
-4. Create `.config/hakari.toml`. List each platform that you develop on. Otherwise,
-   the tool leaves out the libraries that only one platform uses, such as
-   `windows-sys`, and most of the gain is lost.
-
-   ```toml
-   hakari-package = "workspace_hack"
-   dep-format-version = "4"
-   resolver = "3"
-   platforms = ["x86_64-pc-windows-msvc"]
-   ```
-
-5. Add `workspace_hack` to the dependencies of every other crate of the workspace:
-
-   ```toml
-   [dependencies]
-   workspace_hack = { path = "../workspace_hack" }
-   ```
-
-   If the project also builds for Android, put the line in this table instead of
-   `[dependencies]`. Otherwise, the phone app gets the features of the desktop
-   programs.
-
-   ```toml
-   [target.'cfg(not(target_os = "android"))'.dependencies]
-   ```
-
-6. Add this line to the `lib.rs` of each of these crates, or to its `main.rs` if it
-   has no `lib.rs`. Otherwise, `just clippy` reports an unused dependency.
-
-   ```rust
-   use workspace_hack as _;
-   ```
-
-   If the project also builds for Android, add `#[cfg(not(target_os = "android"))]`
-   above the line.
-7. Add these recipes to the `justfile`. If it already defines `check` or
-   `check-merge`, add `check-workspace-hack` to them instead of defining them again.
-
-   ```just
-   # Runs every check.
-   check: check-workspace-hack check-rust
-
-   # Checks a finished branch again once it holds the newer default branch.
-   check-merge: check-workspace-hack fmt-check clippy
-
-   # Checks that the crate workspace_hack is up to date.
-   check-workspace-hack:
-       cargo hakari generate --diff
-       cargo hakari manage-deps --dry-run
-
-   # Updates the crate workspace_hack after a change to the dependencies.
-   update-workspace-hack:
-       cargo hakari generate
-   ```
-
-8. Run `just update-workspace-hack`.
-9. If the project also builds for a phone, run the command of step 2 again. The output
-   must be the same as before.
-
-After a change to the dependencies or their features, run `just update-workspace-hack`.
-When you add a crate to the workspace, repeat steps 5 and 6 for it.
+- Run `just update-workspace-hack` after a change to the dependencies or their
+  features, and after you add a crate. The first run creates the helper crate and
+  `.config/hakari.toml`. Each run adds the helper crate to the crates that lack it.
+- `just clippy`, which is part of `just check`, fails if the helper crate is out of date.
+- Phone apps and web pages do not use the helper crate, because they would get the
+  features of the desktop programs.
+- `.config/hakari.toml` lists the systems that the project is developed on. Without its
+  system in the list, a computer compiles some libraries twice, such as `windows-sys`.
 
 ## What to expect
 

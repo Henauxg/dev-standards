@@ -37,6 +37,9 @@ RULES = "docs/standards/develop.md"
 PYTHON_RECIPES = "docs/standards/just/python.just"
 RUST_RECIPES = "docs/standards/just/rust.just"
 CLIPPY_LINTS = "docs/standards/rust/lints.txt"
+CARGO_SETTINGS = "docs/standards/rust/cargo_config.toml"
+HACK_SCRIPT = "docs/standards/rust/workspace_hack.py"
+HACK_SETTINGS = ".config/hakari.toml"
 SECONDS = 60
 FETCH_SECONDS = 600
 CHECK_SECONDS = 10
@@ -294,6 +297,46 @@ def clippy_reminder(copied: Files) -> str:
     )
 
 
+def cargo_reminder(copied: Files) -> str:
+    """What to add for Cargo to read the shared settings, in a project with Rust code."""
+    if not Path(CARGO_SETTINGS).exists() or not own_crates(copied):
+        return ""
+    settings = Path(".cargo/config.toml")
+    text = settings.read_text(encoding="utf-8", errors="replace") if settings.exists() else ""
+    if CARGO_SETTINGS in text:
+        return ""
+    return (
+        "Cargo does not read the shared settings yet. Add this line at the top of "
+        f"{settings.as_posix()}, and remove the settings that the shared file has too:\n"
+        f'include = ["../{CARGO_SETTINGS}"]'
+    )
+
+
+def hack_reminder(copied: Files) -> str:
+    """What to run in a workspace of several crates without the helper crate."""
+    if not Path(HACK_SCRIPT).exists() or Path(HACK_SETTINGS).exists():
+        return ""
+    if len(own_crates(copied)) <= 1:
+        return ""
+    return (
+        "Cargo can compile a library again for each crate of this workspace. Run "
+        "`just update-workspace-hack` to avoid it, as docs/standards/rust/build_speed.md says."
+    )
+
+
+def own_crates(copied: Files) -> list[str]:
+    """The manifests of the project's own crates."""
+    names = git("ls-files", "-z", "--", "Cargo.toml", "*/Cargo.toml").split("\0")
+    return [
+        name
+        for name in names
+        if name
+        and name not in copied
+        and Path(name).exists()
+        and re.search(r"^\[package\]", Path(name).read_text(encoding="utf-8"), re.MULTILINE)
+    ]
+
+
 def own_recipes(copied: Files) -> str:
     """The text of the project's own justfiles."""
     texts = []
@@ -345,6 +388,7 @@ def main() -> int:
         manifest = read_manifest()
         copied = manifest.files if manifest is not None else {}
         said += [python_reminder(copied), clippy_reminder(copied)]
+        said += [cargo_reminder(copied), hack_reminder(copied)]
     except UpdateError as error:
         print(f"dev-standards: {error}", file=sys.stderr)
         return 1

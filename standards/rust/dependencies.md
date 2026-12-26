@@ -21,9 +21,9 @@ ask, check in this order:
 In the question, give the need, your choice, the best alternative, and what
 writing it ourselves would take.
 
-The dependencies of the crate `workspace_hack` do not count as direct dependencies of
-the workspace, because [`cargo-hakari`](build_speed.md#unify-the-features-in-a-workspace)
-adds indirect ones to it.
+Ask even if the crate is listed in
+[`workspace_hack`](build_speed.md#unify-the-features-in-a-workspace). `cargo-hakari`
+generates that list, and many of its crates are only used by other libraries.
 
 For every new crate, listed or not, enable only the features you use.
 

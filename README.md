@@ -31,12 +31,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
 
 1. Copy the standards and the skills into the project, as described in [Copy or update](#copy-or-update).
 2. Copy `docs/standards/rust/rustfmt.toml` to the workspace root. Later updates keep this copy up to date. Its settings require nightly rustfmt (`cargo +nightly fmt`), but the code itself builds on stable Rust.
-3. Tell Clippy where to find `clippy.toml`, in `.cargo/config.toml`:
-
-   ```toml
-   [env]
-   CLIPPY_CONF_DIR = { value = "docs/standards/rust", relative = true, force = true }
-   ```
+3. Set up Cargo as described in [standards/rust/build_speed.md](standards/rust/build_speed.md#set-them-up). This makes builds faster, and tells Clippy where to find `clippy.toml`.
 
 4. Add this line at the top of the project's `AGENTS.md`. Claude Code automatically loads a file referenced with `@`, and other agents read the file because the line tells them to:
 
@@ -47,7 +42,6 @@ This repository contains coding standards for Rust and Python, and seven Claude 
    Claude Code also needs a `CLAUDE.md` that contains the line `@AGENTS.md`.
    In `AGENTS.md`, give the path of the Rust standard, and of the Python standard if the project has Python code, so that agents and skills can find them. Otherwise, only add rules that are specific to the project.
 5. Import the shared recipes in the project's `justfile`, as described in [standards/just/](standards/just/README.md). These recipes run Clippy with the lints of the standard.
-6. If the project has Rust code, apply the settings of [standards/rust/build_speed.md](standards/rust/build_speed.md).
 
 ## Copy or update
 

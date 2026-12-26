@@ -17,6 +17,8 @@ clippy_lints := prepend("-D clippy::", read(source_directory() / "../rust/lints.
 
 python := if os() == "windows" { "python" } else { "python3" }
 
+hack_script := "docs/standards/rust/workspace_hack.py"
+
 # Runs every check.
 check: check-rust
 
@@ -43,8 +45,16 @@ needs-rust-1-100:
 # `build.warnings` makes them errors too.
 
 # Runs clippy with the standard's lints and finds unused dependencies, where a warning is an error.
-clippy: needs-rust-1-100
+clippy: needs-rust-1-100 check-workspace-hack
     cargo clippy -q {{ cargo_scope }} --all-targets --locked --config "build.warnings='deny'" -- -D warnings {{ clippy_lints }}
+
+# Checks that the crate workspace_hack is up to date, in a project that has it.
+check-workspace-hack:
+    {{ if path_exists(justfile_directory() / ".config/hakari.toml") == "true" { python + " " + hack_script + " --check" } else { "" } }}
+
+# Sets up the crate workspace_hack, or updates it after a change to the dependencies.
+update-workspace-hack:
+    {{ python }} {{ hack_script }}
 
 # Builds the docs, where a warning, such as a broken link, is an error.
 docs:
