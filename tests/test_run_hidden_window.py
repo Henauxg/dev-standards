@@ -7,7 +7,7 @@ from pathlib import Path
 
 from repos import PROGRAMS, PYTHON, ROOT, RepoTest
 
-SCRIPT = str(ROOT / "standards/run_hidden_window.py")
+SCRIPT = str(ROOT / "standards/window_tests/run_hidden_window.py")
 WORDS = (
     "a b",
     'say "hi"',

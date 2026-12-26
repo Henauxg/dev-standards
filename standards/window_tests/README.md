@@ -7,7 +7,7 @@ These rules apply to projects whose tests or trials open windows. Such windows c
 On Windows, [run_hidden_window.py](run_hidden_window.py) runs a command without showing its windows, so that the user can keep working while the tests run. It cannot hide windows on Linux and macOS yet.
 
 ```sh
-python docs/standards/run_hidden_window.py node ui_tests/run.mjs
+python docs/standards/window_tests/run_hidden_window.py node ui_tests/run.mjs
 ```
 
 The script requires Python 3.11 or later. It prints the command's output and returns its exit code. It also ends all the hidden programs that the command started, as soon as one of these ends:
@@ -30,7 +30,7 @@ If a recipe of the project opens windows, call the script in that recipe or in i
 ```just
 # Tests the interface in real windows.
 test-window *options:
-    {{ python }} docs/standards/run_hidden_window.py node ui_tests/run.mjs {{ options }}
+    {{ python }} docs/standards/window_tests/run_hidden_window.py node ui_tests/run.mjs {{ options }}
 ```
 
 Stop such a recipe with Ctrl+C. If only `just` is killed, the shell of the recipe keeps running, so the hidden programs keep running until the tests end.
@@ -47,7 +47,7 @@ A separate desktop hides only the windows of the programs that the command start
 
 - **The clipboard is shared with the user.** Do not copy or paste in a test.
 - **A program that is already running opens its windows on the user's desktop.** For example, a link opens in the user's browser. Give the tested app its own data folder, because an app or a WebView2 that shares one with a running app can use the processes of that app.
-- **A console may open on the user's desktop.** Windows Terminal might show it there if an app without a console starts a command-line program. This is not tested. To avoid it, start such a program with `CREATE_NO_WINDOW`.
+- **A console can open on the user's desktop.** If an app without a console starts a command-line program, Windows Terminal can show the program's console there. To avoid it, start such a program with `CREATE_NO_WINDOW`.
 - **A shared server ends with the command that started it.** Start `adb` or `sccache` before the hidden command if other sessions use it.
 - **Nobody sees a dialog that waits for an answer.** Set a time limit in the tests.
 - **`npm`, `npx` and other `.cmd` or `.bat` programs run in `cmd.exe`**, which changes some characters, such as `&`, `|` and `%`. The script fails if an argument contains one of them. Run `node <script>` instead.
