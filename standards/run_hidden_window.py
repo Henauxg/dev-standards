@@ -20,6 +20,8 @@ from pathlib import Path
 WAIT_SECONDS = 0.2
 SECONDS_AFTER_CTRL_C = 5
 CHANGED_BY_CMD = frozenset('"%&|<>^\r\n')
+# The recipe gives the id of its `just` here.
+JUST_ID = "RUN_HIDDEN_WINDOW_JUST_ID"
 
 
 class Stop(Exception):  # ruff: ignore[exception-class-without-error-suffix] the user reads its text, not its name
@@ -138,6 +140,11 @@ if sys.platform == "win32":
 
     def programs_that_started_this_one(kernel32: ctypes.WinDLL) -> list[wintypes.HANDLE]:
         """Without them, nobody would know that the hidden programs still run."""
+        # Taken out, so that a script that the command starts does not wait for this `just`.
+        just_id = os.environ.pop(JUST_ID, None)
+        if just_id is not None:
+            just = running(kernel32, int(just_id))
+            return [] if just is None else [just]
         parent = running(kernel32, os.getppid())
         if parent is None:
             return []
@@ -222,14 +229,16 @@ def run(command: list[str]) -> int:
     program = shutil.which(name) or shutil.which(f"{name}.exe")
     if program is None:
         raise Stop(f"cannot find {name}")
+    program = str(Path(program).absolute())
     if program.lower().endswith((".bat", ".cmd")):
-        for word in words:
-            if not CHANGED_BY_CMD.isdisjoint(word):
+        for word in (program, *words):
+            # A `)` ends a block of the batch file, but not in the path of the program.
+            if not CHANGED_BY_CMD.isdisjoint(word) or (")" in word and word != program):
                 raise Stop(
                     f"{Path(program).name} runs in cmd.exe, which would change {word!r}. "
                     "Run the program that it starts, such as `node <script>`"
                 )
-    command = [str(Path(program).absolute()), *words]
+    command = [program, *words]
     try:
         return run_shown(command) if os.environ.get("SHOW_WINDOW") == "1" else run_hidden(command)
     except OSError as error:
@@ -239,7 +248,7 @@ def run(command: list[str]) -> int:
 def main() -> int:
     if isinstance(sys.stderr, io.TextIOWrapper):
         # The messages of Windows are in the user's language.
-        sys.stderr.reconfigure(encoding="utf-8")
+        sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
         return run(sys.argv[1:])
     except Stop as error:

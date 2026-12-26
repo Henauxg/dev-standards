@@ -80,7 +80,7 @@ class RunHiddenWindowTest(RepoTest):
 
     def recipe(self, *command: str) -> list[str]:
         """The command that runs this one through the shared recipe."""
-        folder = self.repo("project")
+        folder = self.repo("it's a project")
         shutil.copytree(ROOT / "standards", folder / "docs/standards")
         justfile = folder / "justfile"
         justfile.write_text("import 'docs/standards/just/rust.just'\n", encoding="utf-8")
@@ -236,11 +236,21 @@ class RunHiddenWindowTest(RepoTest):
         tool = self.temp / "tool.cmd"
         tool.write_text("@echo %*\n", encoding="utf-8")
         self.assertEqual(self.launch(str(tool), "a", "b c", "--d=1"), 'a "b c" --d=1')
-        for word in ("a&echo b", "a|b", "a>b", "a<b", "%OS%", "^a", 'a"b', "a\nb"):
+        for word in ("a&echo b", "a|b", "a>b", "a<b", "%OS%", "^a", 'a"b', "a\nb", "a)"):
             for shown in ("0", "1"):
                 with self.subTest(word, shown=shown):
                     self.env["SHOW_WINDOW"] = shown
                     self.assertIn("cmd.exe", self.launch(str(tool), "x", word, fails=True))
+
+    @on_windows
+    def test_a_batch_file_may_be_in_most_folders(self) -> None:
+        for folder, runs in (("Files (x86)", True), ("R&D", False)):
+            with self.subTest(folder):
+                tool = self.temp / folder / "tool.cmd"
+                tool.parent.mkdir()
+                tool.write_text("@echo %*\n", encoding="utf-8")
+                said = self.launch(str(tool), "a", fails=not runs)
+                self.assertIn("a" if runs else "cmd.exe", said)
 
     @on_windows
     def test_nothing_stays_when_the_parent_ends_at_once(self) -> None:
@@ -259,6 +269,26 @@ class RunHiddenWindowTest(RepoTest):
         self.env["PATH"] = f"{venv / 'Scripts'}{os.pathsep}{self.env['PATH']}"
         port, stay = self.stay()
         self.assert_ends(self.recipe(PYTHON, *stay), port=port, kill=True)
+
+    @on_windows
+    @unittest.skipUnless(shutil.which("just"), "just is not installed")
+    def test_the_command_ends_with_just_when_python_is_started_by_another_program(self) -> None:
+        # As the `python` of some installers does, this one starts the real one and waits for it.
+        shim = self.temp / "shim.py"
+        code = "import subprocess, sys; subprocess.run([sys.executable, *sys.argv[1:]])"
+        shim.write_text(code, encoding="utf-8")
+        just = self.recipe()[:-1]
+        window = Path(just[-1]).parent / "docs/standards/just/window.just"
+        text = window.read_text(encoding="utf-8")
+        text = text.replace('{ "python" }', f"{{ 'python {shim}' }}")
+        window.write_text(text, encoding="utf-8")
+        port, stay = self.stay()
+        command = [*just, "run-hidden-window", PYTHON, *stay]
+        self.assert_ends(command, port=port, kill=True)
+
+    def test_a_name_that_is_not_text_is_printed(self) -> None:
+        said = self.launch("no-\udcff", fails=True)
+        self.assertEqual(said, r"run-hidden-window: cannot find no-\udcff")
 
     @unittest.skipIf(sys.platform == "win32", "Windows has no signals")
     def test_a_signal_gives_the_exit_code_of_a_shell(self) -> None:

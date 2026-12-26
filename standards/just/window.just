@@ -8,5 +8,6 @@
 [positional-arguments]
 run-hidden-window +command:
     #!{{ if os() == "windows" { "python" } else { "/usr/bin/env python3" } }}
-    import runpy
-    runpy.run_path(r'{{ source_directory() / "../run_hidden_window.py" }}', run_name="__main__")
+    import os, runpy
+    os.environ["RUN_HIDDEN_WINDOW_JUST_ID"] = "{{ just_pid() }}"
+    runpy.run_path(r"""{{ source_directory() / "../run_hidden_window.py" }}""", run_name="__main__")
