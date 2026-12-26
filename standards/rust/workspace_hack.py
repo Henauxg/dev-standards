@@ -377,8 +377,8 @@ def needs_readable_crates() -> None:
         workspace = read_workspace()
     except HackError as error:
         raise HackError(
-            f"Cargo cannot read the files after the change, so the script restored them. Add `{NAME}` "
-            f"to the dependencies of this crate by hand, under\n{TABLE}\n{error}"
+            f"Cargo cannot read the files after the change, so the script restored them. Add "
+            f"`{NAME}` to the dependencies of this crate by hand, under\n{TABLE}\n{error}"
         ) from error
     if all(crate.name != NAME for crate in workspace.crates):
         raise HackError(
