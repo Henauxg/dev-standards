@@ -23,7 +23,7 @@ After Ctrl+C, the command has 5 seconds to clean up.
 | Windows | Runs the command on a separate desktop, created with `CreateDesktop` | Runs the command on the user's desktop |
 | Linux, macOS | Fails without running the command, because it cannot hide windows there yet | Runs the command on the user's desktop |
 
-## Hide them in the project's recipes
+## Hide the windows in the project's recipes
 
 If a recipe of the project opens windows, call the script in that recipe or in its test runner, so that nobody has to remember it:
 
