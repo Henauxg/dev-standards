@@ -1,5 +1,6 @@
-"""In a console of its own, runs a command, and presses Ctrl+C once its input says so. Prints the
-command's exit code.
+"""Runs a command, and presses Ctrl+C once its input says so. Prints the command's exit code.
+
+Start it in a console of its own, because Ctrl+C reaches every program in the console.
 """
 
 import ctypes
@@ -21,7 +22,10 @@ def main() -> None:
         sys.stdin.read(1)
         signal.signal(signal.SIGINT, signal.SIG_IGN)
         kernel32.GenerateConsoleCtrlEvent(CTRL_C_EVENT, 0)
-        print(started.wait(SECONDS))
+        try:
+            print(started.wait(SECONDS))
+        finally:
+            started.kill()
 
 
 if __name__ == "__main__":

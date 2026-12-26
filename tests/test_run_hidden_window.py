@@ -39,8 +39,9 @@ import subprocess, sys
 subprocess.Popen([sys.executable, *sys.argv[1:]], stdin=subprocess.DEVNULL)
 sys.stdin.read(1)
 """
-# Before STAY: as a program without a console does, or takes a second to end after Ctrl+C.
+# Runs before STAY. Ignores Ctrl+C, as a program without a console does.
 IGNORE_CTRL_C = "import signal; signal.signal(signal.SIGINT, signal.SIG_IGN)"
+# Runs before STAY. Takes a second to clean up after Ctrl+C, then returns 9.
 CLEAN_UP = """
 import os, sys, time
 def clean_up(*error):
