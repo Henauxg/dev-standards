@@ -5,6 +5,7 @@ These rules apply to every change in every project. The project's `AGENTS.md` ad
 ## Changes
 
 - The user makes the decisions. Ask before making a design change or doing anything outside the request, and start with your recommendation.
+- Ask before you add a dependency, unless the language's standard allows it. Only the Rust standard allows some, in [rust/dependencies.md](rust/dependencies.md).
 - Create a branch and a worktree for each task, because several sessions may work at the same time. Keep the main checkout on a clean default branch, and use it only to merge and push.
 - Follow the `implementation` skill for any code change, even if the user did not type `/implementation`. It describes all the steps: branch, checks, reviews, merge and CI.
 - Add a test with each bug fix, and check that the test fails without the fix.
