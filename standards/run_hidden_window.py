@@ -20,8 +20,6 @@ from pathlib import Path
 WAIT_SECONDS = 0.2
 SECONDS_AFTER_CTRL_C = 5
 CHANGED_BY_CMD = frozenset('"%&|<>^)\r\n')
-# The recipe gives the id of its `just` here.
-JUST_ID = "RUN_HIDDEN_WINDOW_JUST_ID"
 
 
 class LaunchError(Exception):
@@ -167,11 +165,8 @@ if sys.platform == "win32":
             raise LaunchError("the program that started this script has ended")
         return None if handle is None else wintypes.HANDLE(handle)
 
-    def programs_to_end_with(kernel32: ctypes.WinDLL, just_id: int | None) -> list[wintypes.HANDLE]:
-        """The programs whose end must also end the hidden ones: `just`, or the parent process."""
-        if just_id is not None:
-            just = running(kernel32, just_id)
-            return [] if just is None else [just]
+    def programs_to_end_with(kernel32: ctypes.WinDLL) -> list[wintypes.HANDLE]:
+        """The programs whose end must also end the hidden ones."""
         parent = running(kernel32, os.getppid())
         if parent is None:
             return []
@@ -186,7 +181,7 @@ if sys.platform == "win32":
         starter = running(kernel32, about.parent_id)
         return [parent] if starter is None else [parent, starter]
 
-    def run_hidden(command: list[str], just_id: int | None) -> int:
+    def run_hidden(command: list[str]) -> int:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         user32 = ctypes.WinDLL("user32", use_last_error=True)
         for function in (
@@ -202,7 +197,7 @@ if sys.platform == "win32":
         desktop = f"run-hidden-window-{os.getpid()}"
         check(user32.CreateDesktopW(desktop, None, None, 0, GENERIC_ALL, None))
         end_programs_with_this_one(kernel32)
-        starters = programs_to_end_with(kernel32, just_id)
+        starters = programs_to_end_with(kernel32)
         process = start(kernel32, command, desktop)
         ends = (wintypes.HANDLE * (1 + len(starters)))(process, *starters)
 
@@ -257,8 +252,6 @@ def run(command: list[str]) -> int:
                     "Run the program that it starts, such as `node <script>`"
                 )
     command = [str(program), *words]
-    # Taken out, so that a script that the command starts does not wait for this `just`.
-    just_id = os.environ.pop(JUST_ID, None)
     try:
         if os.environ.get("SHOW_WINDOW") == "1":
             return run_shown(command)
@@ -267,7 +260,7 @@ def run(command: list[str]) -> int:
                 f"cannot hide the windows of {name} on this system yet. "
                 "Ask the user before you show them with SHOW_WINDOW=1"
             )
-        return run_hidden(command, None if just_id is None else int(just_id))
+        return run_hidden(command)
     except OSError as error:
         raise LaunchError(f"cannot run {name}: {error}") from error
 
@@ -279,7 +272,7 @@ def main() -> int:
     try:
         return run(sys.argv[1:])
     except LaunchError as error:
-        print(f"run-hidden-window: {error}", file=sys.stderr)
+        print(f"run_hidden_window: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         return 130

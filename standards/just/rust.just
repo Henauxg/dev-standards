@@ -1,8 +1,6 @@
 # The recipes every Rust project shares. The README.md beside this file says how to use them.
 # SPDX-License-Identifier: MIT
 
-import 'window.just'
-
 # A project's own recipe or variable replaces the one of the same name here.
 set allow-duplicate-recipes
 set allow-duplicate-variables

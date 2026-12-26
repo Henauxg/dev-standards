@@ -34,7 +34,7 @@ Two more recipes are used by `merge_loop.py`, the script that the `implementatio
 
 CI runs the remaining tests after the push. If this is not enough for a project, replace these two recipes with ones that check more.
 
-`just fmt` formats the code, and `just update-standard` updates the project's copy of this repository. `just run-hidden-window <command>` runs a command without showing its windows. Use it for [tests that open windows](../window_tests.md).
+`just fmt` formats the code, and `just update-standard` updates the project's copy of this repository.
 
 ## Python code
 

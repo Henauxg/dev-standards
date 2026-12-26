@@ -1,5 +1,4 @@
 import json
-import shutil
 import socket
 import subprocess
 import sys
@@ -65,18 +64,6 @@ class RunHiddenWindowTest(RepoTest):
         command = [PYTHON, SCRIPT, PYTHON, "-c", f"import os; os._exit({code})"]
         return subprocess.run(command, check=False, env=self.env, timeout=60).returncode
 
-    def justfile(self) -> Path:
-        """The justfile of a project that has the shared recipe."""
-        folder = self.repo("it's a project")
-        shutil.copytree(ROOT / "standards", folder / "docs/standards")
-        justfile = folder / "justfile"
-        justfile.write_text("import 'docs/standards/just/rust.just'\n", encoding="utf-8")
-        return justfile
-
-    def recipe(self, *command: str) -> list[str]:
-        """The command that runs this one through the shared recipe."""
-        return ["just", "--justfile", str(self.justfile()), "run-hidden-window", *command]
-
     def assert_ends(self, launcher: list[str], *, port: socket.socket, kill: bool) -> None:
         """Ends the launcher once the program on the port runs, and checks that it ends too."""
         with subprocess.Popen(launcher, env=self.env, stdin=subprocess.PIPE) as started:
@@ -140,13 +127,6 @@ class RunHiddenWindowTest(RepoTest):
         self.assert_ends([*parent, PYTHON, SCRIPT, PYTHON, *stay], port=port, kill=True)
 
     @on_windows
-    @unittest.skipUnless(shutil.which("just"), "just is not installed")
-    def test_the_command_ends_with_just(self) -> None:
-        port = self.listen()
-        stay = self.stay(port)
-        self.assert_ends(self.recipe(PYTHON, *stay), port=port, kill=True)
-
-    @on_windows
     def test_what_the_command_leaves_ends_with_it(self) -> None:
         port = self.listen()
         stay = self.stay(port)
@@ -177,22 +157,6 @@ class RunHiddenWindowTest(RepoTest):
                 said, _ = started.communicate(b"x", timeout=2 * SECONDS)
         return said.strip()
 
-    @unittest.skipUnless(shutil.which("just"), "just is not installed")
-    def test_the_recipe_passes_each_word_unchanged(self) -> None:
-        self.env["SHOW_WINDOW"] = "1"
-        said = self.run_in(self.temp, *self.recipe(PYTHON, "-c", PRINT_WORDS, *WORDS))
-        self.assertEqual(tuple(json.loads(said)), WORDS)
-
-    @unittest.skipUnless(shutil.which("just"), "just is not installed")
-    def test_a_projects_recipe_can_use_the_shared_one(self) -> None:
-        self.env["SHOW_WINDOW"] = "1"
-        justfile = self.justfile()
-        words = " ".join(f"'{word}'" for word in (PYTHON, "-c", PRINT_WORDS, *WORDS))
-        with justfile.open("a", encoding="utf-8") as file:
-            print(f"\ntest-window: (run-hidden-window {words})", file=file)
-        said = self.run_in(justfile.parent, "just", "test-window")
-        self.assertEqual(tuple(json.loads(said)), WORDS)
-
     def test_the_user_can_see_the_windows(self) -> None:
         self.env["SHOW_WINDOW"] = "1"
         said = self.launch(PYTHON, "-c", PRINT_WORDS, *WORDS)
@@ -212,7 +176,7 @@ class RunHiddenWindowTest(RepoTest):
 
     def test_a_missing_program_is_named(self) -> None:
         said = self.launch("no-such-program", fails=True)
-        self.assertEqual(said, "run-hidden-window: cannot find no-such-program")
+        self.assertEqual(said, "run_hidden_window: cannot find no-such-program")
         self.assertIn("give the command", self.launch(fails=True))
 
     @on_windows
@@ -265,26 +229,9 @@ class RunHiddenWindowTest(RepoTest):
         port = self.listen()
         self.assert_ends([*launcher, PYTHON, *self.stay(port)], port=port, kill=True)
 
-    @on_windows
-    @unittest.skipUnless(shutil.which("just"), "just is not installed")
-    def test_the_command_ends_with_just_when_python_is_started_by_another_program(self) -> None:
-        # As the `python` of some installers does, this one starts the real one and waits for it.
-        shim = self.temp / "shim.py"
-        code = "import subprocess, sys; subprocess.run([sys.executable, *sys.argv[1:]])"
-        shim.write_text(code, encoding="utf-8")
-        justfile = self.justfile()
-        window = justfile.parent / "docs/standards/just/window.just"
-        text = window.read_text(encoding="utf-8")
-        text = text.replace('{ "python" }', f"{{ 'python {shim}' }}")
-        window.write_text(text, encoding="utf-8")
-        port = self.listen()
-        stay = self.stay(port)
-        command = ["just", "--justfile", str(justfile), "run-hidden-window", PYTHON, *stay]
-        self.assert_ends(command, port=port, kill=True)
-
     def test_a_name_that_is_not_text_is_printed(self) -> None:
         said = self.launch("no-\udcff", fails=True)
-        self.assertEqual(said, r"run-hidden-window: cannot find no-\udcff")
+        self.assertEqual(said, r"run_hidden_window: cannot find no-\udcff")
 
     @unittest.skipIf(sys.platform == "win32", "Windows has no signals")
     def test_a_signal_gives_the_exit_code_of_a_shell(self) -> None:
