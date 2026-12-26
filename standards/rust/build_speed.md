@@ -72,8 +72,9 @@ helper crate.
   workspace-members = ["small_tool", "library_of_small_tool"]
   ```
 
-  To check the list, run `cargo tree -p small_tool -i workspace_hack`. It must print
-  `nothing to print`.
+  To check the list, run `cargo tree -p small_tool -i workspace_hack`. If the list is
+  complete, Cargo says that `workspace_hack` did not match any packages. Otherwise, it
+  shows the crates to add.
 - `.config/hakari.toml` lists the systems that the project is developed on. Without its
   system in the list, a computer compiles some libraries twice, such as `windows-sys`.
 

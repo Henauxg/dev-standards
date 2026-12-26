@@ -219,16 +219,22 @@ class WorkspaceHackTest(RepoTest):
         self.assertTrue((self.folder / "workspace_hack/Cargo.toml").exists())
         self.assertIn('{ path = "workspace_hack" }', self.text("Cargo.toml"))
 
-    def test_an_excluded_folder_changes_nothing(self) -> None:
+    def test_the_helper_crate_is_not_in_an_excluded_folder(self) -> None:
         crates = {
             f"tools/{name}/{path}": text
             for name in ("a", "b")
             for path, text in (("Cargo.toml", manifest(name)), ("src/lib.rs", ""))
         }
-        members = '[workspace]\nmembers = ["tools/a", "tools/b"]\nexclude = ["tools"]\n'
-        self.commit(self.folder, {"Cargo.toml": members, **crates})
-        self.assertIn("`members`", self.hack(fails=True))
+        members = '[workspace]\nmembers = ["tools/a", "tools/b"]\nexclude = ["tools", {}]\n'
+        everything = members.format('"workspace_hack"')
+        self.commit(self.folder, {"Cargo.toml": everything, **crates})
+        self.assertIn("Change `exclude`", self.hack(fails=True))
         self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
+
+        self.commit(self.folder, {"Cargo.toml": members.format("")})
+        self.hack()
+        self.hack("--check")
+        self.assertTrue((self.folder / "workspace_hack/Cargo.toml").exists())
 
     def test_a_crate_may_be_beside_the_workspace(self) -> None:
         self.commit(

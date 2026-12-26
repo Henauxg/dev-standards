@@ -304,7 +304,23 @@ def folder_for(workspace: Workspace) -> Path:
     folders = [crate.manifest.parent for crate in workspace.crates]
     parents = Counter(folder.parent for folder in folders if folder != workspace.root)
     inside = [one for one, _ in parents.most_common() if one.is_relative_to(workspace.root)]
-    return (inside[0] if inside else workspace.root / "crates") / NAME
+    folder = (inside[0] if inside else workspace.root / "crates") / NAME
+    if any(folder.is_relative_to(one) for one in excluded(workspace.root)):
+        return workspace.root / NAME
+    return folder
+
+
+def excluded(root: Path) -> list[Path]:
+    """The folders that the workspace excludes, or none when Python cannot read its manifest."""
+    try:
+        about = tomllib.loads(read(root / "Cargo.toml").removeprefix(MARK))
+    except tomllib.TOMLDecodeError:
+        return []
+    match about.get("workspace"):
+        case {"exclude": list(folders)}:
+            return [root / str(folder) for folder in folders]
+        case _:
+            return []
 
 
 def changes(workspace: Workspace) -> Mapping[Path, str]:
@@ -361,8 +377,8 @@ def needs_readable_crates() -> None:
         ) from error
     if all(crate.name != NAME for crate in workspace.crates):
         raise HackError(
-            f"the workspace excludes the folder of {NAME}, so nothing was changed. Add the folder "
-            "of the new crate to `members` in Cargo.toml, outside the excluded folders"
+            f"the workspace excludes the folder of {NAME}, so nothing was changed. Change `exclude` "
+            "in its Cargo.toml"
         )
 
 
