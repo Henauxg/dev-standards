@@ -27,6 +27,7 @@ These rules apply to projects that build an APK. Building the app and running an
 ## Emulator and adb
 
 - Each project has its own emulator, and its scripts set the emulator's name and port. Use an even port from 5556 to 5584, the range where adb detects emulators automatically. Do not use 5554, the default port of any emulator.
+- Start the emulator with `-no-window`, so that it does not open a window on the user's desktop. Show the window only if the user asks to see it.
 - Two projects may use the same port, so check the emulator's name before sending it a command: `adb -s emulator-<port> emu avd name`.
 - Pass `-s <serial>` to every other adb command.
 - Never run `adb kill-server`, because all projects share the server. If a project needs its own server, start it on another port with `adb -P <port>`.
