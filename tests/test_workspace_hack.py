@@ -201,6 +201,32 @@ class WorkspaceHackTest(RepoTest):
         self.commit(self.folder, {"crates/three/src/lib.rs": "use workspace_hack as _;\n"})
         self.assertIn("to delete by hand", self.hack(fails=True))
 
+    def test_a_crate_that_is_left_out_gets_its_files_back(self) -> None:
+        self.commit(self.folder, {"crates/three/Cargo.toml": manifest("three")})
+        self.commit(self.folder, {"crates/three/src/lib.rs": ""})
+        self.hack()
+        settings = self.text(".config/hakari.toml")
+        left_out = '\n[final-excludes]\nworkspace-members = ["three"]\n'
+        extra = '[dependencies]\nworkspace_hack-extra = { path = "../../lib", package = "lib" }\n'
+        for code in ("//! Docs only.\n", "\ufefffn a() {}\n", "\ufeff//! A.\n", "", "fn a() {}\n"):
+            for by_hand in (False, True):
+                with self.subTest(code, by_hand=by_hand):
+                    before = {
+                        ".config/hakari.toml": settings,
+                        "crates/three/Cargo.toml": manifest("three", extra),
+                        "crates/three/src/lib.rs": code,
+                    }
+                    self.commit(self.folder, before)
+                    self.hack()
+                    self.assertIn("use workspace_hack", self.text("crates/three/src/lib.rs"))
+                    after = {".config/hakari.toml": settings + left_out}
+                    if by_hand:
+                        after["crates/three/Cargo.toml"] = manifest("three", extra)
+                    self.commit(self.folder, after)
+                    self.hack()
+                    self.assertEqual(self.text("crates/three/Cargo.toml"), manifest("three", extra))
+                    self.assertEqual(self.text("crates/three/src/lib.rs"), code)
+
     def test_the_settings_of_another_helper_crate_are_kept(self) -> None:
         settings = 'hakari-package = "my-hack"\n'
         self.commit(self.folder, {".config/hakari.toml": settings})
@@ -292,6 +318,13 @@ class WorkspaceHackTest(RepoTest):
         self.git(self.folder, "rm", "-q", "-r", "crates/two")
         self.assertIn("single crate", self.hack(fails=True))
         self.assertFalse((self.folder / "crates/workspace_hack").exists())
+
+    def test_a_crate_that_is_left_alone_is_told_what_to_delete(self) -> None:
+        self.hack()
+        left_out = '\n[final-excludes]\nworkspace-members = ["two"]\n'
+        settings = self.text(".config/hakari.toml") + left_out
+        self.commit(self.folder, {".config/hakari.toml": settings})
+        self.assertIn("Delete workspace_hack, .config/hakari.toml", self.hack(fails=True))
 
 
 class SettingsTest(RepoTest):

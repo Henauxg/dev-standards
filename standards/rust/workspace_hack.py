@@ -233,7 +233,7 @@ def with_dependency(manifest: str, path: str) -> str:
 
 def without_dependency(manifest: str) -> str:
     """The manifest without the line of the helper, and without its table if that is empty."""
-    text = re.sub(rf"^{NAME}\b[^\n]*(\n|\Z)", "", manifest, flags=re.MULTILINE)
+    text = re.sub(rf"^{NAME}(?![\w-])[^\n]*(\n|\Z)", "", manifest, flags=re.MULTILINE)
     return re.sub(rf"\s*^{re.escape(TABLE)}\s*(?=^\[|\Z)", next_table, text, flags=re.MULTILINE)
 
 
@@ -245,10 +245,13 @@ def next_table(removed: re.Match[str]) -> str:
 
 def without_use(code: str) -> str:
     lines = r"\r?\n".join(re.escape(line) for line in USE.split("\n"))
-    text = re.sub(rf"^{lines}\s*", "", code, count=1, flags=re.MULTILINE)
-    if HAS_USE.search(text) is not None:
+    ours = re.search(rf"^{BYTE_ORDER_MARK}?({lines}\s*)", code, re.MULTILINE)
+    if ours is None:
         raise HackError(f"a line `use {NAME} as _;` to delete by hand")
-    return text
+    head, rest = code[: ours.start(1)], code[ours.end(1) :]
+    if rest or not head.strip(BYTE_ORDER_MARK):
+        return head + rest
+    return head.rstrip() + ("\r\n" if "\r\n" in code else "\n")
 
 
 def with_use(code: str) -> str:
@@ -354,10 +357,12 @@ def changes(workspace: Workspace) -> Mapping[Path, str]:
     """The new text of each file to write, the helper crate's first."""
     names = left_out()
     others = [one for one in workspace.crates if one.name != NAME and one.name not in names]
-    skipped = [one for one in workspace.crates if one.name in names and one.has_helper]
-    if len(others) <= 1:
-        raise HackError("a workspace with a single crate does not need the helper crate")
+    skipped = [one for one in workspace.crates if one.name in names]
     helpers = [crate.manifest.parent for crate in workspace.crates if crate.name == NAME]
+    if len(others) <= 1:
+        remains = f"{NAME}, {SETTINGS.as_posix()} and the lines that name {NAME}"
+        advice = f". Delete {remains}" if helpers else ""
+        raise HackError(f"a single crate does not need the helper crate{advice}")
     helper = helpers[0] if helpers else folder_for(workspace)
     texts: dict[Path, str] = {}
     if not helpers:
@@ -373,7 +378,8 @@ def changes(workspace: Workspace) -> Mapping[Path, str]:
         if HAS_USE.search(code) is None:
             texts[crate.code] = changed(crate, with_use, code)
     for crate in skipped:
-        texts[crate.manifest] = without_dependency(read(crate.manifest))
+        if crate.has_helper:
+            texts[crate.manifest] = without_dependency(read(crate.manifest))
         code = read(crate.code)
         if HAS_USE.search(code) is not None:
             texts[crate.code] = changed(crate, without_use, code)
@@ -410,8 +416,8 @@ def needs_readable_crates() -> None:
         workspace = read_workspace()
     except HackError as error:
         raise HackError(
-            f"Cargo cannot read the files after the change, so the script restored them. Add "
-            f"`{NAME}` to the dependencies of this crate by hand, under\n{TABLE}\n{error}"
+            "Cargo cannot read the files after the change, so the script restored them. Change the "
+            f"dependency on `{NAME}` in this crate by hand. It belongs under\n{TABLE}\n{error}"
         ) from error
     if all(crate.name != NAME for crate in workspace.crates):
         raise HackError(
