@@ -2,8 +2,8 @@
 
 On Windows, the command gets a desktop of its own, where its windows are not on the user's screen
 and cannot take the keyboard. All the programs it started end with it, and when this script or the
-program that started this script ends. `SHOW_WINDOW=1` runs the command on the user's desktop, and
-leaves the programs that the command leaves.
+program that started this script ends. `SHOW_WINDOW=1` runs the command on the user's desktop.
+Programs that the command leaves behind then keep running.
 SPDX-License-Identifier: MIT
 """
 
@@ -24,7 +24,7 @@ CHANGED_BY_CMD = frozenset('"%&|<>^)\r\n')
 JUST_ID = "RUN_HIDDEN_WINDOW_JUST_ID"
 
 
-class Stop(Exception):  # ruff: ignore[exception-class-without-error-suffix] the user reads its text, not its name
+class LaunchError(Exception):
     """A reason not to run the command, in words for whoever ran the script."""
 
 
@@ -103,6 +103,16 @@ if sys.platform == "win32":
             ("memory", ctypes.c_size_t * 4),
         )
 
+    class ProcessBasicInformation(ctypes.Structure):
+        _fields_ = (
+            ("exit_status", ctypes.c_void_p),
+            ("environment", ctypes.c_void_p),
+            ("affinity", ctypes.c_size_t),
+            ("priority", ctypes.c_void_p),
+            ("id", ctypes.c_size_t),
+            ("parent_id", ctypes.c_size_t),
+        )
+
     def check(result: int | None) -> int:
         """The result of a Windows function that returns zero when it fails."""
         if result is None or result == 0:
@@ -125,6 +135,7 @@ if sys.platform == "win32":
         """The command's process, which shares the input and output of this one."""
         startup = StartupInfo(desktop=desktop, flags=STARTF_USESTDHANDLES)
         startup.size = ctypes.sizeof(startup)
+        # Unchecked, because a process may have no input or output.
         for index, name in enumerate(STANDARD_HANDLES):
             handle = kernel32.GetStdHandle(name)
             inherit = HANDLE_FLAG_INHERIT
@@ -132,9 +143,20 @@ if sys.platform == "win32":
             startup.standard_handles[index] = handle
         line = ctypes.create_unicode_buffer(windows_line(command))
         started = ProcessInformation()
-        settings = (None, None, INHERIT_HANDLES, 0, None, None)
-        results = (ctypes.byref(startup), ctypes.byref(started))
-        check(kernel32.CreateProcessW(None, line, *settings, *results))
+        check(
+            kernel32.CreateProcessW(
+                None,  # The program is the first word of the line.
+                line,
+                None,
+                None,
+                INHERIT_HANDLES,
+                0,
+                None,
+                None,
+                ctypes.byref(startup),
+                ctypes.byref(started),
+            )
+        )
         return wintypes.HANDLE(started.process)
 
     def running(kernel32: ctypes.WinDLL, process_id: int) -> wintypes.HANDLE | None:
@@ -142,31 +164,29 @@ if sys.platform == "win32":
         access = SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
         handle = kernel32.OpenProcess(access, 0, process_id)
         if handle is None and ctypes.get_last_error() == ERROR_INVALID_PARAMETER:
-            raise Stop("the program that started this script has ended")
+            raise LaunchError("the program that started this script has ended")
         return None if handle is None else wintypes.HANDLE(handle)
 
-    def programs_that_started_this_one(kernel32: ctypes.WinDLL) -> list[wintypes.HANDLE]:
-        """Without them, nobody would know that the hidden programs still run."""
-        # Taken out, so that a script that the command starts does not wait for this `just`.
-        just_id = os.environ.pop(JUST_ID, None)
+    def programs_to_end_with(kernel32: ctypes.WinDLL, just_id: int | None) -> list[wintypes.HANDLE]:
+        """The programs whose end must also end the hidden ones: `just`, or the parent process."""
         if just_id is not None:
-            just = running(kernel32, int(just_id))
+            just = running(kernel32, just_id)
             return [] if just is None else [just]
         parent = running(kernel32, os.getppid())
         if parent is None:
             return []
         if sys.prefix == sys.base_prefix:
             return [parent]
-        # In a virtual environment, the parent is a `python.exe` that started the real one. It does
-        # not end with the program that started it, whose id is the last of these six numbers.
-        about = (ctypes.c_size_t * 6)()
+        # In a virtual environment, the parent is a `python.exe` that started the real one, and does
+        # not end with the program that started it.
+        about = ProcessBasicInformation()
         query = ctypes.WinDLL("ntdll").NtQueryInformationProcess
         if query(parent, 0, ctypes.byref(about), ctypes.sizeof(about), None) != 0:
-            return [parent]
-        starter = running(kernel32, about[5])
+            return [parent]  # Better than not to run the command.
+        starter = running(kernel32, about.parent_id)
         return [parent] if starter is None else [parent, starter]
 
-    def run_hidden(command: list[str]) -> int:
+    def run_hidden(command: list[str], just_id: int | None) -> int:
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         user32 = ctypes.WinDLL("user32", use_last_error=True)
         for function in (
@@ -182,7 +202,7 @@ if sys.platform == "win32":
         desktop = f"run-hidden-window-{os.getpid()}"
         check(user32.CreateDesktopW(desktop, None, None, 0, GENERIC_ALL, None))
         end_programs_with_this_one(kernel32)
-        starters = programs_that_started_this_one(kernel32)
+        starters = programs_to_end_with(kernel32, just_id)
         process = start(kernel32, command, desktop)
         ends = (wintypes.HANDLE * (1 + len(starters)))(process, *starters)
 
@@ -197,14 +217,6 @@ if sys.platform == "win32":
         code = ctypes.c_int()
         check(kernel32.GetExitCodeProcess(process, ctypes.byref(code)))
         return code.value
-
-else:
-
-    def run_hidden(command: list[str]) -> int:
-        raise Stop(
-            f"cannot hide the windows of {command[0]} on this system yet. "
-            "Ask the user before you show them with SHOW_WINDOW=1"
-        )
 
 
 def run_shown(command: list[str]) -> int:
@@ -230,25 +242,34 @@ def run_shown(command: list[str]) -> int:
 
 def run(command: list[str]) -> int:
     if not command:
-        raise Stop("give the command to run")
+        raise LaunchError("give the command to run")
     name, *words = command
     # Python 3.11 does not add the extension to a path.
-    program = shutil.which(name) or shutil.which(f"{name}.exe")
-    if program is None:
-        raise Stop(f"cannot find {name}")
-    program = str(Path(program).absolute())
-    if program.lower().endswith((".bat", ".cmd")):
+    found = shutil.which(name) or shutil.which(f"{name}.exe")
+    if found is None:
+        raise LaunchError(f"cannot find {name}")
+    program = Path(found).absolute()
+    if program.suffix.lower() in {".bat", ".cmd"}:
         for word in words:
             if not CHANGED_BY_CMD.isdisjoint(word):
-                raise Stop(
-                    f"{Path(program).name} runs in cmd.exe, which would change {word!r}. "
+                raise LaunchError(
+                    f"{program.name} runs in cmd.exe, which would change {word!r}. "
                     "Run the program that it starts, such as `node <script>`"
                 )
-    command = [program, *words]
+    command = [str(program), *words]
+    # Taken out, so that a script that the command starts does not wait for this `just`.
+    just_id = os.environ.pop(JUST_ID, None)
     try:
-        return run_shown(command) if os.environ.get("SHOW_WINDOW") == "1" else run_hidden(command)
+        if os.environ.get("SHOW_WINDOW") == "1":
+            return run_shown(command)
+        if sys.platform != "win32":
+            raise LaunchError(
+                f"cannot hide the windows of {name} on this system yet. "
+                "Ask the user before you show them with SHOW_WINDOW=1"
+            )
+        return run_hidden(command, None if just_id is None else int(just_id))
     except OSError as error:
-        raise Stop(f"cannot run {name}: {error}") from error
+        raise LaunchError(f"cannot run {name}: {error}") from error
 
 
 def main() -> int:
@@ -257,7 +278,7 @@ def main() -> int:
         sys.stderr.reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
         return run(sys.argv[1:])
-    except Stop as error:
+    except LaunchError as error:
         print(f"run-hidden-window: {error}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

@@ -2,7 +2,8 @@
 # SPDX-License-Identifier: MIT
 
 # This recipe is a Python script, because a shell would split or change the words of the command.
-# `windows-shell` does not apply to it, and only Unix needs the interpreter's path.
+# `windows-shell` does not apply to it, nor does the `python` variable, because this line must have
+# the interpreter's path on Unix.
 
 # Runs a command without showing its windows, or on the user's desktop with `SHOW_WINDOW=1`.
 [positional-arguments]
