@@ -40,7 +40,7 @@ NOT_FOR = (
     'target_env = "musl"',
 )
 TABLE = f"[target.'cfg(not(any({', '.join(NOT_FOR)})))'.dependencies]"
-# In the layout of rustfmt.
+# rustfmt puts each condition on its own line.
 NEXT_LINE = ",\n    "
 USE = f"""\
 // Cargo reports a dependency that no code names.
@@ -79,13 +79,13 @@ NEW_CODE = (
     "//! Makes every Cargo command build the libraries with the same features. It has no code.\n"
 )
 
-MARK = "\ufeff"
+BYTE_ORDER_MARK = "\ufeff"
 SPACE = re.compile(r"\s+")
 # Four slashes start a comment, and three the docs of the next item.
 LINE_COMMENT = re.compile(r"//(?!/(?!/))[^\n]*")
 ATTRIBUTE = re.compile(r"#!\s*\[")
 BLOCK_EDGE = re.compile(r"/\*|\*/")
-# What can hold a bracket that is not one of the attribute's own.
+# Strings, characters and comments can contain brackets that do not end the attribute.
 TEXT = re.compile(
     r"""b?r(?P<hashes>#*)".*?"(?P=hashes)|"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)'|//[^\n]*""", re.DOTALL
 )
@@ -136,7 +136,7 @@ def crate_from(about: object) -> Crate:
             "dependencies": list(needs),
         }:
             has_helper = any(is_helper(need) for need in needs)
-            return Crate(name, Path(manifest), code_from(name, targets), has_helper)
+            return Crate(name, Path(manifest), code_from(name, targets), has_helper=has_helper)
         case _:
             raise HackError(f"cargo metadata gave a crate that cannot be read: {about}")
 
@@ -189,7 +189,7 @@ def needs_hakari() -> None:
 
 
 def read(path: Path) -> str:
-    # Keeps the ends of lines as they are.
+    # Keeps the line endings as they are.
     try:
         return path.read_bytes().decode("utf-8")
     except UnicodeDecodeError as error:
@@ -232,15 +232,19 @@ def with_use(code: str) -> str:
     """The code with the helper named after the comments and the attributes of the whole file."""
     end = "\r\n" if "\r\n" in code else "\n"
     at = head_end(code)
-    parts = (code[:at].rstrip(), USE.replace("\n", end), code[at:].strip())
-    # The mark stays the first character of the file.
-    mark = MARK if parts[0] == MARK else ""
-    return mark + (end * 2).join(part for part in parts if part.strip(MARK)) + end
+    head = code[:at].rstrip()
+    rest = code[at:].strip()
+    start = ""
+    if head == BYTE_ORDER_MARK:
+        # The byte order mark stays the first character of the file.
+        head, start = "", BYTE_ORDER_MARK
+    parts = (head, USE.replace("\n", end), rest)
+    return start + (end * 2).join(part for part in parts if part) + end
 
 
 def head_end(code: str) -> int:
     """Where the docs and the attributes of the whole file end, or its first comment."""
-    at = end = start = len(MARK) if code.startswith(MARK) else 0
+    at = end = start = len(BYTE_ORDER_MARK) if code.startswith(BYTE_ORDER_MARK) else 0
     if code.startswith("#!", at) and ATTRIBUTE.match(code, at) is None:
         at = end = code.find("\n", at) if "\n" in code else len(code)
     while at < len(code):
@@ -313,7 +317,7 @@ def folder_for(workspace: Workspace) -> Path:
 def excluded(root: Path) -> list[Path]:
     """The folders that the workspace excludes, or none when Python cannot read its manifest."""
     try:
-        about = tomllib.loads(read(root / "Cargo.toml").removeprefix(MARK))
+        about = tomllib.loads(read(root / "Cargo.toml").removeprefix(BYTE_ORDER_MARK))
     except tomllib.TOMLDecodeError:
         return []
     match about.get("workspace"):
@@ -358,6 +362,7 @@ def write(texts: Mapping[Path, str], root: Path) -> None:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(text.encode("utf-8"))
         needs_readable_crates()
+    # Ctrl+C must restore the files too.
     except BaseException:
         for path, content in before.items():
             if content is None:
@@ -372,12 +377,12 @@ def needs_readable_crates() -> None:
         workspace = read_workspace()
     except HackError as error:
         raise HackError(
-            f"Cargo cannot read the changed files, so nothing was changed. Add `{NAME}` to the "
-            f"dependencies of this crate by hand, under\n{TABLE}\n{error}"
+            f"Cargo cannot read the files after the change, so the script restored them. Add `{NAME}` "
+            f"to the dependencies of this crate by hand, under\n{TABLE}\n{error}"
         ) from error
     if all(crate.name != NAME for crate in workspace.crates):
         raise HackError(
-            f"the workspace excludes the folder of {NAME}, so nothing was changed. "
+            f"the workspace excludes the folder of {NAME}, so the script restored the files. "
             "Change `exclude` in its Cargo.toml"
         )
 

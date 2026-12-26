@@ -319,7 +319,8 @@ def includes(settings: Path) -> bool:
     try:
         files = tomllib.loads(text).get("include")
     except tomllib.TOMLDecodeError:
-        # Cargo reads a newer TOML than Python, such as an inline table on several lines.
+        # Cargo reads a newer version of TOML than Python. That version allows an inline table on
+        # several lines.
         line = rf"^include\b.*{re.escape(CARGO_SETTINGS)}"
         return re.search(line, text, re.MULTILINE) is not None
     return isinstance(files, list) and any(CARGO_SETTINGS in str(file) for file in files)
@@ -368,7 +369,9 @@ def own_crates(copied: Files) -> list[str]:
 
 
 def toml(path: Path) -> Mapping[str, object]:
-    """What a TOML file holds, or nothing when it is missing or cannot be read."""
+    """What a TOML file holds, or nothing when it is missing or cannot be read. A reminder is not
+    worth stopping the update.
+    """
     try:
         return tomllib.loads(path.read_text(encoding="utf-8-sig"))
     except (FileNotFoundError, UnicodeDecodeError, tomllib.TOMLDecodeError):

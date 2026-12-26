@@ -109,7 +109,7 @@ class WorkspaceHackTest(RepoTest):
         self.assertEqual(self.text("crates/three/Cargo.toml"), manifest("three", needs))
         self.assertEqual(self.text("crates/three/src/lib.rs"), "use workspace_hack as _;\n")
 
-    def test_the_ends_of_lines_are_kept(self) -> None:
+    def test_the_line_endings_are_kept(self) -> None:
         for path in ("crates/one/Cargo.toml", "crates/one/src/lib.rs"):
             file = self.folder / path
             file.write_bytes(file.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
@@ -199,7 +199,7 @@ class WorkspaceHackTest(RepoTest):
         table = re.sub(r"'(.*)'", r'"\1"', TABLE.replace('"', '\\"'))
         self.commit(self.folder, {"crates/two/Cargo.toml": manifest("two", f"{table}\n")})
         said = self.hack(fails=True)
-        self.assertIn("nothing was changed", said)
+        self.assertIn("the script restored them", said)
         self.assertIn("crates", said)
         self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
         self.assertFalse((self.folder / "crates/workspace_hack").exists())

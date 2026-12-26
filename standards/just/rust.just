@@ -21,9 +21,9 @@ hack_script := "docs/standards/rust/workspace_hack.py"
 
 # Cargo takes the compiled libraries from sccache where it is installed. An empty RUSTC_WRAPPER turns it off.
 export RUSTC_WRAPPER := env("RUSTC_WRAPPER", if os() == "windows" { `(Get-Command sccache -ErrorAction Ignore).Name` } else { `command -v sccache || true` })
-# Without this, it compiles most libraries that use macros again in each worktree.
+# Without this, Cargo compiles most libraries that use macros again in each worktree.
 export SCCACHE_CACHE_PROC_MACROS := env("SCCACHE_CACHE_PROC_MACROS", "1")
-# Compiles without its server when it ends during a build, instead of failing.
+# If its server ends during a build, sccache compiles without it instead of failing.
 export SCCACHE_IGNORE_SERVER_IO_ERROR := env("SCCACHE_IGNORE_SERVER_IO_ERROR", "1")
 
 # Runs every check.
@@ -48,7 +48,7 @@ fmt-check:
 needs-rust-1-100:
     @{{ if `cargo --version` =~ '^cargo 1\.\d\d?\.' { error("clippy needs Rust 1.100 to find unused dependencies: run `rustup update stable`, or raise the version that the project pins") } else { "" } }}
 
-# Says it once for each `just` command, for a computer where nobody noticed.
+# Prints a line if the recipes do not use sccache. `just` runs this once per command.
 [private]
 says-without-sccache:
     @{{ if RUSTC_WRAPPER == "" { "echo 'sccache is not installed, or RUSTC_WRAPPER turns it off, so the first build of a new worktree is slower. See docs/standards/rust/build_speed.md.'" } else { "" } }}

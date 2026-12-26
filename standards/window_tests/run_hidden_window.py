@@ -198,8 +198,8 @@ if sys.platform == "win32":
         check(user32.CreateDesktopW(desktop, None, None, 0, GENERIC_ALL, None))
         end_programs_with_this_one(kernel32)
         if "RUSTC_WRAPPER" not in os.environ:
-            # Cargo would start the server of sccache, which other sessions use, and which would end
-            # with the command. Python itself cannot set an empty value on Windows.
+            # Cargo would start the sccache server, and Windows would end it with the command. Other
+            # sessions use that server. Python cannot set an empty value on Windows.
             check(kernel32.SetEnvironmentVariableW("RUSTC_WRAPPER", ""))
         starters = programs_to_end_with(kernel32)
         process = start(kernel32, command, desktop)
