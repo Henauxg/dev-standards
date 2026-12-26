@@ -4,11 +4,11 @@ This repository contains coding standards for Rust and Python, and six Claude Co
 
 - [standards/rust/](standards/rust/README.md) explains how to organize, design, write and document Rust code. Its `rustfmt.toml`, `clippy.toml` and `lints.txt` enforce the rules that tools can check.
 - [standards/python/](standards/python/README.md) lists ten strict rules for Python code. It includes the settings for `ruff` and `ty`, which check most of them.
-- [standards/develop.md](standards/develop.md) contains the rules that apply to every change in any language: which decisions belong to the user, and how to write commits and comments. The `implementation` skill describes the steps of a change.
+- [standards/develop.md](standards/develop.md) contains the rules that apply to every change in any language: which decisions belong to the user, how to write commits and comments, and how to keep tests off the user's desktop. The `implementation` skill describes the steps of a change.
 - [standards/writing.md](standards/writing.md) explains how to write documentation that is easy to understand.
 - [standards/just/](standards/just/README.md) contains the `just` recipes that projects share, such as `just check`, and the rules for writing project recipes.
 - [standards/android.md](standards/android.md) explains when to build an APK, and how several projects can share the emulators and adb on one computer.
-- [standards/run_hidden_window.py](standards/run_hidden_window.py) runs a command without showing its windows, so that tests do not disturb the user. It is used through [`just run-hidden-window`](standards/just/README.md#hide-the-windows-of-tests).
+- [standards/run_hidden_window.py](standards/run_hidden_window.py) runs a command without showing its windows, so that tests do not disturb the user. It can hide windows only on Windows for now. Use it through [`just run-hidden-window`](standards/just/README.md#hide-the-windows-of-tests).
 - [skills/](skills/) contains the skills:
   - `review` looks for bugs and security holes. With `fix`, it also fixes them and adds a test for each one.
   - `review-standard` checks Rust and Python code against the standards. With `fix`, it also corrects the code.

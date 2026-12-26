@@ -5,7 +5,7 @@ These rules apply to projects that build an APK. Building the app and running an
 ## Check without an APK first
 
 1. Run the unit tests, and lint the code for the Android target. In Rust, use `cargo clippy --target aarch64-linux-android`, because a desktop build skips the code behind `cfg(target_os = "android")`.
-2. Try the interface in a desktop window or a browser, if the project supports it.
+2. Try the interface in a desktop window or a browser, if the project supports it. Hide the window, as described in [develop.md](develop.md#the-users-desktop).
 3. Build an APK only to test what requires a device: permissions, the Keystore, gestures, the system bars, the app's life cycle, or an update from the previous version.
 
 ## Build the APK
