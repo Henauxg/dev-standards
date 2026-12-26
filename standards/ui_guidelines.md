@@ -7,6 +7,7 @@ These rules apply to every program that has a graphical interface.
 - Before you build a new screen or change the design of an existing one, always make mockups of several different versions, so that the user can compare them and choose one.
 - Prefer HTML mockups. Give the user the absolute path of each mockup file.
 - Build the design only after the user has chosen a version.
+- A small fix that keeps the design, such as a corrected label or spacing, does not need a mockup.
 
 ## Use icons where their meaning is clear
 
@@ -22,9 +23,12 @@ These rules apply to every program that has a graphical interface.
 
 ## Show that work is in progress
 
-When the program is processing something, show it in the interface, because otherwise the user cannot tell whether the program is working or has stopped. Say what the program is doing, for example "Looking for the file".
+When the program is processing something, show it in the interface, unless the result appears immediately. Otherwise, the user cannot tell whether the program is working or has stopped.
 
-For a task that takes a long time, the interface should also show, if possible:
+- **Up to about 1 second:** show a small indicator where the user acted, such as a spinner or three dots in the button.
+- **More than 1 second:** also say what the program is doing, for example "Looking for the file".
+
+For work that takes more than 1 second, the interface should also show, if possible:
 
 - a progress bar;
 - the estimated time left;
@@ -51,6 +55,7 @@ animation: spinner-frame 1.2s steps(8) infinite;
 
 Names that come from outside the program, such as titles, file names and paths, can have any length.
 
-- A long name must not change the size of its control or move the controls around it.
+- A long name must not change the size of its control or move the controls around it, unless the layout lets names wrap on purpose.
 - If a name does not fit, cut it and end it with "…". On desktop, show the whole name in a tooltip.
+- On mobile, choose how the user sees the whole name, depending on the screen. For example, show it after a long press or where the user opens the item, or let it wrap.
 - Test the layout with a long name that has no spaces, because such a name is the most likely to overflow its control.
