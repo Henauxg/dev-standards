@@ -377,8 +377,8 @@ def needs_readable_crates() -> None:
         ) from error
     if all(crate.name != NAME for crate in workspace.crates):
         raise HackError(
-            f"the workspace excludes the folder of {NAME}, so nothing was changed. Change `exclude` "
-            "in its Cargo.toml"
+            f"the workspace excludes the folder of {NAME}, so nothing was changed. "
+            "Change `exclude` in its Cargo.toml"
         )
 
 
