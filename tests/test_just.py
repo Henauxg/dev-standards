@@ -179,6 +179,29 @@ class JustTest(RepoTest):
         for recipe in ("check", "check-merge"):
             self.assertIn(command, "\n".join(self.would_run(recipe)))
 
+    def test_the_recipes_use_sccache_where_it_is_installed(self) -> None:
+        show = "\nshow:\n    @{{ python }} show.py\n"
+        code = "import os\n\nprint(repr(os.environ['RUSTC_WRAPPER']))\n"
+        self.commit(self.folder, {"justfile": IMPORT + show, "show.py": code})
+        folders = self.env["PATH"].split(os.pathsep)
+        without = [one for one in folders if shutil.which("sccache", path=one) is None]
+        self.env["PATH"] = os.pathsep.join(without)
+        self.env.pop("RUSTC_WRAPPER", None)
+        self.assertEqual(self.run_in(self.folder, "just", "show"), "''")
+
+        tools = self.temp / "tools"
+        tools.mkdir()
+        # Windows finds the first, and other systems the second.
+        (tools / "sccache.cmd").write_text("", encoding="utf-8")
+        (tools / "sccache").write_text("#!/bin/sh\n", encoding="utf-8")
+        (tools / "sccache").chmod(0o755)
+        self.env["PATH"] = os.pathsep.join([str(tools), *without])
+        self.assertIn("sccache", self.run_in(self.folder, "just", "show"))
+
+        for chosen in ("", "mine"):
+            self.env["RUSTC_WRAPPER"] = chosen
+            self.assertEqual(self.run_in(self.folder, "just", "show"), repr(chosen))
+
     def test_one_crates_tests(self) -> None:
         self.assertEqual(
             self.would_run("test-crate", "tiny"), ["cargo test -q -p tiny --all-features --locked"]

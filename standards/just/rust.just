@@ -19,6 +19,11 @@ python := if os() == "windows" { "python" } else { "python3" }
 
 hack_script := "docs/standards/rust/workspace_hack.py"
 
+# Cargo takes the compiled libraries from sccache where it is installed. An empty RUSTC_WRAPPER turns it off.
+export RUSTC_WRAPPER := env("RUSTC_WRAPPER", if os() == "windows" { `(Get-Command sccache -ErrorAction Ignore).Name` } else { `command -v sccache || true` })
+# Without this, it compiles most libraries that use macros again in each worktree.
+export SCCACHE_CACHE_PROC_MACROS := env("SCCACHE_CACHE_PROC_MACROS", "1")
+
 # Runs every check.
 check: check-rust
 

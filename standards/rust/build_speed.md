@@ -8,8 +8,9 @@ several sessions build at the same time, each in a worktree of its own.
 | Link with `rust-lld` | every project, on Windows | faster rebuilds after a small change |
 | Reduce the debug info | every project | a smaller `target` |
 | [Unify the features](#unify-the-features-in-a-workspace) | a workspace of several crates | faster builds of one crate after a build of the whole workspace |
+| [Install `sccache`](#reuse-the-compiled-libraries-in-every-worktree) | every computer with several worktrees | a faster first build of a new worktree |
 
-`update.py` says which of them a project still lacks.
+`update.py` says which of the first three a project still lacks.
 
 ## Set them up
 
@@ -63,21 +64,33 @@ helper crate.
 - `.config/hakari.toml` lists the systems that the project is developed on. Without its
   system in the list, a computer compiles some libraries twice, such as `windows-sys`.
 
+## Reuse the compiled libraries in every worktree
+
+[`sccache`](https://github.com/mozilla/sccache) keeps the compiled libraries of all
+projects in one cache. A new worktree then takes them from the cache instead of
+compiling them. The shared recipes use it on each computer where it is installed, so CI
+and other people do not need it.
+
+- To install it, run `winget install Mozilla.sccache` on Windows, or
+  `cargo install sccache --locked`.
+- To turn it off, set the environment variable `RUSTC_WRAPPER` to an empty value.
+- Cargo commands that you run without `just` do not use it. This does not make Cargo
+  compile anything again.
+- It does not make `target` smaller, because each `target` keeps its own copy of the
+  libraries. The cache takes up to 10 GB more.
+- On Windows, it only caches macro crates in a project that sets its linker, as
+  `cargo_config.toml` does. Without them, it misses many libraries that use macros.
+
 ## What to expect
 
-In a large workspace, the three settings together can halve the time of a full build
-and the size of `target`. After a full build, a build of one crate takes seconds
-instead of minutes, because Cargo reuses the libraries.
+In a large workspace, the shared settings and the helper crate together can halve the
+time of a full build and the size of `target`. With `sccache`, the first build of a new
+worktree can take less than half of the remaining time. After a full build, a build of
+one crate takes seconds instead of minutes, because Cargo reuses the libraries.
 
 The helper crate can make a program slightly larger, because the program gets features
 that only other programs need.
 
-## Tools that we do not use
-
-- **`sccache`** saves little time between the worktrees of a project. By default, it
-  does not cache programs, procedural macro crates or crates that compile
-  incrementally. It uses more disk space than Cargo alone, because it stores a copy of
-  the libraries in its cache and each `target` still has its own.
-- **A shared `build.build-dir`** would save time and disk space, because all projects
-  would use the same compiled libraries. However, Cargo locks the folder during a
-  build. The builds of different projects would then wait for each other.
+We do not use a shared `build.build-dir`. It would save time and disk space, because all
+projects would use the same compiled libraries. However, Cargo locks the folder during a
+build. The builds of different projects would then wait for each other.
