@@ -4,10 +4,11 @@ This repository contains coding standards for Rust and Python, and six Claude Co
 
 - [standards/rust/](standards/rust/README.md) explains how to organize, design, write and document Rust code. Its `rustfmt.toml`, `clippy.toml` and `lints.txt` enforce the rules that tools can check.
 - [standards/python/](standards/python/README.md) lists ten strict rules for Python code. It includes the settings for `ruff` and `ty`, which check most of them.
-- [standards/develop.md](standards/develop.md) contains the rules that apply to every change in any language: which decisions belong to the user, and how to write commits and comments. The `implementation` skill describes the steps of a change.
+- [standards/develop.md](standards/develop.md) contains the rules that apply to every change in any language: which decisions belong to the user, how to write commits and comments, and how to keep tests off the user's desktop. The `implementation` skill describes the steps of a change.
 - [standards/writing.md](standards/writing.md) explains how to write documentation that is easy to understand.
 - [standards/just/](standards/just/README.md) contains the `just` recipes that projects share, such as `just check`, and the rules for writing project recipes.
 - [standards/android.md](standards/android.md) explains when to build an APK, and how several projects can share the emulators and adb on one computer.
+- [standards/window_tests.md](standards/window_tests.md) explains how to test windows without disturbing the user. [standards/run_hidden_window.py](standards/run_hidden_window.py) hides the windows, for now only on Windows.
 - [skills/](skills/) contains the skills:
   - `review` looks for bugs and security holes. With `fix`, it also fixes them and adds a test for each one.
   - `review-standard` checks Rust and Python code against the standards. With `fix`, it also corrects the code.
@@ -85,6 +86,6 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 - The `just` recipes are under the [MIT license](standards/just/LICENSE.txt).
 - The Rust standard is under [CC BY 4.0](standards/rust/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - [standards/python/](standards/python/LICENSE.txt) is under the MIT license.
-- `standards/develop.md`, `standards/writing.md`, the skills and `standards/update.py` are under the MIT license. Each folder in `skills/` contains it as `LICENSE.txt`.
+- `standards/develop.md`, `standards/writing.md`, `standards/window_tests.md`, the skills, `standards/run_hidden_window.py` and `standards/update.py` are under the MIT license. Each folder in `skills/` contains it as `LICENSE.txt`.
 
 Each license file is in the folder that it applies to, so it is included when you copy the folder.
