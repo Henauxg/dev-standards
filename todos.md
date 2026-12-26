@@ -1,0 +1,13 @@
+# To do
+
+## Replace `cargo-hakari` with Cargo's own setting
+
+`cargo-hakari` generates a helper crate that makes every Cargo command in a workspace build the libraries with the same features. Without it, `cargo test -p <crate>` and `cargo test --workspace` can compile the same library twice.
+
+Cargo has a setting for this, `resolver.feature-unification = "workspace"`, but only nightly Cargo accepts it. The [tracking issue](https://github.com/rust-lang/cargo/issues/14774) shows its progress.
+
+When stable Cargo accepts the setting, do this in each project that uses `cargo-hakari`:
+
+1. Add the setting to `.cargo/config.toml`.
+2. Delete the helper crate, `.config/hakari.toml`, and the line for the helper crate in each `Cargo.toml`.
+3. If the project also builds for a phone, compare the features of the phone app's libraries before and after the change with `cargo tree`. The setting must not add features that only the desktop programs need.
