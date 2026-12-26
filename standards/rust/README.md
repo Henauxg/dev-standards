@@ -8,7 +8,7 @@ It is our own adaptation of the
 [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html).
 The rules specific to Chromium and Fuchsia are left out, the flat file layout
 rule is replaced, and our own rules are added (strong types in
-[api_design.md](api_design.md)).
+[api_design.md](api_design.md), and [dependencies.md](dependencies.md)).
 
 | file | covers |
 | --- | --- |

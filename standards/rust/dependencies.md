@@ -1,10 +1,12 @@
 # Dependencies
 
-## Ask before adding a dependency
+## Adding a crate
 
-Ask the user before you add a crate that is neither a direct dependency of the
-workspace nor in [the list below](#crates-allowed-without-asking). Before you ask,
-check in this order:
+### Ask before adding a dependency
+
+Ask the user before you add an external crate that is neither a direct dependency of
+the workspace nor in [the list below](#crates-allowed-without-asking). Before you
+ask, check in this order:
 
 1. **Need:** the standard library or a current dependency cannot do it, and it
    would take more than about 100 lines of simple code to write. Never write your
@@ -13,8 +15,8 @@ check in this order:
    is complete, and no [RustSec](https://rustsec.org/) advisory affects its latest
    version. Look it up on crates.io, not from memory, and check the exact spelling of
    its name.
-3. **Cost:** its license suits the project, and its indirect dependencies, build
-   time, C code and `unsafe` code are worth what it brings.
+3. **Cost:** its license suits the project, and what it brings is worth its indirect
+   dependencies, build time, C code and `unsafe` code.
 
 In the question, give the need, your choice, the best alternative, and what
 writing it ourselves would take.
@@ -25,7 +27,7 @@ For every new crate, listed or not, enable only the features you use.
 
 | need | crates |
 | --- | --- |
-| errors | `anyhow` (applications), `thiserror` |
+| errors | `anyhow` (top level of a binary, tests), `thiserror` |
 | serialization | `serde`, `serde_json`, `toml`, `toml_edit` |
 | logs | `tracing`, `tracing-subscriber` |
 | command line | `clap` |
@@ -42,7 +44,7 @@ A project can allow more crates in its `AGENTS.md`.
 ## Crates that are a design decision
 
 These crates are well known and trusted, but they shape the whole project. Ask
-before you add the first one of a kind, and compare it with its alternatives:
+before you add one, and compare it with its alternatives:
 
 - async runtime: `tokio`
 - web server: `axum`

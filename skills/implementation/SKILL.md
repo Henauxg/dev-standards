@@ -94,7 +94,8 @@ If you find that a point is wrong, or that it needs a design change that is not 
 the plan, do not make that decision yourself. Finish the points that do not depend
 on it, then ask the user and give your recommendation. A design change is a change
 that other work depends on: a public API, a format or a protocol, what a user sees,
-a new dependency, or the way the code is divided into parts.
+a new dependency that the standard does not allow, or the way the code is divided
+into parts.
 
 If possible, try the change in the running program in addition to the tests.
 
