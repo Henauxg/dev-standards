@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import socket
 import subprocess
@@ -51,6 +52,14 @@ sys.stdin.read(1)
 signal.signal(signal.SIGINT, signal.SIG_IGN)
 kernel32.GenerateConsoleCtrlEvent(0, 0)
 print(started.wait(15))
+"""
+CLEAN_UP = """
+import sys, time
+try:
+    exec(sys.argv[2])
+except KeyboardInterrupt:
+    time.sleep(1)
+    sys.exit(9)
 """
 IGNORE_CTRL_C = "import signal; signal.signal(signal.SIGINT, signal.SIG_IGN)"
 
@@ -145,11 +154,21 @@ class RunHiddenWindowTest(RepoTest):
         port, stay = self.stay()
         self.assert_ends([PYTHON, SCRIPT, PYTHON, "-c", LEAVE, *stay], port=port, kill=False)
 
-    def test_ctrl_c_ends_a_command_that_ignores_it(self) -> None:
+    def test_ctrl_c_ends_a_command_after_it_had_time_to_clean_up(self) -> None:
         if sys.platform != "win32":
             self.skipTest("only Windows can hide the windows")
         port, (flag, stay, number) = self.stay()
-        command = [PYTHON, SCRIPT, PYTHON, flag, IGNORE_CTRL_C + stay, number]
+        for command, code in (
+            ([flag, IGNORE_CTRL_C + stay, number], b"130"),
+            ([flag, CLEAN_UP, number, stay], b"9"),
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(self.press_ctrl_c([PYTHON, SCRIPT, PYTHON, *command], port), code)
+
+    def press_ctrl_c(self, command: list[str], port: socket.socket) -> bytes:
+        """What the command returns after Ctrl+C, once the program on the port runs."""
+        if sys.platform != "win32":
+            return b""
         with subprocess.Popen(
             [PYTHON, "-c", PRESS_CTRL_C, *command],
             env=self.env,
@@ -162,7 +181,7 @@ class RunHiddenWindowTest(RepoTest):
                 connection.settimeout(SECONDS)
                 self.assertEqual(connection.recv(1), b"x")
                 said, _ = started.communicate(b"x", timeout=2 * SECONDS)
-        self.assertEqual(said.strip(), b"130")
+        return said.strip()
 
     @unittest.skipUnless(shutil.which("just"), "just is not installed")
     def test_the_recipe_passes_each_word_unchanged(self) -> None:
@@ -198,5 +217,54 @@ class RunHiddenWindowTest(RepoTest):
 
     def test_a_missing_program_is_named(self) -> None:
         said = self.launch("no-such-program", fails=True)
-        self.assertEqual(said, "run-hidden-window: no-such-program is not installed")
+        self.assertEqual(said, "run-hidden-window: cannot find no-such-program")
         self.assertIn("give the command", self.launch(fails=True))
+
+    @on_windows
+    def test_a_file_that_is_no_program_is_named(self) -> None:
+        file = self.temp / "notes.exe"
+        file.write_text("notes", encoding="utf-8")
+        self.assertIn(f"cannot run {file}: ", self.launch(str(file), fails=True))
+
+    @on_windows
+    def test_a_path_may_leave_out_exe(self) -> None:
+        said = self.launch(str(Path(PYTHON).with_suffix("")), "-c", "print(1)")
+        self.assertEqual(said, "1")
+
+    @on_windows
+    def test_a_batch_file_gets_only_words_that_cmd_leaves_alone(self) -> None:
+        tool = self.temp / "tool.cmd"
+        tool.write_text("@echo %*\n", encoding="utf-8")
+        self.assertEqual(self.launch(str(tool), "a", "b c", "--d=1"), 'a "b c" --d=1')
+        for word in ("a&echo b", "a|b", "a>b", "a<b", "%OS%", "^a", 'a"b', "a\nb"):
+            for shown in ("0", "1"):
+                with self.subTest(word, shown=shown):
+                    self.env["SHOW_WINDOW"] = shown
+                    self.assertIn("cmd.exe", self.launch(str(tool), "x", word, fails=True))
+
+    @on_windows
+    def test_nothing_stays_when_the_parent_ends_at_once(self) -> None:
+        leave = "import subprocess, sys; subprocess.Popen(sys.argv[1:])"
+        sleep = [PYTHON, "-c", "import time; time.sleep(60)"]
+        # The first ends too, because Windows keeps a process while its parent has a handle to it.
+        command = [*[PYTHON, "-c", leave] * 2, PYTHON, SCRIPT, *sleep]
+        # The programs share the output, so this waits for all of them.
+        subprocess.run(command, check=True, env=self.env, capture_output=True, timeout=SECONDS)
+
+    @on_windows
+    @unittest.skipUnless(shutil.which("just"), "just is not installed")
+    def test_the_command_ends_with_just_in_a_virtual_environment(self) -> None:
+        venv = self.temp / "venv"
+        self.run_in(self.temp, PYTHON, "-m", "venv", "--without-pip", str(venv))
+        self.env["PATH"] = f"{venv / 'Scripts'}{os.pathsep}{self.env['PATH']}"
+        port, stay = self.stay()
+        self.assert_ends(self.recipe(PYTHON, *stay), port=port, kill=True)
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no signals")
+    def test_a_signal_gives_the_exit_code_of_a_shell(self) -> None:
+        self.env["SHOW_WINDOW"] = "1"
+        code = "import os; os.kill(os.getpid(), 11)"
+        done = subprocess.run(
+            [PYTHON, SCRIPT, PYTHON, "-c", code], check=False, env=self.env, timeout=SECONDS
+        )
+        self.assertEqual(done.returncode, 128 + 11)

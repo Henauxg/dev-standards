@@ -194,6 +194,10 @@ class JustTest(RepoTest):
         undescribed = [line.split()[0] for line in listed if "#" not in line]
         self.assertEqual(undescribed, ["default"])
 
+    def test_a_project_without_rust_can_hide_windows_too(self) -> None:
+        self.commit(self.folder, {"justfile": PYTHON_IMPORT})
+        self.assertIn("run_hidden_window.py", "\n".join(self.would_run("run-hidden-window", "x")))
+
     def test_update_standard_runs_from_any_folder(self) -> None:
         sub = self.folder / "sub"
         said = self.run_in(sub, "just", "update-standard", "no-such-ref", fails=True)

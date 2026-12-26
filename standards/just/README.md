@@ -74,7 +74,7 @@ The first run installs the [pinned versions](../python/requirements.txt) of both
 just run-hidden-window node ui_tests/run.mjs
 ```
 
-It prints the command's output and returns its exit code. When the command ends, or when you stop `just`, it also ends all the programs that the command started.
+Both `rust.just` and `python.just` contain this recipe. It prints the command's output and returns its exit code. When the command ends, or when you stop `just`, it also ends all the hidden programs that the command started. After Ctrl+C, the command has 5 seconds to clean up.
 
 If a recipe of the project opens windows, hide them in that recipe, so that nobody has to remember it. Pass the command as separate strings:
 
@@ -85,7 +85,7 @@ test-window: (run-hidden-window "node" "ui_tests/run.mjs")
 
 A test runner can also start `docs/standards/run_hidden_window.py <command>` itself. Do not write this line in a recipe: if `just` is killed, the shell of the recipe continues, and so do the hidden programs.
 
-To see the windows, set `SHOW_WINDOW=1`. They can then take the keyboard.
+To see the windows, set `SHOW_WINDOW=1`. They can then take the keyboard, and programs that the command leaves behind keep running.
 
 | System | What the recipe does | With `SHOW_WINDOW=1` |
 | --- | --- | --- |
@@ -96,7 +96,10 @@ A separate desktop hides only the windows of the programs that the command start
 
 - **The clipboard is shared with the user.** Do not copy or paste in a test.
 - **A program that already runs opens windows on its own desktop.** For example, a link opens in the user's browser. Give the tested app its own data folder, because an app or a WebView2 that shares one with a running app can use the processes of that app.
+- **A console may open on the user's desktop.** Windows Terminal can show it there if an app without a console starts a command-line program. Start such a program with `CREATE_NO_WINDOW`.
+- **A shared server ends with the command that started it.** Start `adb` or `sccache` before the hidden command if other sessions use it.
 - **Nobody sees a dialog that waits for an answer.** Set a time limit in the tests.
+- **`npm`, `npx` and other `.cmd` programs run in `cmd.exe`**, which changes some characters, such as `&`, `|` and `%`. The recipe refuses such words. Run `node <script>` instead.
 - **Simulated keyboard and mouse input may not arrive**, for example from `SendInput`. Send the input to the app itself, for example through the DevTools protocol.
 
 ## Adapt them

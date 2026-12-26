@@ -1,6 +1,8 @@
 # The recipes for Python code. The README.md beside this file says how to use them.
 # SPDX-License-Identifier: MIT
 
+import 'window.just'
+
 python := if os() == "windows" { "python" } else { "python3" }
 
 # The files or folders to check.
