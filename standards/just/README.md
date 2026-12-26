@@ -58,10 +58,19 @@ check-merge: fmt-check clippy check-python
 | `check-python` | Checks the formatting and the lint rules with `ruff`, and the types with `ty` for Linux, macOS and Windows |
 | `fmt-python` | Formats the code and sorts its imports |
 
-The first run installs the [pinned versions](../python/requirements.txt) of both tools in `.python-tools`, which git ignores. The project's code does not need this folder.
+The recipes run both tools with [uv](https://docs.astral.sh/uv/). Install uv 0.9.17 or later on each computer and in CI. On Windows, run `winget install astral-sh.uv`. The first run installs the versions pinned in [uv.lock](../python/uv.lock) in `docs/standards/python/.venv`, which git ignores.
+
+A project with a Nix shell does not need uv. NixOS cannot start the programs that uv installs, so get both tools from Nix. Add this line to the `mkShell` of the project's `flake.nix`, where `pkgs` is its nixpkgs:
+
+```nix
+PYTHON_TOOLS = "${import ./docs/standards/python/tools.nix { inherit pkgs; }}/bin";
+```
+
+The recipes then use the tools in that folder. Nix downloads the versions pinned in `uv.lock`, and checks their hashes. After an update of the standard, open the shell again to get the new versions.
 
 - **Select the code to check:** `python_code := "scripts tools"`. By default, the recipes check the whole project except the files copied from this repository.
 - **Tell ty where to find modules**, if the code adds their folder to `sys.path` at runtime: `ty_args := "--extra-search-path scripts/shared"`.
+- **Tell ty where the installed packages are**, if the code uses any: `ty_args := "--python .venv"`. By default, ty only sees the environment that uv made for `ruff` and `ty`.
 - **Use custom ruff settings:** create a file that starts with `extend = "docs/standards/python/ruff.toml"`, and set `ruff_settings := "ruff.toml"`. An editor that detects this file also reports problems in the files copied from this repository. The recipe excludes them.
 
 `python.just` does not contain any `set` line. If the project does not import `rust.just`, add `set allow-duplicate-variables` and a `windows-shell` setting to its `justfile`.

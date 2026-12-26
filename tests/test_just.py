@@ -1,4 +1,3 @@
-import importlib.util
 import os
 import shutil
 import subprocess
@@ -147,7 +146,8 @@ class JustTest(RepoTest):
     def setUp(self) -> None:
         super().setUp()
         self.folder = self.repo("project")
-        shutil.copytree(ROOT / "standards", self.folder / "docs/standards")
+        no_venv = shutil.ignore_patterns(".venv")
+        shutil.copytree(ROOT / "standards", self.folder / "docs/standards", ignore=no_venv)
         self.commit(self.folder, {"justfile": IMPORT, "sub/file": ""})
 
     def would_run(self, *recipe: str) -> list[str]:
@@ -211,6 +211,16 @@ class JustTest(RepoTest):
             self.assertIn("cargo +nightly fmt", commands)
             self.assertIn(python, commands)
 
+    def test_a_nix_shell_names_the_folder_of_the_python_tools(self) -> None:
+        self.commit(self.folder, {"justfile": PYTHON_IMPORT + IMPORT})
+        for given, start in (("", "uv run "), ("nix/tools/bin", "nix/tools/bin/")):
+            self.env["PYTHON_TOOLS"] = given
+            for recipe, count in (("check-python", 5), ("fmt-python", 2)):
+                commands = self.would_run(recipe)
+                self.assertEqual(len(commands), count)
+                for command in commands:
+                    self.assertTrue(command.startswith(start), command)
+
     def test_the_python_tools_leave_every_copy_alone(self) -> None:
         skills = {f".claude/skills/{one.name}" for one in (ROOT / "skills").iterdir()}
         for name, table in (("ruff.toml", None), ("ty.toml", "src")):
@@ -219,7 +229,7 @@ class JustTest(RepoTest):
             left = settings["extend-exclude"] if table is None else settings[table]["exclude"]
             self.assertEqual(set(left), {*skills, "docs/standards"})
 
-    @unittest.skipUnless(importlib.util.find_spec("ensurepip"), "Python cannot install packages")
+    @unittest.skipUnless(shutil.which("uv"), "uv is not installed")
     def test_python_code_is_checked_beside_rust_code(self) -> None:
         good = "import sys\n\nprint(sys.argv)\n"
         files = {"justfile": PYTHON_IMPORT + IMPORT, "tool.py": good}

@@ -122,11 +122,11 @@ Follow the same steps, with these differences:
 - **The standard** is a single page, where each numbered section is one rule. Cite a
   rule as `python/README.md, "3. Use dataclasses for structured data"`. The rules are
   the same for library and application code.
-- **The tools:** run `just check-python` if the project has it. Otherwise, run
-  `python3 <python standard>/tools.py` from the project's root. It installs the tools in
-  `.python-tools`, under `bin/`, or `Scripts/` on Windows. Then run
-  `ruff format --check` and `ruff check`, each with
-  `--config <python standard>/ruff.toml`. Also run
+- **The tools:** run `just check-python` if the project has it. Otherwise, run these
+  commands from the project's root. Start each one with
+  `uv run --locked --project <python standard>`, or run the programs in the folder that
+  the variable `PYTHON_TOOLS` names, if it is set. Run `ruff format --check` and
+  `ruff check`, each with `--config <python standard>/ruff.toml`. Also run
   `ty check --config-file <python standard>/ty.toml` three times, with
   `--python-platform` set to `linux`, `darwin` and `win32`.
 - **When you read the code**, start with what the tools cannot detect: dicts and tuples
