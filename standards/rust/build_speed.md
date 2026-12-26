@@ -146,17 +146,17 @@ Windows computer that was busy with other builds. Each row was measured once.
 | size of `target/debug` after the first build | 12.7 GB | 7.3 GB |
 
 The helper crate can make a program slightly larger, because the program gets features
-that only other programs need. In this workspace, one release program grew by 10% and
-another one by less than 0.1%.
+that only other programs need. In this workspace, one release program grew by 10% with
+all three settings, and another one by less than 0.1%.
 
 ## Tools that we do not use
 
 - **`sccache`** saves little time between the worktrees of a project. In one test, the
   build of a second worktree took 315 s instead of 381 s. By default, `sccache` does
   not cache programs, procedural macro crates or crates that compile incrementally. In
-  the same test on Windows, it also missed 103 of 463 libraries. It uses more disk
-  space than Cargo alone, because it stores a copy of the libraries in its cache and
-  each `target` still has its own.
+  the same test, which ran on Windows, it also did not find 103 of the 463 libraries in
+  its cache. It uses more disk space than Cargo alone, because it stores a copy of the
+  libraries in its cache and each `target` still has its own.
 - **A shared `build.build-dir`** would save time and disk space, because all projects
   would use the same compiled libraries. However, Cargo locks the folder during a
   build. The builds of different projects would then wait for each other.
