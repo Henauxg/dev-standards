@@ -1,6 +1,6 @@
 # Dev standards
 
-This repository contains coding standards for Rust and Python, and six Claude Code skills. Three of the skills review code, one reviews documentation, one implements an agreed plan, and one shows the progress of that work.
+This repository contains coding standards for Rust and Python, and seven Claude Code skills. Three of the skills review code, one reviews documentation, one implements an agreed plan, one shows the progress of that work, and one updates a project's copy of this repository.
 
 - [standards/rust/](standards/rust/README.md) explains how to organize, design, write and document Rust code. Its `rustfmt.toml`, `clippy.toml` and `lints.txt` enforce the rules that tools can check.
 - [standards/python/](standards/python/README.md) lists ten strict rules for Python code. It includes the settings for `ruff` and `ty`, which check most of them.
@@ -16,6 +16,7 @@ This repository contains coding standards for Rust and Python, and six Claude Co
   - `review-documentation` checks that documentation matches the code and follows `writing.md`. With `fix`, it also corrects the pages.
   - `implementation` builds a plan that you agreed to. It starts new agents to review the result with `review`, `review-standard` and `review-documentation`, fixes the problems they find, and asks you before merging. With `auto`, it merges and pushes without asking if no decision is left for you.
   - `implementation-status` shows a table with the status of each step. It uses what `implementation` recorded, and the current state of git and CI. `implementation` shows this table at the end of each run.
+  - `update-dev-standards` starts an agent that updates a project's copy of this repository. The agent copies the new version, adapts the project to it, runs the checks, then merges and pushes. It asks you only if a decision is left for you.
 
   Python scripts do the mechanical steps:
   - `review/scope.py` lists what a review covers: the files, the crates that contain or embed them, and the crates that depend on those crates.
@@ -66,6 +67,7 @@ python3 docs/standards/update.py          # main, or a tag, a branch or a full c
 python3 docs/standards/update.py --check  # says whether main has a newer version
 ```
 
+- In Claude Code, `/update-dev-standards` does the whole update: it runs the script, adapts the project, runs the checks, merges and pushes.
 - `/implementation-status` also runs this check, so each run of `/implementation` tells you when an update is available.
 - An update replaces all the copied files and deletes those that were removed from this repository. If the project has modified its copy, the script stops. Make such changes in this repository first.
 - The script reminds you to add the line to `AGENTS.md` (step 4 above) if it is missing.

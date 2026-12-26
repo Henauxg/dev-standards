@@ -9,15 +9,15 @@ These rules apply to every change in every project. The project's `AGENTS.md` ad
 - Follow the `implementation` skill for any code change, even if the user did not type `/implementation`. It describes all the steps: branch, checks, reviews, merge and CI.
 - Add a test with each bug fix, and check that the test fails without the fix.
 - Check that any other new test can fail too: remove the code it covers, run the test, then restore the code.
-- Merge only after the user agrees. `/implementation auto` counts as an agreement.
+- Merge only after the user agrees. `/implementation auto` and `/update-dev-standards` count as an agreement.
   If you work for a contributor, or on a branch that you were given, stop before the merge.
 - Never force-push. Push a tag only if the user asks for a release.
 
 ## Skills
 
-- `/review` looks for bugs, `/review-standard` checks the coding standard, `/review-documentation` checks the docs, and `/review-architecture` reviews the design of a crate. `/implementation` builds an agreed plan, and `/implementation-status` shows its progress.
+- `/review` looks for bugs, `/review-standard` checks the coding standard, `/review-documentation` checks the docs, and `/review-architecture` reviews the design of a crate. `/implementation` builds an agreed plan, and `/implementation-status` shows its progress. `/update-dev-standards` updates the project's copy of the standards and the skills.
 - The skills are in `.claude/skills/<name>/SKILL.md`. If your agent does not support skills, read that file and follow it. For example, `/review fix` means the `review` skill with the argument `fix`.
-- These six skills and `docs/standards/` are copied from [dev-standards](https://github.com/Henauxg/dev-standards). To change them, edit that repository first, then run `just update-standard` in the project. `/implementation-status` tells you when a newer version is available.
+- These seven skills and `docs/standards/` are copied from [dev-standards](https://github.com/Henauxg/dev-standards). To change them, edit that repository first, then run `/update-dev-standards` in the project if the user asks for it. `/implementation-status` tells you when a newer version is available.
 
 ## Writing
 

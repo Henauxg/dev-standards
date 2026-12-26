@@ -81,7 +81,9 @@ class UpdateTest(RepoTest):
         self.assertEqual(self.update("--check"), "", "a file the project does not get")
         self.commit(self.source, {"skills/a/SKILL.md": "newer\n"})
 
-        self.assertIn("newer version (a)", self.update("--check"))
+        said = self.update("--check")
+        self.assertIn("newer version (a)", said)
+        self.assertIn("/update-dev-standards", said)
         self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
 
     def links(self) -> list[str]:
