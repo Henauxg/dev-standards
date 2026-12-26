@@ -58,7 +58,7 @@ check-merge: fmt-check clippy check-python
 | `check-python` | Checks the formatting and the lint rules with `ruff`, and the types with `ty` for Linux, macOS and Windows |
 | `fmt-python` | Formats the code and sorts its imports |
 
-The first run installs the [pinned versions](../python/requirements.txt) of both tools in `.python-tools`, which git ignores. The project's code does not need this folder.
+The first run installs the [pinned versions](../python/requirements.txt) of both tools in `.python-tools`, which git ignores. The project's code does not need this folder. On Linux, it installs their static builds, which also start on NixOS.
 
 - **Select the code to check:** `python_code := "scripts tools"`. By default, the recipes check the whole project except the files copied from this repository.
 - **Tell ty where to find modules**, if the code adds their folder to `sys.path` at runtime: `ty_args := "--extra-search-path scripts/shared"`.

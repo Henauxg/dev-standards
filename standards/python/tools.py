@@ -3,6 +3,8 @@ folder it runs in. It does nothing when they are there already. SPDX-License-Ide
 """
 
 import os
+import platform
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -12,14 +14,24 @@ FOLDER = Path(".python-tools")
 PYTHON = FOLDER / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 SECONDS = 300
 
+# The builds for musl start on any Linux. The others need a file that NixOS does not have.
+STATIC = FOLDER / "static"
+STATIC_BUILDS = (
+    f"--platform=musllinux_1_2_{platform.machine()}",
+    "--only-binary=:all:",
+    f"--target={STATIC}",
+)
+
 
 def main() -> int:
     installed = FOLDER / "installed.txt"
-    wanted = REQUIREMENTS.read_text(encoding="utf-8")
+    versions = REQUIREMENTS.read_text(encoding="utf-8")
+    builds = STATIC_BUILDS if sys.platform == "linux" else ()
+    wanted = "\n".join((versions, *builds))
     # Another system's Python can share the folder, as in WSL.
     if PYTHON.exists() and installed.exists() and installed.read_text(encoding="utf-8") == wanted:
         return 0
-    print(f"Installing {', '.join(wanted.split())} in {FOLDER}")
+    print(f"Installing {', '.join(versions.split())} in {FOLDER}")
     pip = ("-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", str(REQUIREMENTS))
     try:
         try:
@@ -31,7 +43,9 @@ def main() -> int:
             # Also after a failure, so that git ignores what it leaves.
             FOLDER.mkdir(exist_ok=True)
             (FOLDER / ".gitignore").write_text("*\n", encoding="utf-8")
-        subprocess.run([str(PYTHON), *pip], check=True, timeout=SECONDS)
+        subprocess.run([str(PYTHON), *pip, *builds], check=True, timeout=SECONDS)
+        for program in STATIC.glob("bin/*"):
+            shutil.move(program, PYTHON.parent / program.name)
     except (OSError, subprocess.SubprocessError) as error:
         print(f"python tools: {error}", file=sys.stderr)
         return 1
