@@ -20,7 +20,7 @@ import subprocess
 import sys
 import tomllib
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -204,7 +204,10 @@ def left_out() -> frozenset[str]:
         about = tomllib.loads(read(SETTINGS))
     except tomllib.TOMLDecodeError as error:
         raise HackError(f"{SETTINGS.as_posix()} cannot be read: {error}") from error
-    if (other := about.get("hakari-package")) != NAME:
+    other = about.get("hakari-package")
+    if other is None:
+        raise HackError(f'{SETTINGS.as_posix()} lacks the line `hakari-package = "{NAME}"`')
+    if other != NAME:
         raise HackError(
             f"{SETTINGS.as_posix()} names the helper crate {other}. Rename it to {NAME} first."
         )
@@ -226,6 +229,26 @@ def with_dependency(manifest: str, path: str) -> str:
         at = whole.end()
         return f"{manifest[:at].rstrip()}{end}{line}{manifest[at:].removeprefix(chr(13))}"
     return f"{manifest.rstrip()}{end}{end}{TABLE}{end}{line}{end}"
+
+
+def without_dependency(manifest: str) -> str:
+    """The manifest without the line of the helper, and without its table if that is empty."""
+    text = re.sub(rf"^{NAME}\b[^\n]*(\n|\Z)", "", manifest, flags=re.MULTILINE)
+    return re.sub(rf"\s*^{re.escape(TABLE)}\s*(?=^\[|\Z)", next_table, text, flags=re.MULTILINE)
+
+
+def next_table(removed: re.Match[str]) -> str:
+    """What replaces a table: an empty line before the next one, or the end of the file."""
+    end = "\r\n" if "\r\n" in removed[0] else "\n"
+    return end if removed.end() == len(removed.string) else end * 2
+
+
+def without_use(code: str) -> str:
+    lines = r"\r?\n".join(re.escape(line) for line in USE.split("\n"))
+    text = re.sub(rf"^{lines}\s*", "", code, count=1, flags=re.MULTILINE)
+    if HAS_USE.search(text) is not None:
+        raise HackError(f"a line `use {NAME} as _;` to delete by hand")
+    return text
 
 
 def with_use(code: str) -> str:
@@ -329,8 +352,9 @@ def excluded(root: Path) -> list[Path]:
 
 def changes(workspace: Workspace) -> Mapping[Path, str]:
     """The new text of each file to write, the helper crate's first."""
-    skipped = left_out()
-    others = [one for one in workspace.crates if one.name != NAME and one.name not in skipped]
+    names = left_out()
+    others = [one for one in workspace.crates if one.name != NAME and one.name not in names]
+    skipped = [one for one in workspace.crates if one.name in names and one.has_helper]
     if len(others) <= 1:
         raise HackError("a workspace with a single crate does not need the helper crate")
     helpers = [crate.manifest.parent for crate in workspace.crates if crate.name == NAME]
@@ -347,11 +371,20 @@ def changes(workspace: Workspace) -> Mapping[Path, str]:
             texts[crate.manifest] = with_dependency(read(crate.manifest), path)
         code = read(crate.code)
         if HAS_USE.search(code) is None:
-            try:
-                texts[crate.code] = with_use(code)
-            except HackError as error:
-                raise HackError(f"{crate.code} has {error}") from error
+            texts[crate.code] = changed(crate, with_use, code)
+    for crate in skipped:
+        texts[crate.manifest] = without_dependency(read(crate.manifest))
+        code = read(crate.code)
+        if HAS_USE.search(code) is not None:
+            texts[crate.code] = changed(crate, without_use, code)
     return texts
+
+
+def changed(crate: Crate, change: Callable[[str], str], code: str) -> str:
+    try:
+        return change(code)
+    except HackError as error:
+        raise HackError(f"{crate.code} has {error}") from error
 
 
 def write(texts: Mapping[Path, str], root: Path) -> None:

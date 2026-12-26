@@ -172,27 +172,43 @@ class WorkspaceHackTest(RepoTest):
     def test_a_crate_that_the_settings_leave_out_stays_without_it(self) -> None:
         self.commit(self.folder, {"crates/three/src/lib.rs": ""})
         self.commit(self.folder, {"crates/three/Cargo.toml": manifest("three")})
+        others = {
+            "crates/four/Cargo.toml": manifest("four", f"{TABLE}\n\n[features]\na = []\n"),
+            "crates/four/src/lib.rs": "//! Four.\n\nmod part;\n",
+            "crates/four/src/part.rs": "",
+        }
+        self.commit(self.folder, others)
         self.hack()
+        self.assertIn("workspace_hack", self.text("crates/three/Cargo.toml"))
+        self.assertIn("workspace_hack", self.text("crates/four/Cargo.toml"))
+
         settings = self.text(".config/hakari.toml")
-        left_out = '\n[final-excludes]\nworkspace-members = ["three"]\n'
+        left_out = '\n[final-excludes]\nworkspace-members = ["three", "four"]\n'
+        self.commit(self.folder, {".config/hakari.toml": settings + left_out})
+        for _ in range(2):
+            self.hack()
+            self.hack("--check")
+            self.assertEqual(self.text("crates/three/Cargo.toml"), manifest("three"))
+            self.assertEqual(self.text("crates/three/src/lib.rs"), "")
+            self.assertEqual(
+                self.text("crates/four/Cargo.toml"), manifest("four", "\n[features]\na = []\n")
+            )
+            self.assertEqual(self.text("crates/four/src/lib.rs"), "//! Four.\n\nmod part;\n")
+
         self.commit(
-            self.folder,
-            {
-                ".config/hakari.toml": settings + left_out,
-                "crates/three/Cargo.toml": manifest("three"),
-                "crates/three/src/lib.rs": "",
-            },
+            self.folder, {"crates/three/Cargo.toml": manifest("three", TABLE + "\n" + LINE)}
         )
-        self.hack()
-        self.hack("--check")
-        self.assertEqual(self.text("crates/three/Cargo.toml"), manifest("three"))
-        self.assertEqual(self.text("crates/three/src/lib.rs"), "")
+        self.commit(self.folder, {"crates/three/src/lib.rs": "use workspace_hack as _;\n"})
+        self.assertIn("to delete by hand", self.hack(fails=True))
 
     def test_the_settings_of_another_helper_crate_are_kept(self) -> None:
         settings = 'hakari-package = "my-hack"\n'
         self.commit(self.folder, {".config/hakari.toml": settings})
         self.assertIn("my-hack", self.hack(fails=True))
         self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
+
+        self.commit(self.folder, {".config/hakari.toml": "[final-excludes]\n"})
+        self.assertIn('lacks the line `hakari-package = "workspace_hack"`', self.hack(fails=True))
 
     def test_nothing_is_changed_when_cargo_cannot_read_the_result(self) -> None:
         # The same table in another spelling, which TOML does not allow twice.

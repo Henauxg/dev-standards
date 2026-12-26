@@ -5,18 +5,19 @@ several sessions build at the same time, each in a worktree of its own.
 
 | setting | where | main gain |
 | --- | --- | --- |
-| Link with `rust-lld` | every project, on Windows | faster rebuilds after a small change |
+| Link with `rust-lld`, the linker that comes with Rust | every project, on Windows | faster rebuilds after a small change |
 | Reduce the debug info | every project | a smaller `target` |
 | [Unify the features](#unify-the-features-in-a-workspace) | a workspace of several crates | faster builds of one crate after a build of the whole workspace |
 | [Install `sccache`](#reuse-the-compiled-libraries-in-every-worktree) | every computer with several worktrees | a faster first build of a new worktree |
 
-`update.py` says which of the first three a project still lacks.
+[update.py](../update.py), which copies these standards into a project, says which of the
+first three the project still lacks.
 
 ## Set them up
 
 1. Add this line at the top of `.cargo/config.toml`. Cargo then reads
    [cargo_config.toml](cargo_config.toml), which sets the linker, the debug info and the
-   folder of `clippy.toml`.
+   folder of `clippy.toml`. This needs Rust 1.94 or later.
 
    ```toml
    include = ["../docs/standards/rust/cargo_config.toml"]
@@ -24,11 +25,13 @@ several sessions build at the same time, each in a worktree of its own.
 
 2. Remove the settings that the project has in common with the shared file. If the
    project needs another value for one of them, set it in its own `.cargo/config.toml`,
-   because a value in its `Cargo.toml` has no effect. Write another `CLIPPY_CONF_DIR` as
-   a table, as the shared file does. Cargo fails if one is a table and the other a string.
+   because a value in its `Cargo.toml` has no effect. If the
+   project sets its own `CLIPPY_CONF_DIR`, write it as a table, as the shared file does.
+   Cargo fails if one file uses a table and the other a string.
 3. If the workspace has several crates, install `cargo-hakari` with
    `cargo install cargo-hakari --locked`, on each computer and in CI. Then run
-   `just update-workspace-hack`.
+   `just update-workspace-hack`. It needs the [shared recipes](../just/README.md) and
+   Python 3.11 or later.
 
 Cargo compiles everything again after this change, once in each worktree. Make the
 change when no other session is building, because several full builds at once slow each
@@ -62,10 +65,11 @@ helper crate.
 - `just clippy`, which is part of `just check`, fails if the helper crate is out of date.
 - Phone apps, web pages and static Linux builds (`musl`) do not use the helper crate,
   because they would get the features and the libraries of the desktop programs.
-- To keep another crate without it, list the crate in `.config/hakari.toml` before you
-  run the recipe. Also list every crate of the workspace that it uses, directly or not.
-  Do this for a small program that must stay small, for a crate that is also built
-  without its default features, and for a crate that a fuzz crate uses.
+- Some other crates should not use the helper crate either: a small program that must
+  stay small, a crate that is also built without its default features, and a crate that
+  a fuzz crate uses. After the first run, list such a crate in `.config/hakari.toml`,
+  with every crate of the workspace that it uses, directly or not. Then run the recipe
+  again, which removes the helper crate from them.
 
   ```toml
   [final-excludes]
@@ -75,8 +79,10 @@ helper crate.
   To check the list, run `cargo tree -p small_tool -i workspace_hack`. If the list is
   complete, Cargo says that `workspace_hack` did not match any packages. Otherwise, it
   shows the crates to add.
-- `.config/hakari.toml` lists the systems that the project is developed on. Without its
-  system in the list, a computer compiles some libraries twice, such as `windows-sys`.
+- `platforms` in `.config/hakari.toml` lists the systems that the project is developed
+  on. The first run writes Windows and Linux on x86-64, and macOS on ARM. Add yours if it
+  is missing. Otherwise, your computer compiles some libraries twice, such as
+  `windows-sys`.
 
 ## Reuse the compiled libraries in every worktree
 
@@ -89,14 +95,15 @@ line that says so.
 - To install it, run `winget install Mozilla.sccache` on Windows, or
   `cargo install sccache --locked`.
 - To turn it off, set the environment variable `RUSTC_WRAPPER` to an empty value. To use
-  another wrapper with the recipes, name it there. They ignore `build.rustc-wrapper` of
-  Cargo's settings.
+  another program in place of `sccache`, set `RUSTC_WRAPPER` to its name. The recipes
+  ignore `build.rustc-wrapper` in Cargo's settings.
 - Cargo commands that you run without `just` do not use it. This does not make Cargo
   compile anything again.
 - It does not make `target` smaller, because each `target` keeps its own copy of the
   libraries. The cache takes up to 10 GB more.
-- On Windows, it only caches macro crates in a project that sets its linker, as
-  `cargo_config.toml` does. Without them, it misses many libraries that use macros.
+- On Windows, it can cache macro crates only if the project sets its linker, as
+  `cargo_config.toml` does. Otherwise, Cargo compiles the macro crates again in each
+  worktree, and many libraries that use them.
 
 ## What to expect
 

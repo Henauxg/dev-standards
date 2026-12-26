@@ -100,7 +100,7 @@ A recipe or variable in the project's `justfile` replaces the shared one with th
   cargo_scope := "--workspace"
   ```
 
-- **Define a custom `clippy` recipe:** add `{{ clippy_lints }}` after `-- -D warnings`. The recipe then also gets the lints that the standard adds later.
+- **Define a custom `clippy` recipe:** add `{{ clippy_lints }}` after `-- -D warnings`. The recipe then also gets the lints that the standard adds later. If the project has the crate `workspace_hack`, also add `check-workspace-hack` to the dependencies of the recipe.
 - **Add or disable a lint:** add the project's own lints to `[workspace.lints.clippy]` in `Cargo.toml`. This table cannot disable one of the standard's lints in `just clippy`. To do that, write `#![allow(...)]` with a reason at the top of the crate. You can still list the standard's lints in the table: editors use it, and so does any `cargo clippy` command without `{{ clippy_lints }}`, for example in CI.
 - **Format without rustup:** if cargo already uses nightly rustfmt, for example in a Nix shell, set `cargo_fmt := "cargo fmt"`.
 - **Keep a dependency that Cargo reports as unused**, for example one that only enables a feature of another crate. Reference it in the code and give the reason:
