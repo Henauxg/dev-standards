@@ -51,9 +51,11 @@ class StatusTest(RepoTest):
         self.status("start", "Better x")
 
         waits = dict.fromkeys(
-            ["Implement", "Checks", "Review", "Review standard", "Merge"], "⏳ not started"
+            ["Implement", "Checks", "Review", "Review standard"], "⏳ not recorded"
         )
-        self.assertEqual(self.rows(), {**waits, "CI": "⏳ after the push"})
+        self.assertEqual(
+            self.rows(), {**waits, "Merge": "⏳ not merged yet", "CI": "⏳ after the push"}
+        )
         self.assertIn("**Better x** (`feat/x`)", self.status())
 
     def test_a_change_after_the_checks_and_reviews_asks_for_them_again(self) -> None:
@@ -89,6 +91,22 @@ class StatusTest(RepoTest):
         steps = list(rows)
         self.assertEqual(steps[steps.index("Review standard") + 1], "Review documentation")
 
+    def test_the_fixes_of_a_review_that_is_not_done_do_not_ask_for_an_earlier_one(self) -> None:
+        self.built()
+        self.status("set", "review-standard", "waiting", "pass 1 runs")
+        self.commit(self.work, {"new": "styled\n"})
+        self.assertEqual(self.rows()["Review"], "⏳ one more pass: the code changed since")
+        self.status("set", "review-standard", "waiting", "pass 1: 1 fix, pass 2 runs")
+
+        rows = self.rows()
+        self.assertEqual(rows["Review"], "✅ review went well")
+        self.assertEqual(rows["Review standard"], "⏳ pass 1: 1 fix, pass 2 runs")
+
+        self.status("set", "review-standard", "failed", "stopped with 1 finding left")
+        rows = self.rows()
+        self.assertEqual(rows["Review"], "✅ review went well")
+        self.assertEqual(rows["Review standard"], "❌ stopped with 1 finding left")
+
     def test_a_change_after_the_docs_review_asks_for_every_review_again(self) -> None:
         self.built()
         self.status("set", "review-documentation", "done", "nothing to fix")
@@ -122,13 +140,13 @@ class StatusTest(RepoTest):
         self.built()
         self.commit(self.main, {"other": "z\n"})
         self.git(self.main, "push", "-q")
-        self.assertEqual(self.rows()["Merge"], "⏳ not started; 1 new on main")
+        self.assertEqual(self.rows()["Merge"], "⏳ not merged yet; 1 new on main")
         self.git(self.work, "merge", "-q", "--no-edit", "main")
 
         rows = self.rows()
         self.assertEqual(rows["Checks"], "⏳ run again: the code changed since")
         self.assertEqual(rows["Review"], "✅ review went well")
-        self.assertEqual(rows["Merge"], "⏳ not started")
+        self.assertEqual(rows["Merge"], "⏳ not merged yet")
 
     def test_uncommitted_files_have_a_row(self) -> None:
         self.built()
@@ -176,7 +194,16 @@ class StatusTest(RepoTest):
         self.git(self.main, "push", "-q")
         self.git(self.work, "merge", "-q", "--ff-only", "main")
 
-        self.assertEqual(self.rows()["Merge"], "⏳ not started")
+        self.assertEqual(self.rows()["Merge"], "⏳ not merged yet")
+
+    def test_a_plan_that_is_still_built_on_the_newest_main_is_not_merged(self) -> None:
+        self.status("start", "Better x")
+        self.commit(self.main, {"other": "z\n"})
+        self.git(self.main, "push", "-q")
+        self.git(self.work, "merge", "-q", "--ff-only", "main")
+        self.status("set", "implement", "waiting", "0 of 2 points")
+
+        self.assertEqual(self.rows()["Merge"], "⏳ not merged yet")
 
     def test_every_plan_under_way_has_its_table(self) -> None:
         self.status("start", "Better x")
@@ -186,6 +213,93 @@ class StatusTest(RepoTest):
         shown = self.status()
         self.assertIn("**Better x** (`feat/x`)", shown)
         self.assertIn("**Better y** (`feat/y`)", shown)
+
+    def two_plans(self) -> None:
+        """`feat/x` in `self.work`, and `feat/y` in `self.main`."""
+        self.status("start", "Better x")
+        self.git(self.main, "switch", "-q", "-c", "feat/y")
+        self.script(self.main, SCRIPT, "start", "Better y")
+
+    def test_show_without_a_branch_is_the_script_without_arguments(self) -> None:
+        self.assertEqual(self.status("show"), self.status())
+        self.two_plans()
+
+        shown = self.status("show")
+        self.assertEqual(shown, self.status())
+        self.assertIn("**Better x**", shown)
+        self.assertIn("**Better y**", shown)
+
+    def test_show_leaves_out_the_plans_of_other_branches_and_counts_them(self) -> None:
+        self.two_plans()
+
+        shown = self.status("show", "feat/x")
+        self.assertIn("**Better x**", shown)
+        self.assertNotIn("Better y", shown)
+        last = "1 plan of other sessions: `/implementation-status all`"
+        self.assertEqual(shown.splitlines()[-2:], ["", last])
+
+        self.git(self.main, "switch", "-q", "-c", "feat/z")
+        self.script(self.main, SCRIPT, "start", "Better z")
+        shown = self.status("show", "feat/x")
+        last = "2 plans of other sessions: `/implementation-status all`"
+        self.assertEqual(shown.splitlines()[-1], last)
+
+    def test_show_takes_several_branches_in_their_order(self) -> None:
+        self.two_plans()
+
+        shown = self.status("show", "feat/y", "feat/x", "feat/y")
+        titles = [line for line in shown.splitlines() if line.startswith("**")]
+        self.assertEqual(titles, ["**Better y** (`feat/y`)", "**Better x** (`feat/x`)"])
+        self.assertNotIn("other sessions", shown)
+
+    def test_show_names_a_branch_without_a_plan(self) -> None:
+        self.two_plans()
+
+        shown = self.status("show", "feat/gone", "feat/x")
+        self.assertEqual(shown.splitlines()[0], "No plan is recorded for `feat/gone`.")
+        self.assertIn("**Better x**", shown)
+        self.assertIn("1 plan of other sessions", shown)
+
+    def test_show_does_not_count_a_plan_that_ended(self) -> None:
+        self.two_plans()
+        self.git(self.main, "switch", "-q", "main")
+        self.git(self.main, "branch", "-q", "-D", "feat/y")
+
+        self.assertNotIn("other sessions", self.status("show", "feat/x"))
+        shown = self.status("show", "feat/y")
+        self.assertIn("**Better y**", shown)
+        self.assertIn("the branch is gone", shown)
+        self.assertIn("1 plan of other sessions", shown)
+
+    def test_a_plan_that_ended_is_not_counted_when_gh_gives_no_answer(self) -> None:
+        self.built()
+        self.status("set", "merge", "done", "--commit", self.merged())
+        self.git(self.main, "push", "-q")
+        self.runs([{"workflowName": "CI", "status": "completed", "conclusion": "success"}])
+        self.git(self.main, "switch", "-q", "-c", "feat/y")
+        self.script(self.main, SCRIPT, "start", "Better y")
+        self.assertNotIn("other sessions", self.status("show", "feat/y"))
+
+        self.runs(None)
+        self.assertNotIn("other sessions", self.status("show", "feat/y"))
+
+    def test_the_count_comes_after_what_the_copy_of_the_standards_says(self) -> None:
+        self.two_plans()
+        said = "print('a newer version waits')\n"
+        self.commit(self.work, {"docs/standards/update.py": said})
+
+        shown = self.status("show", "feat/x").splitlines()
+        last = "1 plan of other sessions: `/implementation-status all`"
+        self.assertEqual(shown[-3:], ["a newer version waits", "", last])
+
+    def test_a_remote_without_an_answer_is_named_before_the_count(self) -> None:
+        self.two_plans()
+        self.git(self.main, "remote", "set-url", "origin", str(self.temp / "gone.git"))
+
+        shown = self.status("show", "feat/x").splitlines()
+        self.assertTrue(shown[-3].startswith("The remote gave no answer"), shown)
+        self.assertIn("1 plan of other sessions", shown[-1])
+        self.assertIn("The remote gave no answer", self.status())
 
     def test_a_step_of_its_own_and_one_that_does_not_apply(self) -> None:
         self.built()
@@ -234,6 +348,20 @@ class StatusTest(RepoTest):
         flag.touch()
         self.status("run", "checks", *flaky)
         self.assertEqual(self.rows()["Checks"], "✅ 2 commands passed")
+
+    def test_checks_said_to_run_keep_the_results_they_have(self) -> None:
+        self.status("start", "Better x")
+        self.status("run", "checks", *self.python("raise SystemExit(1)"), fails=None)
+        self.status("set", "checks", "waiting", "the tests run")
+        self.assertEqual(self.rows()["Checks"], "⏳ the tests run")
+
+        self.status("run", "checks", *self.python("pass"))
+        self.assertTrue(self.rows()["Checks"].startswith("❌"))
+
+        self.commit(self.work, {"new": "x\n"})
+        self.status("set", "checks", "waiting", "the tests run")
+        self.status("run", "checks", *self.python("pass"))
+        self.assertTrue(self.rows()["Checks"].startswith("✅"), "the failure was on older code")
 
     def test_a_run_needs_committed_code(self) -> None:
         self.status("start", "Better x")

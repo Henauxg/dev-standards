@@ -16,7 +16,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
   - `review-architecture` reviews the design of a crate and proposes a plan. It discusses the plan with you before changing anything.
   - `review-documentation` checks that documentation matches the code and follows `writing.md`. With `fix`, it also corrects the pages.
   - `implementation` builds a plan that you agreed to. It starts new agents to review the result with `review`, `review-standard` and `review-documentation`, fixes the problems they find, and asks you before merging. With `auto`, it merges and pushes without asking if no decision is left for you.
-  - `implementation-status` shows a table with the status of each step. It uses what `implementation` recorded, and the current state of git and CI. `implementation` shows this table at the end of each run.
+  - `implementation-status` shows a table with the status of each step. It first records the steps that the session forgot to record. The table uses these records and the current state of git and CI. It shows the plans of the current session, or every plan under way with `all`. `implementation` shows this table at the end of each run.
   - `update-dev-standards` starts an agent that updates a project's copy of this repository. The agent copies the new version, adapts the project to it, runs the checks, then merges and pushes. It asks you only if a decision is left for you.
 
   Python scripts do the mechanical steps:
@@ -24,7 +24,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
   - `implementation/merge_loop.py` merges the default branch into a finished branch, runs the checks and calls `merge.py`. If the default branch changes in the meantime, it starts again. It then runs fewer checks if the project has the recipes for that. You can start several at once, and they run one after the other.
   - `implementation/merge.py` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
   - `implementation/repeat_test.py` runs a Rust test many times, alone and alongside other tests, to find out whether it is flaky.
-  - `implementation-status/implementation_status.py` runs the checks, records each step and prints the table.
+  - `implementation-status/implementation_status.py` runs the checks, records each step and prints the tables, for some branches or for every plan under way.
   - `shared/` contains the code that these scripts share.
 
 ## Use it in a project

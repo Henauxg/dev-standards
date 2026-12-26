@@ -118,7 +118,7 @@ def every_step_recorded(branch: Branch) -> None:
     steps = status.plan_of(branch).steps
     needed = [name for name in {**dict.fromkeys(status.STEPS), **steps} if name not in LATER]
     left = [
-        f"{name}: {steps[name].state.value if name in steps else 'not started'}"
+        f"{name}: {steps[name].state.value if name in steps else 'not recorded'}"
         for name in needed
         if name not in steps or steps[name].state not in DONE
     ]
