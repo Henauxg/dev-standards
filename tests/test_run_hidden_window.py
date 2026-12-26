@@ -1,5 +1,4 @@
 import json
-import os
 import shutil
 import socket
 import subprocess
@@ -258,14 +257,12 @@ class RunHiddenWindowTest(RepoTest):
         subprocess.run(command, check=True, env=self.env, capture_output=True, timeout=SECONDS)
 
     @on_windows
-    @unittest.skipUnless(shutil.which("just"), "just is not installed")
-    def test_the_command_ends_with_just_in_a_virtual_environment(self) -> None:
+    def test_the_command_ends_with_the_program_that_used_a_virtual_environment(self) -> None:
         venv = self.temp / "venv"
         self.run_in(self.temp, PYTHON, "-m", "venv", "--without-pip", str(venv))
-        self.env["PATH"] = f"{venv / 'Scripts'}{os.pathsep}{self.env['PATH']}"
+        launcher = [PYTHON, "-c", RUN, str(venv / "Scripts/python.exe"), SCRIPT]
         port = self.listen()
-        stay = self.stay(port)
-        self.assert_ends(self.recipe(PYTHON, *stay), port=port, kill=True)
+        self.assert_ends([*launcher, PYTHON, *self.stay(port)], port=port, kill=True)
 
     @on_windows
     @unittest.skipUnless(shutil.which("just"), "just is not installed")
