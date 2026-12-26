@@ -210,6 +210,12 @@ class JustTest(RepoTest):
             self.assertIn("cargo +nightly fmt", commands)
             self.assertIn(python, commands)
 
+    def test_the_python_recipes_alone_name_the_python_to_run(self) -> None:
+        own = "\nshow:\n    {{ python }} tool.py\n"
+        self.commit(self.folder, {"justfile": PYTHON_IMPORT + own})
+        [command] = self.would_run("show")
+        self.assertRegex(command, r"^python3? tool\.py$")
+
     def test_a_nix_shell_names_the_folder_of_the_python_tools(self) -> None:
         self.commit(self.folder, {"justfile": PYTHON_IMPORT + IMPORT})
         for given, start in (("", ".python-tools/"), ("nix/tools/bin", "nix/tools/bin/")):
@@ -238,6 +244,9 @@ class JustTest(RepoTest):
             "UV_EXCLUDE_NEWER": "2026-01-01",
             "UV_PROJECT_ENVIRONMENT": str(other),
         }
+        # ty prefers an active environment to the project's own.
+        for active in ("VIRTUAL_ENV", "CONDA_PREFIX"):
+            self.env.pop(active, None)
         # ty also finds the project's own packages.
         self.run_in(self.folder, "just", "check-python")
         self.assertFalse(other.exists())

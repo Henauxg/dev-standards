@@ -60,7 +60,7 @@ check-merge: fmt-check clippy check-python
 
 Both recipes install the tools with [uv](https://docs.astral.sh/uv/). Install uv 0.9.17 or later on each computer and in CI. On Windows, run `winget install astral-sh.uv`. The first run creates the folder `.python-tools`, which git ignores, and installs the versions pinned in [uv.lock](../python/uv.lock) there. The project's code does not need this folder.
 
-Inside a Nix shell, Nix downloads both tools instead of uv, because the programs that uv installs do not start on NixOS. Add this line to the `mkShell` of the project's `flake.nix`, where `pkgs` is its nixpkgs:
+The programs that uv installs do not start on NixOS. If the project has a Nix shell, let Nix install both tools there, and the shell does not need uv. Add this line to the `mkShell` of the project's `flake.nix`, where `pkgs` is its nixpkgs:
 
 ```nix
 PYTHON_TOOLS = "${import ./docs/standards/python/tools.nix { inherit pkgs; }}/bin";
