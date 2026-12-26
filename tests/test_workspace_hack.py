@@ -219,6 +219,53 @@ class WorkspaceHackTest(RepoTest):
         self.assertTrue((self.folder / "workspace_hack/Cargo.toml").exists())
         self.assertIn('{ path = "workspace_hack" }', self.text("Cargo.toml"))
 
+    def test_an_excluded_folder_changes_nothing(self) -> None:
+        crates = {
+            f"tools/{name}/{path}": text
+            for name in ("a", "b")
+            for path, text in (("Cargo.toml", manifest(name)), ("src/lib.rs", ""))
+        }
+        members = '[workspace]\nmembers = ["tools/a", "tools/b"]\nexclude = ["tools"]\n'
+        self.commit(self.folder, {"Cargo.toml": members, **crates})
+        self.assertIn("`members`", self.hack(fails=True))
+        self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
+
+    def test_a_crate_may_be_beside_the_workspace(self) -> None:
+        self.commit(
+            self.folder,
+            {
+                "main/Cargo.toml": '[workspace]\nmembers = ["a", "../beside"]\n',
+                "main/a/Cargo.toml": manifest("a"),
+                "main/a/src/lib.rs": "",
+                "beside/Cargo.toml": manifest("beside") + 'workspace = "../main"\n',
+                "beside/src/lib.rs": "",
+            },
+        )
+        said = self.script(self.folder / "main", SCRIPT)
+        self.assertIn("Changed ../beside/Cargo.toml", said)
+        self.assertIn("up to date", said)
+
+    def test_the_file_that_names_the_crate(self) -> None:
+        programs = (
+            '[features]\nx = []\n[[bin]]\nname = "a"\npath = "a.rs"\nrequired-features = ["x"]\n'
+            '[[bin]]\nname = "b"\npath = "b.rs"\n'
+        )
+        self.commit(
+            self.folder,
+            {
+                "crates/two/Cargo.toml": manifest("two", programs),
+                "crates/two/a.rs": "fn main() {}\n",
+                "crates/two/b.rs": "fn main() {}\n",
+                "crates/three/Cargo.toml": manifest("three"),
+                "crates/three/tests/it.rs": "",
+            },
+        )
+        self.git(self.folder, "rm", "-q", "-r", "crates/two/src")
+        self.hack()
+        self.assertIn("use workspace_hack", self.text("crates/two/b.rs"))
+        self.assertNotIn("use workspace_hack", self.text("crates/two/a.rs"))
+        self.assertIn("use workspace_hack", self.text("crates/three/tests/it.rs"))
+
     def test_a_single_crate_does_not_need_it(self) -> None:
         self.git(self.folder, "rm", "-q", "-r", "crates/two")
         self.assertIn("single crate", self.hack(fails=True))

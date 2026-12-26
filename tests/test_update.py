@@ -283,6 +283,13 @@ class UpdateTest(RepoTest):
             self.commit(self.folder, {".cargo/config.toml": other})
             self.assertIn(line, self.update("--check"), other)
 
+        # Cargo reads this table, but Python does not.
+        newer = "[env]\nA = {\n    value = 'x',\n}\n"
+        self.commit(self.folder, {".cargo/config.toml": newer})
+        self.assertIn(line, self.update("--check"))
+        self.commit(self.folder, {".cargo/config.toml": f"{line}\n{newer}"})
+        self.assertEqual(self.update("--check"), "")
+
         self.commit(self.folder, {".cargo/config.toml": line + "\n"})
         self.assertEqual(self.update("--check"), "")
 
@@ -300,6 +307,11 @@ class UpdateTest(RepoTest):
             },
         )
         self.assertEqual(self.update("--check"), "", "crates outside the workspace")
+        single = {"Cargo.toml": "[package]\n", "tests/fixture/Cargo.toml": "[package]\n"}
+        self.commit(self.folder, single)
+        self.assertEqual(self.update("--check"), "", "a project without a workspace")
+        self.commit(self.folder, {"Cargo.toml": "[workspace]\n"})
+        self.git(self.folder, "rm", "-q", "-r", "tests")
         self.commit(self.folder, {"b/Cargo.toml": "[package]\n"})
         self.assertIn("just update-workspace-hack", self.update("--check"))
 
@@ -311,7 +323,9 @@ class UpdateTest(RepoTest):
         self.update()
         self.commit(self.folder, {".config/hakari.toml": "", "justfile": "clippy := 'x'\n"})
         self.assertNotIn("check-workspace-hack", self.update("--check"))
-        for recipe in ("clippy:\n", "clippy *args: fmt\n"):
+        self.commit(self.folder, {"justfile": "clippy-fuzz:\n"})
+        self.assertNotIn("check-workspace-hack", self.update("--check"))
+        for recipe in ("clippy:\n", "@clippy *args: fmt\n", 'clippy args="":\n'):
             self.commit(self.folder, {"justfile": recipe})
             self.assertIn("Add `check-workspace-hack`", self.update("--check"))
         self.commit(self.folder, {"justfile": "clippy: check-workspace-hack\n"})

@@ -313,11 +313,16 @@ def cargo_reminder(copied: Files) -> str:
 
 def includes(settings: Path) -> bool:
     """Whether these settings of Cargo include the shared ones."""
-    match toml(settings).get("include"):
-        case list(files):
-            return any(CARGO_SETTINGS in str(file) for file in files)
-        case _:
-            return False
+    if not settings.exists():
+        return False
+    text = settings.read_text(encoding="utf-8-sig", errors="replace")
+    try:
+        files = tomllib.loads(text).get("include")
+    except tomllib.TOMLDecodeError:
+        # Cargo reads a newer TOML than Python, such as an inline table on several lines.
+        line = rf"^include\b.*{re.escape(CARGO_SETTINGS)}"
+        return re.search(line, text, re.MULTILINE) is not None
+    return isinstance(files, list) and any(CARGO_SETTINGS in str(file) for file in files)
 
 
 def hack_reminder(copied: Files) -> str:
@@ -325,14 +330,14 @@ def hack_reminder(copied: Files) -> str:
     if not Path(HACK_SCRIPT).exists():
         return ""
     if not Path(HACK_SETTINGS).exists():
-        if len(own_crates(copied)) <= 1:
+        if "workspace" not in toml(Path("Cargo.toml")) or len(own_crates(copied)) <= 1:
             return ""
         return (
             "Cargo can compile a library again for each crate of this workspace. Run "
             "`just update-workspace-hack` to avoid it, as docs/standards/rust/build_speed.md says."
         )
     recipes = own_recipes(copied)
-    if re.search(r"^clippy\b[^=\n]*:(?!=)", recipes, re.MULTILINE) is None:
+    if re.search(r"^@?clippy(?![\w-])(?!\s*:=).*:", recipes, re.MULTILINE) is None:
         return ""
     if HACK_CHECK in recipes:
         return ""

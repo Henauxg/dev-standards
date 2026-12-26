@@ -204,6 +204,11 @@ class JustTest(RepoTest):
             self.env["RUSTC_WRAPPER"] = chosen
             self.assertEqual(self.run_in(self.folder, just, "show"), repr(chosen))
 
+    def test_a_build_goes_on_when_the_server_of_sccache_ends(self) -> None:
+        name = "SCCACHE_IGNORE_SERVER_IO_ERROR"
+        self.env.pop(name, None)
+        self.assertEqual(self.run_in(self.folder, "just", "--evaluate", name), "1")
+
     def test_a_build_without_sccache_says_so_once(self) -> None:
         said = "sccache is not installed"
         for wrapper, count in (("", 1), ("sccache", 0)):

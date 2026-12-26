@@ -352,11 +352,17 @@ def write(texts: Mapping[Path, str], root: Path) -> None:
 
 
 def needs_readable_crates() -> None:
-    done = cargo("metadata", "--no-deps", "--format-version", "1")
-    if done.returncode != 0:
+    try:
+        workspace = read_workspace()
+    except HackError as error:
         raise HackError(
             f"Cargo cannot read the changed files, so nothing was changed. Add `{NAME}` to the "
-            f"dependencies of this crate by hand, under\n{TABLE}\n{done.stderr.strip()}"
+            f"dependencies of this crate by hand, under\n{TABLE}\n{error}"
+        ) from error
+    if all(crate.name != NAME for crate in workspace.crates):
+        raise HackError(
+            f"the workspace excludes the folder of {NAME}, so nothing was changed. Add the folder "
+            "of the new crate to `members` in Cargo.toml, outside the excluded folders"
         )
 
 
@@ -376,7 +382,7 @@ def update() -> None:
     texts = changes(workspace)
     write(texts, workspace.root)
     for path in texts:
-        print(f"Changed {path.relative_to(workspace.root).as_posix()}")
+        print(f"Changed {Path(os.path.relpath(path, workspace.root)).as_posix()}")
     done = cargo("hakari", "generate")
     # It also ends with this code when it wrote something.
     if done.returncode not in {0, OUT_OF_DATE}:

@@ -63,14 +63,17 @@ helper crate.
 - Phone apps, web pages and static Linux builds (`musl`) do not use the helper crate,
   because they would get the features and the libraries of the desktop programs.
 - To keep another crate without it, list the crate in `.config/hakari.toml` before you
-  run the recipe. Do this for a small program that must stay small, for a crate that is
-  also built without its default features, and for a crate that a fuzz crate uses.
+  run the recipe. Also list every crate of the workspace that it uses, directly or not.
+  Do this for a small program that must stay small, for a crate that is also built
+  without its default features, and for a crate that a fuzz crate uses.
 
   ```toml
   [final-excludes]
-  workspace-members = ["small_tool"]
+  workspace-members = ["small_tool", "library_of_small_tool"]
   ```
 
+  To check the list, run `cargo tree -p small_tool -i workspace_hack`. It must print
+  `nothing to print`.
 - `.config/hakari.toml` lists the systems that the project is developed on. Without its
   system in the list, a computer compiles some libraries twice, such as `windows-sys`.
 
