@@ -194,7 +194,7 @@ def nix_hash(content: Folder) -> NixHash:
 
 def requirements(releases: tuple[Release, ...]) -> str:
     lines = [
-        "# Written by `just update-python-tools` of dev-standards. pip refuses files with other hashes."
+        "# Written by `just update-python-tools` of dev-standards. pip refuses any other file."
     ]
     for one in releases:
         lines.append(f"{one.name}=={one.version} \\")
