@@ -1,4 +1,18 @@
-from repos import RepoTest
+import os
+import sys
+from pathlib import Path
+from unittest import mock
+
+from repos import ROOT, RepoTest
+
+sys.path.insert(0, str(ROOT / "skills/implementation"))
+
+import merge
+from commands import (
+    SECONDS,
+    Branch,
+    Commit,
+)
 
 SCRIPT = "skills/implementation/merge.py"
 STATUS = "skills/implementation-status/implementation_status.py"
@@ -124,6 +138,17 @@ class MergeTest(RepoTest):
         self.assertIn("Left to do by hand", said)
         self.assertEqual(self.on_remote(), "Better code\nchange")
         self.assertTrue(self.work.exists())
+
+    def test_a_worktree_with_a_large_build_folder_has_time_to_go(self) -> None:
+        self.addCleanup(os.chdir, Path.cwd())
+        branch, name = Branch("feat/x"), Branch("main")
+        folders = {name: self.main, branch: self.work}
+        with mock.patch.object(merge, "need") as need:
+            left = merge.clean_up(branch, name, Commit("0" * 40), self.main, folders)
+
+        self.assertEqual(left, [])
+        limits = {call.args[1:3]: call.kwargs["seconds"] for call in need.call_args_list}
+        self.assertGreaterEqual(limits["worktree", "remove"], 5 * SECONDS)
 
     def test_a_message_file_that_is_missing(self) -> None:
         self.assertIn("cannot be read", self.merge("-F", "nowhere", fails=True))
