@@ -19,13 +19,20 @@ from pathlib import Path
 # Python raises KeyboardInterrupt only between two waits.
 WAIT_SECONDS = 0.2
 SECONDS_AFTER_CTRL_C = 5
-CHANGED_BY_CMD = frozenset('"%&|<>^\r\n')
+CHANGED_BY_CMD = frozenset('"%&|<>^)\r\n')
 # The recipe gives the id of its `just` here.
 JUST_ID = "RUN_HIDDEN_WINDOW_JUST_ID"
 
 
 class Stop(Exception):  # ruff: ignore[exception-class-without-error-suffix] the user reads its text, not its name
     """A reason not to run the command, in words for whoever ran the script."""
+
+
+def windows_line(command: list[str]) -> str:
+    """The command as Windows takes it. `list2cmdline` quotes only a path with a space, and cmd.exe
+    splits others too, such as one with a `&`.
+    """
+    return f'"{command[0]}" {subprocess.list2cmdline(command[1:])}'
 
 
 def wait_until(ended: Callable[[float], bool]) -> None:
@@ -123,7 +130,7 @@ if sys.platform == "win32":
             inherit = HANDLE_FLAG_INHERIT
             kernel32.SetHandleInformation(wintypes.HANDLE(handle), inherit, inherit)
             startup.standard_handles[index] = handle
-        line = ctypes.create_unicode_buffer(subprocess.list2cmdline(command))
+        line = ctypes.create_unicode_buffer(windows_line(command))
         started = ProcessInformation()
         settings = (None, None, INHERIT_HANDLES, 0, None, None)
         results = (ctypes.byref(startup), ctypes.byref(started))
@@ -202,7 +209,7 @@ else:
 
 def run_shown(command: list[str]) -> int:
     # No timeout: only the caller knows how long the command takes.
-    with subprocess.Popen(command) as process:
+    with subprocess.Popen(windows_line(command) if os.name == "nt" else command) as process:
 
         def ended(seconds: float) -> bool:
             try:
@@ -231,9 +238,8 @@ def run(command: list[str]) -> int:
         raise Stop(f"cannot find {name}")
     program = str(Path(program).absolute())
     if program.lower().endswith((".bat", ".cmd")):
-        for word in (program, *words):
-            # A `)` ends a block of the batch file, but not in the path of the program.
-            if not CHANGED_BY_CMD.isdisjoint(word) or (")" in word and word != program):
+        for word in words:
+            if not CHANGED_BY_CMD.isdisjoint(word):
                 raise Stop(
                     f"{Path(program).name} runs in cmd.exe, which would change {word!r}. "
                     "Run the program that it starts, such as `node <script>`"

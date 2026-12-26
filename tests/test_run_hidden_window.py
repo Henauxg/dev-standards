@@ -243,14 +243,15 @@ class RunHiddenWindowTest(RepoTest):
                     self.assertIn("cmd.exe", self.launch(str(tool), "x", word, fails=True))
 
     @on_windows
-    def test_a_batch_file_may_be_in_most_folders(self) -> None:
-        for folder, runs in (("Files (x86)", True), ("R&D", False)):
-            with self.subTest(folder):
-                tool = self.temp / folder / "tool.cmd"
-                tool.parent.mkdir()
-                tool.write_text("@echo %*\n", encoding="utf-8")
-                said = self.launch(str(tool), "a", fails=not runs)
-                self.assertIn("a" if runs else "cmd.exe", said)
+    def test_a_batch_file_may_be_in_any_folder(self) -> None:
+        for folder in ("Files (x86)", "R&D", "R & D", "a(1)", "a,b;c=d", "50%", "x^y"):
+            tool = self.temp / folder / "tool.cmd"
+            tool.parent.mkdir()
+            tool.write_text("@echo %*\n", encoding="utf-8")
+            for shown in ("0", "1"):
+                with self.subTest(folder, shown=shown):
+                    self.env["SHOW_WINDOW"] = shown
+                    self.assertEqual(self.launch(str(tool), "a", "b c"), 'a "b c"')
 
     @on_windows
     def test_nothing_stays_when_the_parent_ends_at_once(self) -> None:
