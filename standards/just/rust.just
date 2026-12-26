@@ -54,6 +54,16 @@ docs:
 test:
     cargo test -q {{ cargo_scope }} --locked
 
+# This recipe is a Python script, because a shell would split or change the words of the command.
+# `windows-shell` does not apply to it, and only Unix needs the interpreter's path.
+
+# Runs a command without showing its windows, or on the user's desktop with `SHOW_WINDOW=1`.
+[positional-arguments]
+run-hidden-window +command:
+    #!{{ if os() == "windows" { "python" } else { "/usr/bin/env python3" } }}
+    import runpy
+    runpy.run_path("docs/standards/run_hidden_window.py", run_name="__main__")
+
 # `merge_loop.py` runs these two when the default branch moved after every check passed.
 
 # Checks a finished branch again once it holds the newer default branch: all but the tests and the docs.
