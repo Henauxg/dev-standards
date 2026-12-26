@@ -76,7 +76,7 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 ## Work on this repository
 
 - `just check` checks the scripts with `ruff` and `ty`, then runs their tests in temporary git repositories. It installs both tools in `.python-tools`. CI runs it on Windows and Linux.
-- `just update-python-tools` takes the newest `ruff` and `ty` of nixpkgs' `nixos-unstable` branch, so that pip and Nix install the same versions. It writes them with their hashes in `standards/python/requirements.txt` and `standards/python/tools.nix`. Then run `just check`, because a new version can report new problems or rename a rule.
+- `just update-python-tools` takes the newest `ruff` and `ty` of nixpkgs' `nixos-unstable` branch, so that pip and Nix install the same versions. That branch has recent versions, which Nix downloads already built. The command writes them with their hashes in `standards/python/requirements.txt` and `standards/python/tools.nix`. Then run `just check`, because a new version can report new problems or rename a rule.
 - `just fmt` formats the scripts.
 - `just test turn` runs only the tests with "turn" in their name.
 - `python3 tests/run.py` runs all the tests without just. It skips the tests that need a missing tool, and lists them.

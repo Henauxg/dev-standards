@@ -26,6 +26,6 @@ needs-cargo:
 test name="":
     {{ python }} -B tests/run.py '{{ name }}'
 
-# Takes the newest ruff and ty that Nix has, or those of a commit of nixpkgs.
-update-python-tools commit="":
-    {{ python }} -B scripts/update_python_tools.py {{ commit }}
+# Takes the newest ruff and ty that Nix has.
+update-python-tools:
+    {{ python }} -B scripts/update_python_tools.py

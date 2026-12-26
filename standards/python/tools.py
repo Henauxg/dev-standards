@@ -22,23 +22,29 @@ def pinned(requirements: str) -> list[tuple[str, str]]:
     return [(str(one[1]), str(one[2])) for one in found]
 
 
-def wrong_versions(folder: str, wanted: str) -> list[str]:
-    """What keeps the tools of this folder from being the wanted ones."""
+def wrong_versions(folder: Path, wanted: str) -> list[str]:
+    """The tools of this folder that are missing or have another version."""
     wrong = []
     for name, version in pinned(wanted):
-        program = shutil.which(name, path=folder)
+        program = shutil.which(name, path=str(folder))
         if program is None:
             wrong.append(f"{folder} has no {name}")
             continue
         said = subprocess.run(
-            [program, "--version"], check=True, capture_output=True, text=True, timeout=SECONDS
+            [program, "--version"],
+            check=True,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=SECONDS,
         ).stdout.split()
         if said[:2] != [name, version]:
-            wrong.append(f"{folder} has {' '.join(said[:2])}, and the standard wants {version}")
+            wrong.append(
+                f"{folder} has {' '.join(said[:2])}, but {REQUIREMENTS.name} pins {version}"
+            )
     return wrong
 
 
-def check_given(folder: str, wanted: str) -> int:
+def check_given(folder: Path, wanted: str) -> int:
     try:
         wrong = wrong_versions(folder, wanted)
     except (OSError, subprocess.SubprocessError) as error:
@@ -53,8 +59,8 @@ def check_given(folder: str, wanted: str) -> int:
 def main() -> int:
     installed = FOLDER / "installed.txt"
     wanted = REQUIREMENTS.read_text(encoding="utf-8")
-    if (given := os.environ.get("PYTHON_TOOLS")) is not None:
-        return check_given(given, wanted)
+    if given := os.environ.get("PYTHON_TOOLS", ""):
+        return check_given(Path(given), wanted)
     # Another system's Python can share the folder, as in WSL.
     if PYTHON.exists() and installed.exists() and installed.read_text(encoding="utf-8") == wanted:
         return 0

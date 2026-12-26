@@ -1,7 +1,9 @@
+import hashlib
 import importlib.util
 import os
 import shutil
 import unittest
+import zipfile
 
 from repos import PYTHON, ROOT, RepoTest
 
@@ -62,13 +64,35 @@ class ToolsTest(RepoTest):
             (folder / name).write_text(f"#!/bin/sh\necho '{says}'\n", encoding="utf-8")
             (folder / name).chmod(0o755)
 
+    @needs_pip
+    def test_pip_refuses_a_file_without_its_hash(self) -> None:
+        wheel = self.folder / "one-1.0-py3-none-any.whl"
+        with zipfile.ZipFile(wheel, "w") as files:
+            about = "one-1.0.dist-info"
+            files.writestr(f"{about}/METADATA", "Metadata-Version: 2.1\nName: one\nVersion: 1.0\n")
+            files.writestr(f"{about}/WHEEL", "Wheel-Version: 1.0\nTag: py3-none-any\n")
+            files.writestr(f"{about}/RECORD", "")
+        sha256 = hashlib.sha256(wheel.read_bytes()).hexdigest()
+
+        self.require(f"./{wheel.name}\n")
+        self.assertIn("Hashes are required", self.install(fails=True))
+        self.require(f"./{wheel.name} --hash=sha256:{sha256[::-1]}\n")
+        self.assertIn("DO NOT MATCH", self.install(fails=True))
+        self.require(f"./{wheel.name} --hash=sha256:{sha256}\n")
+        self.install()
+
+    @needs_pip
+    def test_an_empty_folder_name_counts_as_none(self) -> None:
+        self.env["PYTHON_TOOLS"] = ""
+        self.assertIn("Installing", self.install())
+
     def test_the_tools_of_a_nix_shell_are_only_checked(self) -> None:
         self.require("one==1.2\ntwo==3.4\n")
         self.give("one", "one 1.2")
         self.assertIn("has no two", self.install(fails=True))
 
         self.give("two", "two 3.5 (build)")
-        self.assertIn("has two 3.5, and the standard wants 3.4", self.install(fails=True))
+        self.assertIn("has two 3.5, but requirements.txt pins 3.4", self.install(fails=True))
 
         self.give("two", "two 3.4 (build)")
         self.assertEqual(self.install(), "")

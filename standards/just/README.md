@@ -60,13 +60,13 @@ check-merge: fmt-check clippy check-python
 
 The first run installs the [pinned versions](../python/requirements.txt) of both tools in `.python-tools`, which git ignores. The project's code does not need this folder.
 
-In a Nix shell, Nix provides both tools instead of pip. Add this line to the `mkShell` of the project's `flake.nix`:
+The programs that pip installs do not start on NixOS. To get both tools from Nix in the project's Nix shell, add this line to the `mkShell` of its `flake.nix`:
 
 ```nix
 PYTHON_TOOLS = "${import ./docs/standards/python/tools.nix { inherit system; }}/bin";
 ```
 
-The recipes then use the tools in that folder, and fail if their versions are not the pinned ones.
+The recipes then use the tools in that folder, and fail if their versions are not the pinned ones. Leave the line out on an Intel Mac (`x86_64-darwin`), which this version of nixpkgs does not support: pip then installs the tools.
 
 - **Select the code to check:** `python_code := "scripts tools"`. By default, the recipes check the whole project except the files copied from this repository.
 - **Tell ty where to find modules**, if the code adds their folder to `sys.path` at runtime: `ty_args := "--extra-search-path scripts/shared"`.

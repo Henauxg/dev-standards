@@ -12,7 +12,7 @@ ty_args := ""
 python_standard := source_directory() / "../python"
 
 # The folder of ruff and ty. A Nix shell names its own in `PYTHON_TOOLS`.
-python_tools := env("PYTHON_TOOLS", if os() == "windows" { ".python-tools/Scripts" } else { ".python-tools/bin" })
+python_tools := if env("PYTHON_TOOLS", "") != "" { env("PYTHON_TOOLS") } else if os() == "windows" { ".python-tools/Scripts" } else { ".python-tools/bin" }
 
 ruff_settings := python_standard / "ruff.toml"
 ty_settings := python_standard / "ty.toml"

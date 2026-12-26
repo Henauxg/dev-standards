@@ -1,16 +1,17 @@
-"""Moves the standard to the ruff and ty of a commit of nixpkgs: writes the versions and hashes in
-`standards/python/requirements.txt` and `standards/python/tools.nix`.
+"""Moves the standard to the newest ruff and ty of nixos-unstable: writes their versions and hashes
+in `standards/python/requirements.txt` and `standards/python/tools.nix`.
 """
 
-import argparse
 import base64
 import hashlib
+import http.client
 import json
 import re
 import sys
 import tarfile
 import tempfile
 import urllib.request
+import zlib
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,6 +26,7 @@ SECONDS = 60
 
 Commit = NewType("Commit", str)
 NixHash = NewType("NixHash", str)
+Sha256 = NewType("Sha256", str)
 
 
 class UpdateError(Exception):
@@ -32,13 +34,21 @@ class UpdateError(Exception):
 
 
 @dataclass(frozen=True)
+class Wheel:
+    """A file that pip can install."""
+
+    day: str
+    sha256: Sha256
+
+
+@dataclass(frozen=True)
 class Release:
-    """A version of a tool on PyPI, with the SHA-256 of each file that pip can install."""
+    """A version of a tool on PyPI. `day` is that of its newest file."""
 
     name: str
     version: str
     day: str
-    hashes: tuple[str, ...]
+    hashes: tuple[Sha256, ...]
 
 
 @dataclass(frozen=True)
@@ -52,8 +62,10 @@ class Link:
     target: str
 
 
-@dataclass(frozen=True)
+@dataclass
 class Folder:
+    """It is not frozen, because `content_of` fills it while it reads the archive."""
+
     entries: dict[str, "File | Link | Folder"] = field(default_factory=dict)
 
     def folder(self, name: str) -> "Folder":
@@ -67,10 +79,13 @@ class Folder:
 def read(address: str) -> bytes:
     if not address.startswith("https://"):
         raise UpdateError(f"not an https address: {address}")
-    with urllib.request.urlopen(  # ruff: ignore[suspicious-url-open-usage] https, checked above
-        address, timeout=SECONDS
-    ) as response:
-        return bytes(response.read())
+    try:
+        with urllib.request.urlopen(  # ruff: ignore[suspicious-url-open-usage] https, checked above
+            address, timeout=SECONDS
+        ) as response:
+            return bytes(response.read())
+    except (OSError, http.client.HTTPException) as error:
+        raise UpdateError(f"{address}: {error}") from error
 
 
 def newest_commit() -> Commit:
@@ -98,13 +113,12 @@ def release(name: str, version: str) -> Release:
             raise UpdateError(f"PyPI lists no files for {name} {version}")
     if not wheels:
         raise UpdateError(f"PyPI has nothing to install for {name} {version}")
-    return Release(
-        name, version, min(day for day, _ in wheels), tuple(sorted(sha for _, sha in wheels))
-    )
+    hashes = tuple(sorted(wheel.sha256 for wheel in wheels))
+    return Release(name, version, max(wheel.day for wheel in wheels), hashes)
 
 
-def wheel_from(about: object) -> tuple[str, str] | None:
-    """The day and the SHA-256 of a wheel, or `None` for the source code."""
+def wheel_from(about: object) -> Wheel | None:
+    """`None` for the source code."""
     match about:
         case {"yanked": True, "filename": str(filename)}:
             raise UpdateError(f"its authors withdrew {filename}")
@@ -113,7 +127,7 @@ def wheel_from(about: object) -> tuple[str, str] | None:
             "upload_time": str(time),
             "digests": {"sha256": str(sha256)},
         } if re.fullmatch(r"[0-9a-f]{64}", sha256):
-            return time[:10], sha256
+            return Wheel(time[:10], Sha256(sha256))
         case {"packagetype": "sdist"}:
             return None
         case _:
@@ -127,7 +141,7 @@ def archive_address(commit: Commit) -> str:
 def content_of(archive: Path) -> Folder:
     """What the archive holds, without its outer folder."""
     root = Folder()
-    with tarfile.open(archive) as tar:
+    with tarfile.open(archive, "r:gz") as tar:
         for member in tar:
             _, *parents = member.name.rstrip("/").split("/")
             if not parents:
@@ -141,7 +155,7 @@ def content_of(archive: Path) -> Folder:
             elif member.issym():
                 folder.entries[name] = Link(member.linkname)
             elif (file := tar.extractfile(member)) is not None and member.isfile():
-                folder.entries[name] = File(file.read(), bool(member.mode & 0o100))
+                folder.entries[name] = File(file.read(), executable=bool(member.mode & 0o100))
             else:
                 raise UpdateError(f"the archive has an entry of another kind: {member.name}")
     return root
@@ -179,7 +193,9 @@ def nix_hash(content: Folder) -> NixHash:
 
 
 def requirements(releases: tuple[Release, ...]) -> str:
-    lines = ["# Written by `just update-python-tools`. pip refuses a file with another hash."]
+    lines = [
+        "# Written by `just update-python-tools` of dev-standards. pip refuses files with other hashes."
+    ]
     for one in releases:
         lines.append(f"{one.name}=={one.version} \\")
         lines += [f"    --hash=sha256:{sha256} \\" for sha256 in one.hashes[:-1]]
@@ -199,13 +215,16 @@ def with_commit(nix: str, commit: Commit, content: NixHash) -> str:
     return nix
 
 
-def update(wanted: Commit | None) -> None:
-    commit = wanted or newest_commit()
+def update() -> None:
+    commit = newest_commit()
     releases = tuple(release(name, nix_version(name, commit)) for name in TOOLS)
     with tempfile.TemporaryDirectory() as folder:
         archive = Path(folder) / "nixpkgs.tar.gz"
         archive.write_bytes(read(archive_address(commit)))
-        content = nix_hash(content_of(archive))
+        try:
+            content = nix_hash(content_of(archive))
+        except (EOFError, tarfile.TarError, zlib.error) as error:
+            raise UpdateError(f"the archive of nixpkgs cannot be read: {error}") from error
     nix = with_commit(NIX.read_text(encoding="utf-8"), commit, content)
     REQUIREMENTS.write_text(requirements(releases), encoding="utf-8", newline="\n")
     NIX.write_text(nix, encoding="utf-8", newline="\n")
@@ -215,12 +234,9 @@ def update(wanted: Commit | None) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("commit", nargs="?", help=f"of nixpkgs, or the newest of {BRANCH}")
-    args = parser.parse_args()
     try:
-        update(Commit(args.commit) if args.commit else None)
-    except (UpdateError, OSError, ValueError, tarfile.TarError) as error:
+        update()
+    except (UpdateError, OSError, ValueError) as error:
         print(f"update python tools: {error}", file=sys.stderr)
         return 1
     return 0
