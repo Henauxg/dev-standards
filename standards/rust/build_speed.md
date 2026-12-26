@@ -48,7 +48,7 @@ features that the workspace needs, and make every other crate depend on it.
 [`cargo-hakari`](https://docs.rs/cargo-hakari) writes its list of dependencies.
 
 1. Install the tool with `cargo install cargo-hakari --locked`.
-2. Create the crate `shared_features`, with an empty `src/lib.rs` and these lines at
+2. Create the crate `workspace_hack`, with an empty `src/lib.rs` and these lines at
    the end of its `Cargo.toml`:
 
    ```toml
@@ -65,7 +65,7 @@ features that the workspace needs, and make every other crate depend on it.
    `windows-sys`, and most of the gain is lost.
 
    ```toml
-   hakari-package = "shared_features"
+   hakari-package = "workspace_hack"
    dep-format-version = "4"
    resolver = "3"
    platforms = ["x86_64-pc-windows-msvc"]
@@ -77,7 +77,7 @@ features that the workspace needs, and make every other crate depend on it.
 
    ```toml
    [target.'cfg(not(target_os = "android"))'.dependencies]
-   shared_features = { version = "0.1", path = "../shared_features" }
+   workspace_hack = { version = "0.1", path = "../workspace_hack" }
    ```
 
 5. Name the crate once in each crate, in `lib.rs` or `main.rs`. Otherwise,
@@ -85,24 +85,24 @@ features that the workspace needs, and make every other crate depend on it.
 
    ```rust
    #[cfg(not(target_os = "android"))]
-   use shared_features as _;
+   use workspace_hack as _;
    ```
 
-6. Add these recipes to the `justfile`, and add `check-shared-features` to `check` and
+6. Add these recipes to the `justfile`, and add `check-workspace-hack` to `check` and
    `check-merge`:
 
    ```just
-   # Checks that the crate shared_features is up to date.
-   check-shared-features:
+   # Checks that the crate workspace_hack is up to date.
+   check-workspace-hack:
        cargo hakari generate --diff
        cargo hakari manage-deps --dry-run
 
-   # Updates the crate shared_features after a change to the dependencies.
-   update-shared-features:
+   # Updates the crate workspace_hack after a change to the dependencies.
+   update-workspace-hack:
        cargo hakari generate
    ```
 
-7. Run `just update-shared-features`.
+7. Run `just update-workspace-hack`.
 8. If the project builds for a phone, check that the features of the phone app's
    libraries are the same as before. Compare the output of this command:
 
