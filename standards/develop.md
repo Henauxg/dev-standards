@@ -27,6 +27,12 @@ These rules apply to every change in every project. The project's `AGENTS.md` ad
 - Write a code comment only for information that the code does not show.
 - Do not put private information in the repository: no host names, user names, home paths, emails, tokens or captured agent output. Write test data by hand, with made-up paths, ids and text.
 
+## The user's desktop
+
+- During tests and trials, do not open windows on the user's desktop or take the keyboard, unless the user asks to see the windows. Run the command with [`just run-hidden-window <command>`](just/README.md#hide-the-windows-of-tests). If it cannot hide windows on the current system, ask the user first.
+- Set `SHOW_WINDOW=1` only if the user asks for it, because it shows these windows on their desktop.
+- Never record, capture or watch the user's desktop without asking. Look only at the windows that you opened, and capture the window itself instead of an area of the screen.
+
 ## Commands
 
 - Use the recipes of the project's `justfile`, such as `just check`, instead of the commands they run.

@@ -34,7 +34,7 @@ Two more recipes are used by `merge_loop.py`, the script that the `implementatio
 
 CI runs the remaining tests after the push. If this is not enough for a project, replace these two recipes with ones that check more.
 
-`just fmt` formats the code, and `just update-standard` updates the project's copy of this repository.
+`just fmt` formats the code, and `just update-standard` updates the project's copy of this repository. `just run-hidden-window` [hides the windows of tests](#hide-the-windows-of-tests).
 
 ## Python code
 
@@ -65,6 +65,38 @@ The first run installs the [pinned versions](../python/requirements.txt) of both
 - **Use custom ruff settings:** create a file that starts with `extend = "docs/standards/python/ruff.toml"`, and set `ruff_settings := "ruff.toml"`. An editor that detects this file also reports problems in the files copied from this repository. The recipe excludes them.
 
 `python.just` does not contain any `set` line. If the project does not import `rust.just`, add `set allow-duplicate-variables` and a `windows-shell` setting to its `justfile`.
+
+## Hide the windows of tests
+
+`just run-hidden-window <command>` runs a command without showing its windows, so that the user can keep working while the tests run:
+
+```sh
+just run-hidden-window node ui_tests/run.mjs
+```
+
+It prints the command's output and returns its exit code. When the command ends, or when you stop `just`, it also ends all the programs that the command started.
+
+If a recipe of the project opens windows, call the script in that recipe, so that nobody has to remember it:
+
+```just
+# Tests the interface in real windows.
+test-window:
+    {{ python }} docs/standards/run_hidden_window.py node ui_tests/run.mjs
+```
+
+To see the windows, set `SHOW_WINDOW=1`. They can then take the keyboard.
+
+| System | What the recipe does | With `SHOW_WINDOW=1` |
+| --- | --- | --- |
+| Windows | Runs the command on a separate desktop, created with `CreateDesktop` | Runs the command on the user's desktop |
+| Linux, macOS | Fails without running the command, because it cannot hide windows there yet | Runs the command on the user's desktop |
+
+A separate desktop hides only the windows of the programs that the command starts. Write the tests with these limits in mind:
+
+- **The clipboard is shared with the user.** Do not copy or paste in a test.
+- **A program that already runs opens windows on its own desktop.** For example, a link opens in the user's browser. Give the tested app its own data folder, because an app or a WebView2 that shares one with a running app can use the processes of that app.
+- **Nobody sees a dialog that waits for an answer.** Set a time limit in the tests.
+- **Simulated keyboard and mouse input may not arrive**, for example from `SendInput`. Send the input to the app itself, for example through the DevTools protocol.
 
 ## Adapt them
 
