@@ -1,9 +1,13 @@
 import json
+import os
 import sys
+import time
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Timer
 
-from repos import RepoTest
+from repos import PYTHON, ROOT, RepoTest
 
 SCRIPT = "skills/implementation-status/implementation_status.py"
 WORKFLOW: Mapping[str, str] = {".github/workflows/ci.yml": "on: push\n"}
@@ -235,13 +239,13 @@ class StatusTest(RepoTest):
         shown = self.status("show", "feat/x")
         self.assertIn("**Better x**", shown)
         self.assertNotIn("Better y", shown)
-        last = "1 plan of other sessions: `/implementation-status all`"
+        last = "1 other plan: `/implementation-status all`"
         self.assertEqual(shown.splitlines()[-2:], ["", last])
 
         self.git(self.main, "switch", "-q", "-c", "feat/z")
         self.script(self.main, SCRIPT, "start", "Better z")
         shown = self.status("show", "feat/x")
-        last = "2 plans of other sessions: `/implementation-status all`"
+        last = "2 other plans: `/implementation-status all`"
         self.assertEqual(shown.splitlines()[-1], last)
 
     def test_show_takes_several_branches_in_their_order(self) -> None:
@@ -250,7 +254,7 @@ class StatusTest(RepoTest):
         shown = self.status("show", "feat/y", "feat/x", "feat/y")
         titles = [line for line in shown.splitlines() if line.startswith("**")]
         self.assertEqual(titles, ["**Better y** (`feat/y`)", "**Better x** (`feat/x`)"])
-        self.assertNotIn("other sessions", shown)
+        self.assertNotIn("other plan", shown)
 
     def test_show_names_a_branch_without_a_plan(self) -> None:
         self.two_plans()
@@ -258,18 +262,18 @@ class StatusTest(RepoTest):
         shown = self.status("show", "feat/gone", "feat/x")
         self.assertEqual(shown.splitlines()[0], "No plan is recorded for `feat/gone`.")
         self.assertIn("**Better x**", shown)
-        self.assertIn("1 plan of other sessions", shown)
+        self.assertIn("1 other plan", shown)
 
     def test_show_does_not_count_a_plan_that_ended(self) -> None:
         self.two_plans()
         self.git(self.main, "switch", "-q", "main")
         self.git(self.main, "branch", "-q", "-D", "feat/y")
 
-        self.assertNotIn("other sessions", self.status("show", "feat/x"))
+        self.assertNotIn("other plan", self.status("show", "feat/x"))
         shown = self.status("show", "feat/y")
         self.assertIn("**Better y**", shown)
         self.assertIn("the branch is gone", shown)
-        self.assertIn("1 plan of other sessions", shown)
+        self.assertIn("1 other plan", shown)
 
     def test_a_plan_that_ended_is_not_counted_when_gh_gives_no_answer(self) -> None:
         self.built()
@@ -278,10 +282,10 @@ class StatusTest(RepoTest):
         self.runs([{"workflowName": "CI", "status": "completed", "conclusion": "success"}])
         self.git(self.main, "switch", "-q", "-c", "feat/y")
         self.script(self.main, SCRIPT, "start", "Better y")
-        self.assertNotIn("other sessions", self.status("show", "feat/y"))
+        self.assertNotIn("other plan", self.status("show", "feat/y"))
 
         self.runs(None)
-        self.assertNotIn("other sessions", self.status("show", "feat/y"))
+        self.assertNotIn("other plan", self.status("show", "feat/y"))
 
     def test_the_count_comes_after_what_the_copy_of_the_standards_says(self) -> None:
         self.two_plans()
@@ -289,7 +293,7 @@ class StatusTest(RepoTest):
         self.commit(self.work, {"docs/standards/update.py": said})
 
         shown = self.status("show", "feat/x").splitlines()
-        last = "1 plan of other sessions: `/implementation-status all`"
+        last = "1 other plan: `/implementation-status all`"
         self.assertEqual(shown[-3:], ["a newer version waits", "", last])
 
     def test_a_remote_without_an_answer_is_named_before_the_count(self) -> None:
@@ -298,7 +302,7 @@ class StatusTest(RepoTest):
 
         shown = self.status("show", "feat/x").splitlines()
         self.assertTrue(shown[-3].startswith("The remote gave no answer"), shown)
-        self.assertIn("1 plan of other sessions", shown[-1])
+        self.assertIn("1 other plan", shown[-1])
         self.assertIn("The remote gave no answer", self.status())
 
     def test_a_step_of_its_own_and_one_that_does_not_apply(self) -> None:
@@ -363,6 +367,49 @@ class StatusTest(RepoTest):
         self.status("run", "checks", *self.python("pass"))
         self.assertTrue(self.rows()["Checks"].startswith("✅"), "the failure was on older code")
 
+    def test_a_failure_set_by_hand_outlives_other_commands(self) -> None:
+        self.status("start", "Better x")
+        self.status("set", "checks", "failed", "no window")
+        self.status("run", "checks", *self.python("pass"))
+        self.assertEqual(self.rows()["Checks"], "❌ no window")
+        self.status("set", "checks", "waiting", "the tests run")
+        self.status("run", "checks", *self.python("raise SystemExit(1)"), fails=None)
+        self.assertRegex(self.rows()["Checks"], "^❌ no window; `.*` failed$")
+        self.status("run", "checks", *self.python("raise SystemExit(0)"))
+        self.assertTrue(self.rows()["Checks"].startswith("❌ no window; "))
+
+        self.commit(self.work, {"new": "x\n"})
+        self.status("run", "checks", *self.python("pass"))
+        self.assertTrue(self.rows()["Checks"].startswith("✅"), "the failure was on older code")
+
+    def test_a_failure_set_by_hand_outlives_a_step_said_to_run(self) -> None:
+        self.status("start", "Better x")
+        self.status("set", "checks", "failed", "no window")
+        self.status("set", "checks", "waiting", "the tests run")
+        self.status("run", "checks", *self.python("pass"))
+        self.assertEqual(self.rows()["Checks"], "❌ no window")
+
+        self.status("set", "checks", "done", "the window shows")
+        self.status("run", "checks", *self.python("pass"))
+        self.assertTrue(self.rows()["Checks"].startswith("✅"))
+
+    def test_a_failure_that_an_older_script_saved_outlives_other_commands(self) -> None:
+        self.status("start", "Better x")
+        self.status("set", "checks", "failed", "no window")
+        plan = json.loads(self.record().read_text(encoding="utf-8"))
+        del plan["steps"]["Checks"]["failure"]
+        self.record().write_text(json.dumps(plan), encoding="utf-8")
+
+        self.status("run", "checks", *self.python("pass"))
+        self.assertEqual(self.rows()["Checks"], "❌ no window")
+
+        # An older script drops the failure when it saves the plan, also beside a command.
+        plan = json.loads(self.record().read_text(encoding="utf-8"))
+        del plan["steps"]["Checks"]["failure"]
+        self.record().write_text(json.dumps(plan), encoding="utf-8")
+        self.status("run", "checks", *self.python("print()"))
+        self.assertEqual(self.rows()["Checks"], "❌ no window")
+
     def test_a_run_needs_committed_code(self) -> None:
         self.status("start", "Better x")
         (self.work / "left").write_text("x", encoding="utf-8")
@@ -421,6 +468,7 @@ class StatusTest(RepoTest):
                     {"runs": {"x": "yes"}},
                     {"passed": {"x": 1}},
                     {"limited": 1},
+                    {"failure": 1},
                 )
             ),
         ]
@@ -435,17 +483,111 @@ class StatusTest(RepoTest):
         self.record().write_bytes(b"\xff")
         self.assertIn("feat%2Fx.json holds no plan", self.status(fails=True))
 
-    def test_a_new_plan_clears_one_that_ended(self) -> None:
+    def written_days_ago(self, days: int) -> None:
+        at = time.time() - days * 24 * 3600
+        os.utime(self.record(), (at, at))
+
+    def test_a_new_plan_clears_those_that_ended_long_ago(self) -> None:
+        self.status("start", "Better x")
+        plan = json.loads(self.record().read_text(encoding="utf-8"))
+        log = self.record().with_name("feat%2Fx.checks.log")
+        log.touch()
+        self.git(self.main, "switch", "-q", "-c", "feat/y")
+
+        def kept(*, days: int, ended: bool) -> bool:
+            self.record().write_text(json.dumps({**plan, "ended": ended}), encoding="utf-8")
+            self.written_days_ago(days)
+            self.script(self.main, SCRIPT, "start", "Next")
+            self.assertEqual(self.record().exists(), log.exists())
+            return self.record().exists()
+
+        self.assertTrue(kept(days=29, ended=True))
+        self.assertTrue(kept(days=99, ended=False))
+        self.assertFalse(kept(days=31, ended=True))
+
+    def test_a_plan_that_another_process_reads_is_cleared_after_it(self) -> None:
         self.status("start", "Better x")
         plan = json.loads(self.record().read_text(encoding="utf-8"))
         self.record().write_text(json.dumps({**plan, "ended": True}), encoding="utf-8")
-        log = self.record().with_name("feat%2Fx.checks.log")
-        log.touch()
+        self.written_days_ago(31)
+        self.git(self.main, "switch", "-q", "-c", "feat/y")
+
+        with self.record().open(encoding="utf-8") as reader:
+            # Windows deletes no file that is open.
+            Timer(2, reader.close).start()
+            self.script(self.main, SCRIPT, "start", "Next")
+        self.assertFalse(self.record().exists())
+
+    def test_a_plan_that_an_older_script_deletes_meanwhile_stops_no_start(self) -> None:
+        self.status("start", "Better x")
+        plan = json.loads(self.record().read_text(encoding="utf-8"))
+        self.record().write_text(json.dumps({**plan, "ended": True}), encoding="utf-8")
+        self.git(self.main, "switch", "-q", "-c", "feat/y")
+        # The record goes between the look at the plan and the look at the file's time.
+        with (self.tools / "sitecustomize.py").open("a", encoding="utf-8") as python_start:
+            python_start.write(
+                "stat = Path.stat\n"
+                "def late(self, **options):\n"
+                "    if self.name == 'feat%2Fx.json':\n"
+                "        self.unlink(missing_ok=True)\n"
+                "    return stat(self, **options)\n"
+                "Path.stat = late\n"
+            )
+        self.script(self.main, SCRIPT, "start", "Next")
+
+        self.assertFalse(self.record().exists())
+        self.assertIn("**Next**", self.script(self.main, SCRIPT, "show", "feat/y"))
+
+    def test_a_plan_is_kept_from_its_end_on(self) -> None:
+        self.built()
+        self.git(self.main, "merge", "-q", "--no-ff", "--no-edit", "feat/x")
+        self.git(self.main, "push", "-q")
+        self.runs([{"workflowName": "CI", "status": "completed", "conclusion": "success"}])
+        self.written_days_ago(31)
+        self.status("show", "feat/x")
 
         self.git(self.main, "switch", "-q", "-c", "feat/y")
         self.script(self.main, SCRIPT, "start", "Next")
-        self.assertFalse(self.record().exists())
-        self.assertFalse(log.exists())
+        self.assertIn("**Better x**", self.status("show", "feat/x"))
+
+    def test_commands_at_the_same_time_lose_no_step(self) -> None:
+        self.status("start", "Better x")
+        steps = [f"Step {number}" for number in range(8)]
+        with ThreadPoolExecutor(len(steps)) as pool:
+            list(pool.map(lambda step: self.status("set", step, "done"), steps))
+        self.assertLessEqual(set(steps), set(self.rows()))
+
+        runs = [f"Run {number}" for number in range(8)]
+        with ThreadPoolExecutor(len(runs)) as pool:
+            list(pool.map(lambda step: self.status("run", step, *self.python("pass")), runs))
+        self.assertLessEqual({*steps, *runs}, set(self.rows()))
+
+    def test_the_last_plan_that_ended_stays_the_last(self) -> None:
+        self.two_plans()
+        self.git(self.main, "switch", "-q", "main")
+        self.git(self.main, "worktree", "remove", "--force", str(self.work))
+        self.git(self.main, "branch", "-q", "-D", "feat/x", "feat/y")
+
+        for _ in range(3):
+            self.assertIn("**Better y**", self.script(self.main, SCRIPT))
+
+    def test_show_keeps_what_is_recorded_while_it_asks_for_ci(self) -> None:
+        self.built()
+        self.status("set", "merge", "done", "--commit", self.merged())
+        self.git(self.main, "push", "-q")
+        run = {"workflowName": "CI", "status": "completed", "conclusion": "success"}
+        late = [PYTHON, str(ROOT / SCRIPT), "set", "trial", "done", "went well"]
+        (self.tools / "gh.py").write_text(
+            f"import subprocess\nsubprocess.run({late!r}, cwd={str(self.work)!r}, check=True, "
+            "timeout=60)\n"
+            f"print({json.dumps([run])!r})",
+            encoding="utf-8",
+        )
+        self.status("show", "feat/x")
+
+        self.runs([run])
+        self.assertEqual(self.rows()["trial"], "✅ went well")
+        self.assertTrue(json.loads(self.record().read_text(encoding="utf-8"))["ended"])
 
     def test_a_change_that_git_cannot_compare_needs_a_new_review(self) -> None:
         self.git(self.work, "checkout", "-q", "--orphan", "feat/apart")

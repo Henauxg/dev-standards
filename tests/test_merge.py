@@ -98,6 +98,23 @@ class MergeTest(RepoTest):
         self.assertIn("closed", self.merge(fails=True))
         self.assert_untouched()
 
+    def cannot_record(self, spoil: str) -> None:
+        """Merges, with a command for `sh` that spoils the plan's record during the push."""
+        self.script(self.work, STATUS, "set", "implement", "done", "all")
+        record = self.main / ".git/implement-status/feat%2Fx.json"
+        hook = self.remote / "hooks/post-receive"
+        hook.write_text(f"#!/bin/sh\nrecord='{record.as_posix()}'\n{spoil}\n", encoding="utf-8")
+        hook.chmod(0o755)
+
+        self.assertIn("record the merge: ", self.merge("--unfinished"))
+        self.assertFalse(self.work.exists())
+
+    def test_a_merge_with_a_damaged_record_still_cleans_up(self) -> None:
+        self.cannot_record("echo '{' > \"$record\"")
+
+    def test_a_merge_with_a_record_that_no_one_can_open_still_cleans_up(self) -> None:
+        self.cannot_record('rm "$record"; mkdir "$record"')
+
     def test_a_step_that_is_not_done_stops_it(self) -> None:
         self.script(self.work, STATUS, "set", "implement", "done", "all")
         self.assertIn("Checks: not recorded", self.merge(fails=True))

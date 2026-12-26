@@ -21,7 +21,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
 
   Python scripts do the mechanical steps:
   - `review/scope.py` lists what a review covers: the files, the crates that contain or embed them, and the crates that depend on those crates.
-  - `implementation/merge_loop.py` merges the default branch into a finished branch, runs the checks and calls `merge.py`. If the default branch changes in the meantime, it starts again. It then runs fewer checks if the project has the recipes for that. You can start several at once, and they run one after the other.
+  - `implementation/merge_loop.py` merges the default branch into a finished branch, runs the checks and calls `merge.py`. If the default branch changes in the meantime, it starts again. It then runs fewer checks if the project has the recipes for that. If you accept the open findings of a review, `--accept <review>` merges the branch with them. You can start several at once, and they run one after the other.
   - `implementation/merge.py` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
   - `implementation/repeat_test.py` runs a Rust test many times, alone and alongside other tests, to find out whether it is flaky.
   - `implementation-status/implementation_status.py` runs the checks, records each step and prints the tables, for some branches or for every plan under way.

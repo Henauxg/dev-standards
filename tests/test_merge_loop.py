@@ -208,6 +208,84 @@ class MergeLoopTest(RepoTest):
         self.assertIn("Review: ", self.loop(fails=True))
         self.assertEqual(self.asked(), [])
 
+    def failed_review(self) -> None:
+        """A plan whose review failed, and that lacks nothing else but the checks."""
+        self.built({"code": "new\n"})
+        self.script(self.work, STATUS, "set", "review", "failed", "1 low finding")
+
+    def test_a_review_that_the_user_accepts_does_not_stop_it(self) -> None:
+        self.failed_review()
+        self.assertIn("Review: failed", self.loop(fails=True))
+        self.assert_not_merged()
+
+        self.loop("--accept", "review")
+        self.assertEqual(self.asked(), ["check"])
+        self.assertIn("Better code", self.on_remote())
+        shown = self.script(self.main, STATUS, "show", "feat/x")
+        self.assertRegex(shown, r"✅ \| Review +\| accepted by the user: 1 low finding ")
+
+    def test_an_accepted_review_accepts_no_other_step(self) -> None:
+        self.failed_review()
+        self.script(self.work, STATUS, "set", "review-standard", "failed", "2 findings")
+
+        said = self.loop("--accept", "review", fails=True)
+        self.assertIn("Review standard: failed", said)
+        self.assertNotIn("Review: ", said)
+        self.assertIn("invalid choice", self.loop("--accept", "checks", fails=True))
+        self.assert_not_merged()
+        self.assertEqual(self.asked(), [])
+
+        self.loop("--accept", "review", "--accept", "review-standard")
+        self.assertIn("Better code", self.on_remote())
+
+    def test_an_accepted_review_does_not_hold_for_other_code(self) -> None:
+        self.failed_review()
+        self.just({"check": ["raise SystemExit(1)"]})
+        self.assertIn("`just check` failed", self.loop("--accept", "review", fails=True))
+        self.commit(self.work, {"code": "newer\n"}, "Better code")
+
+        said = self.loop("-F", self.message(), "--accept", "review", fails=True)
+        self.assertIn("Review: one more pass: the code changed since", said)
+        self.assert_not_merged()
+
+    def test_only_a_failed_review_with_its_findings_can_be_accepted(self) -> None:
+        self.failed_review()
+        for state, note, shown in (
+            ("waiting", "pass 2 runs", "pass 2 runs"),
+            ("waiting", "", "waiting without a note"),
+            ("failed", "", "failed without a note"),
+        ):
+            with self.subTest(shown):
+                self.script(self.work, STATUS, "set", "review", state, note)
+                said = self.loop("--accept", "review", fails=True)
+                self.assertIn(f"Review: {shown}", said)
+                self.assertIn("can be accepted", said)
+        self.assert_not_merged()
+
+    def message(self) -> str:
+        file = self.temp / "message"
+        file.write_text("Better code\n", encoding="utf-8")
+        return str(file)
+
+    def test_every_check_ends_a_failure_that_was_set_by_hand(self) -> None:
+        self.built({"code": "new\n"})
+        self.script(self.work, STATUS, "set", "checks", "failed", "no window")
+        self.script(self.work, STATUS, "run", "checks", "--", "just", "check")
+        self.loop()
+
+        self.assertEqual(self.asked(), ["check", "check"])
+        self.assertIn("Better code", self.on_remote())
+
+    def test_a_new_branch_with_the_name_of_a_merged_one_needs_its_own_plan(self) -> None:
+        self.built({"code": "new\n"})
+        self.loop()
+        self.git(self.main, "worktree", "add", "-q", "-b", "feat/x", str(self.work))
+        self.commit(self.work, {"code": "newer\n"}, "Unreviewed")
+
+        self.assertIn("start a plan for the new work", self.loop(fails=True))
+        self.assertEqual(self.asked(), ["check"])
+        self.assertNotIn("Unreviewed", self.on_remote())
+
     def test_a_missing_message_stops_it_before_the_checks(self) -> None:
         self.built({"code": "new\n"})
         self.commit(self.work, {"code": "newer\n"}, "Fix it")

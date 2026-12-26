@@ -22,8 +22,7 @@ Python 3.11 or later, and `gh` to read the CI results. Run it from the project w
 - Without an argument, show the plans that this session works on, including those
   that it gave to another agent. Leave out a plan that ended if you already reported it
   and the session has another plan to show. A plan ended if it is merged and pushed, and
-  its CI passed or the project has no CI. Its record may be gone, because `start`
-  deletes the records of the plans that ended.
+  its CI passed or the project has no CI.
 
 ## 1. Find the branches
 
@@ -72,9 +71,13 @@ it.
   `implementation_status.py set merge done --branch <branch> --commit <commit>`, where
   `<commit>` is the commit on the default branch. If the plan's branch is gone, do this
   before you record the other steps, because the script then uses this commit for them.
-- If a plan of this session is not recorded, record its steps in the same way. The first
-  `set` creates the plan, with the name of its branch as the title. Do not use `start`
-  here, because it deletes the records of the plans that ended.
+- If a plan of this session is not recorded, record it with
+  `implementation_status.py start "<the plan, in a few words>" --branch <branch>`, then
+  record its steps. Do not use `start` for a plan that is under way, because it erases the
+  steps that are recorded. If the record is that of an older plan, which was merged from a
+  branch of the same name, do use `start`.
+- Leave a review that is "accepted by the user" as it is. The user accepted its open
+  findings, and `merge_loop.py` recorded that.
 
 ## 3. Show the table
 
@@ -96,7 +99,7 @@ Run the script again after your last change to the record, and show its output:
 
 ✅ means done successfully. ⏳ means running, waiting or not recorded. ❌ means failed.
 
-If a plan of this conversation is not recorded and `set` fails because its branch is
+If a plan of this conversation is not recorded and `start` fails because its branch is
 gone, create the same table from the conversation, with these rows: Implement, Checks,
 Review, Review standard, Review documentation (only if the documentation was reviewed),
 Merge and CI. Describe each step in a few words. If nothing shows that a step was done,

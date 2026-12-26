@@ -8,6 +8,9 @@
 Without a branch, `show` shows every plan under way, or the last one that ended. So does the script
 without arguments. With branches, it also counts the other plans under way.
 
+`start` replaces the record of an older plan on the same branch. It also deletes the plans that
+ended and whose record was last written more than 30 days ago.
+
 A state is done, waiting, failed, or skip for a step that does not apply. `--branch` names another
 branch than the current one. `set merge done --commit <hash>` names the commit that merged the plan.
 
@@ -25,12 +28,14 @@ import signal
 import subprocess
 import sys
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Generator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import Enum
+from functools import partial
 from pathlib import Path
-from typing import IO
+from typing import IO, TypeVar
 from urllib.parse import quote
 from zlib import crc32
 
@@ -45,11 +50,14 @@ from commands import (  # ruff: ignore[module-import-not-at-top-of-file] the pat
     commit_of,
     holds,
     local,
+    lock,
     main_branch,
     print_utf8,
     uncommitted,
     worktrees,
 )
+
+T = TypeVar("T")
 
 
 class State(Enum):
@@ -69,6 +77,12 @@ REVIEWS = ("Review", "Review standard", REVIEW_DOCUMENTATION)
 RENAMED: Mapping[str, str] = {"review style": "Review standard"}
 SHOWN_LINES = 40
 END_SECONDS = 10
+# How long to wait for the lock on the records. A process holds it only for a moment.
+WAIT_SECONDS = 30
+# How long Windows may refuse a file that another process has open.
+REFUSED_SECONDS = 5
+# How long an ended plan stays recorded.
+KEPT = timedelta(days=30)
 
 
 # The records
@@ -107,6 +121,9 @@ class Step:
     commit: Commit
     # `None` for a step that was set by hand.
     ran: Ran | None = None
+    # The note of a failure set by hand on this code. Among the commands, only one that covers the
+    # whole step ends it.
+    failure: str | None = None
 
 
 @dataclass(frozen=True)
@@ -130,7 +147,11 @@ def step_from(about: object) -> Step:
                 str(line): Commit(text_from(at)) for line, at in items(more.get("passed", {}))
             }
             ran = Ran(runs, passed, limited=bool_from(more.get("limited", False)))
-            return Step(State(state), note, Commit(commit), ran if runs else None)
+            # An older copy of this script saves no `failure`. A failed step without a failed
+            # command was then set by hand.
+            by_hand = note if State(state) is State.FAILED and all(runs.values()) else None
+            failure = text_from(more["failure"]) if "failure" in more else by_hand
+            return Step(State(state), note, Commit(commit), ran if runs else None, failure)
         case _:
             raise ValueError("a step lacks its state, its note or its commit")
 
@@ -186,12 +207,14 @@ def step_record(step: Step) -> dict[str, object]:
     ran = step.ran
     more = {} if ran is None else {"runs": ran.runs, "passed": ran.passed}
     limited = {"limited": True} if ran is not None and ran.limited else {}
+    failure = {} if step.failure is None else {"failure": step.failure}
     return {
         "state": step.state.value,
         "note": step.note,
         "commit": step.commit,
         **more,
         **limited,
+        **failure,
     }
 
 
@@ -206,9 +229,40 @@ def plan_record(plan: Plan) -> dict[str, object]:
     }
 
 
+@contextmanager
+def alone() -> Generator[None]:
+    """Holds the lock on the records, so that no other process changes them.
+
+    Read a record inside this block before you change it. Otherwise you may overwrite what another
+    session just recorded."""
+    folder().mkdir(exist_ok=True)
+    with (folder() / "records.lock").open("ab", buffering=0) as file:
+        until = time.monotonic() + WAIT_SECONDS
+        while not lock(file, "Recording without a lock"):
+            if time.monotonic() > until:
+                raise Stop(f"another process keeps {file.name} locked: nothing was recorded")
+            time.sleep(0.05)
+        yield
+
+
+def patiently(access: Callable[[], T]) -> T:
+    """Tries again for a few seconds while Windows refuses the access.
+
+    Windows refuses to read a file while it is replaced, and to replace or delete it while it is
+    read."""
+    until = time.monotonic() + REFUSED_SECONDS
+    while True:
+        try:
+            return access()
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() > until:
+                raise
+        time.sleep(0.02)
+
+
 def read(path: Path) -> Plan | None:
     try:
-        return plan_from(json.loads(path.read_text(encoding="utf-8")))
+        return plan_from(json.loads(patiently(lambda: path.read_text(encoding="utf-8"))))
     except FileNotFoundError:
         return None
     except ValueError as error:
@@ -227,12 +281,12 @@ def plan_of(branch: Branch) -> Plan:
 
 
 def write(plan: Plan) -> None:
+    """Call it inside `alone`, and read the plan that you change in the same block."""
     path = record_path(plan.branch)
-    path.parent.mkdir(exist_ok=True)
     # Another worktree's session may read it meanwhile.
     new = path.with_suffix(f".{os.getpid()}.new")
     new.write_text(json.dumps(plan_record(plan), indent=2, ensure_ascii=False), encoding="utf-8")
-    new.replace(path)
+    patiently(lambda: new.replace(path))
 
 
 def plans() -> list[Plan]:
@@ -252,13 +306,24 @@ def new_plan(branch: Branch, title: str) -> Plan:
     return Plan(title, branch, start, now())
 
 
+def written_before(path: Path, at: float) -> bool:
+    """False if the file is gone: an older copy of this script deletes it without the lock."""
+    try:
+        return path.stat().st_mtime < at
+    except FileNotFoundError:
+        return False
+
+
 def start(branch: Branch, title: str) -> None:
-    for plan in plans():
-        if plan.ended:
-            record_path(plan.branch).unlink(missing_ok=True)
-            for log in folder().glob(f"{quote(plan.branch, safe='')}.*.log"):
-                log.unlink(missing_ok=True)
-    write(new_plan(branch, title))
+    oldest = time.time() - KEPT.total_seconds()
+    with alone():
+        for plan in plans():
+            # The file was written when the plan ended, which can be long after its last step.
+            if plan.ended and written_before(record_path(plan.branch), oldest):
+                logs = folder().glob(f"{quote(plan.branch, safe='')}.*.log")
+                for file in (record_path(plan.branch), *logs):
+                    patiently(partial(file.unlink, missing_ok=True))
+        write(new_plan(branch, title))
 
 
 def step_name(step: str) -> str:
@@ -267,11 +332,17 @@ def step_name(step: str) -> str:
     return known.get(step.lower().replace("-", " "), step)
 
 
-def run_watched(
-    command: list[str], output: IO[str], give_up: Callable[[], bool], every: float
-) -> int | None:
-    """The command's exit code, or `None` once `give_up`, asked every so many seconds, ended it."""
-    # No time limit but `give_up`: only whoever runs the checks knows how long they take. In a
+@dataclass(frozen=True)
+class Watch:
+    """Ends a command early once `give_up`, asked every so many seconds, says so."""
+
+    give_up: Callable[[], bool]
+    every: float
+
+
+def run_watched(command: list[str], output: IO[str], watch: Watch) -> int | None:
+    """The command's exit code, or `None` once `watch` ended it."""
+    # No time limit but `watch`: only whoever runs the checks knows how long they take. In a
     # session of its own, so that its end is also that of what it started.
     apart = os.name != "nt"
     running = subprocess.Popen(
@@ -280,9 +351,9 @@ def run_watched(
     try:
         while True:
             try:
-                return running.wait(every)
+                return running.wait(watch.every)
             except subprocess.TimeoutExpired:
-                if give_up():
+                if watch.give_up():
                     end(running)
                     return None
     finally:
@@ -317,14 +388,15 @@ def run_step(
     branch: Branch,
     step: str,
     command: list[str],
-    give_up: Callable[[], bool] | None = None,
-    every: float = 60,
+    watch: Watch | None = None,
+    *,
+    covers_all: bool = False,
 ) -> int | None:
     """Runs the command and records whether it passed. A step may take several commands, each in a
     run of its own: it is done once the last run of each passed on the same code.
 
-    With `give_up`, asked every so many seconds, the command may end early: the answer is then
-    `None`, and nothing is recorded."""
+    With a `watch`, the command may end early: the answer is then `None`, and nothing is recorded.
+    When a command that `covers_all` of the step passes, it also ends a failure set by hand."""
     if uncommitted(Path.cwd()):
         raise Stop("commit first: a result belongs to a commit, and there are uncommitted files")
     name, commit = step_name(step), commit_of("HEAD")
@@ -337,21 +409,23 @@ def run_step(
     started = time.monotonic()
     with log.open("w", encoding="utf-8") as output:
         try:
-            if give_up is None:
+            if watch is None:
                 # No time limit: only whoever runs the checks knows how long they take.
                 code = subprocess.run(
                     command, check=False, stdout=output, stderr=subprocess.STDOUT
                 ).returncode
             else:
-                code = run_watched(command, output, give_up, every)
+                code = run_watched(command, output, watch)
         except FileNotFoundError as error:
             raise Stop(f"{command[0]} is not installed") from error
     if code is None:
         return None
     seconds = time.monotonic() - started
 
-    plan = recorded(branch) or new_plan(branch, branch)
-    write(replace(plan.with_step(name, after_run(plan, name, line, commit, code)), changed=now()))
+    with alone():
+        plan = recorded(branch) or new_plan(branch, branch)
+        after = after_run(plan.steps.get(name), line, commit, code, covers_all=covers_all)
+        write(replace(plan.with_step(name, after), changed=now()))
 
     print(f"{'passed' if code == 0 else f'failed, exit code {code}'} in {seconds:.0f} s: {line}")
     if code != 0:
@@ -361,36 +435,73 @@ def run_step(
     return 0 if code == 0 else 1
 
 
-def after_run(plan: Plan, name: str, line: str, commit: Commit, code: int) -> Step:
+def after_run(
+    before: Step | None, line: str, commit: Commit, code: int, *, covers_all: bool
+) -> Step:
     """The step once this command ended with this code."""
-    before = plan.steps.get(name)
     ran = before.ran if before is not None else None
     same_code = before is not None and same_tree(before.commit, commit)
     runs = {**(ran.runs if ran is not None and same_code else {}), line: code == 0}
+    failure = before.failure if before is not None and same_code else None
+    if covers_all and code == 0:
+        failure = None
     # A failure forgets where every command passed.
     older = ran.passed if ran is not None else {}
-    now_ran = Ran(runs, {**older, line: commit} if code == 0 else {})
-    if failed := [f"`{one}`" for one, went_well in runs.items() if not went_well]:
-        return Step(State.FAILED, f"{', '.join(failed)} failed", commit, now_ran)
+    now_ran = Ran(runs, {**older, line: commit} if code == 0 and failure is None else {})
+    failed = [f"`{one}`" for one, went_well in runs.items() if not went_well]
+    if failed or failure is not None:
+        said = [failure or "", f"{', '.join(failed)} failed" if failed else ""]
+        note = "; ".join(one for one in said if one != "")
+        return Step(State.FAILED, note, commit, now_ran, failure)
     note = f"`{line}` passed" if len(runs) == 1 else f"{len(runs)} commands passed"
     return Step(State.DONE, note, commit, now_ran)
 
 
 def limit_checks(branch: Branch, note: str) -> None:
     """Says that the checks which just passed are enough, though they are not all of them."""
-    plan = plan_of(branch)
-    checks = plan.steps["Checks"]
-    if checks.ran is None:
-        raise Stop("the checks were set by hand, and ran no command")
-    limited = replace(checks, note=note, ran=replace(checks.ran, limited=True))
-    write(plan.with_step("Checks", limited))
+    with alone():
+        plan = plan_of(branch)
+        checks = plan.steps["Checks"]
+        if checks.ran is None:
+            raise Stop("the checks were set by hand, and ran no command")
+        limited = replace(checks, note=note, ran=replace(checks.ran, limited=True))
+        write(plan.with_step("Checks", limited))
+
+
+def accept(branch: Branch, step: str, main: str) -> None:
+    """Records that the user accepts a failed review as it is, with the findings in its note.
+
+    Changes nothing if the review is already done or skipped, for example because it was accepted
+    before."""
+    name = step_name(step)
+    with alone():
+        plan = plan_of(branch)
+        row = step_row(plan, place_of(plan, main), name)
+        if row.state in (State.DONE, State.SKIP):
+            return
+        if row.state is not State.FAILED or row.note == "":
+            said = row.note or f"{row.state.value} without a note"
+            raise Stop(
+                f"{name}: {said}\nOnly a review of the current code "
+                "that is recorded as failed, with its open findings as the note, can be accepted"
+            )
+        note = f"accepted by the user: {row.note}"
+        accepted = replace(plan.steps[name], state=State.DONE, note=note, failure=None)
+        write(replace(plan.with_step(name, accepted), changed=now()))
 
 
 def set_step(branch: Branch, step: str, state: State, note: str, commit: str | None) -> None:
-    plan = recorded(branch) or new_plan(branch, branch)
     name = step_name(step)
     if name == "Merge" and state is State.DONE and commit is None:
         raise Stop("a merge that is done needs --commit, the commit that holds the plan")
+    with alone():
+        plan = recorded(branch) or new_plan(branch, branch)
+        changed = set_by_hand(plan, name, state, note, commit)
+        write(replace(plan.with_step(name, changed), changed=now(), ended=False))
+
+
+def set_by_hand(plan: Plan, name: str, state: State, note: str, commit: str | None) -> Step:
+    branch = plan.branch
     at = commit or f"refs/heads/{branch}"
     found = commit_of(at)
     if found is None:
@@ -399,12 +510,13 @@ def set_step(branch: Branch, step: str, state: State, note: str, commit: str | N
             raise Stop(f"there is no commit {at}")
         found = plan.steps["Merge"].commit
     before = plan.steps.get(name)
-    if state is State.WAITING and before is not None and before.ran is not None:
-        # Keep the results of the commands, and the commit that they ran on.
-        changed = replace(before, state=state, note=note)
-    else:
-        changed = Step(state, note, found)
-    write(replace(plan.with_step(name, changed), changed=now(), ended=False))
+    if state is State.WAITING and before is not None:
+        if before.ran is not None:
+            # Keep the results of the commands, and the commit that they ran on.
+            return replace(before, state=state, note=note)
+        failure = before.failure if same_tree(before.commit, found) else None
+        return Step(state, note, found, failure=failure)
+    return Step(state, note, found, failure=note if state is State.FAILED else None)
 
 
 # What git and CI say now
@@ -618,6 +730,12 @@ def shown_of(plan: Plan, main: str) -> Shown:
 
 def unfinished(plan: Plan) -> list[str]:
     """What the plan still lacks before a merge, a step and its note each."""
+    merged = plan.steps.get("Merge")
+    if merged is not None and merged.state is State.DONE:
+        # The branch is a new one of the same name: nothing was recorded about its code.
+        return [
+            f"Merge: this plan was merged as {merged.commit[:8]}: start a plan for the new work"
+        ]
     found = shown_of(plan, main_branch())
     left = [
         row for row in found.rows if row.state is not State.DONE and row.step not in ("Merge", "CI")
@@ -660,7 +778,10 @@ def shown_now(plan: Plan, main: str) -> Shown:
     """What to show of the plan. Records whether it ended."""
     found = shown_of(plan, main)
     if found.ended != plan.ended:
-        write(replace(plan, ended=found.ended))
+        with alone():
+            # Another session may have changed it since: the next `show` looks at that.
+            if recorded(plan.branch) == plan:
+                write(replace(plan, ended=found.ended))
     return found
 
 
@@ -697,7 +818,7 @@ def others_line(known: list[Plan], main: str, branches: list[Branch]) -> str | N
     count = sum(not shown_now(plan, main).ended for plan in others)
     if count == 0:
         return None
-    return f"{count} plan{'s' if count > 1 else ''} of other sessions: `/implementation-status all`"
+    return f"{count} other plan{'s' if count > 1 else ''}: `/implementation-status all`"
 
 
 def show(branches: list[Branch]) -> str:
@@ -756,7 +877,9 @@ def main() -> int:
         metavar="branch",
         help="a branch whose plan to show (default: every plan under way)",
     )
-    starts = commands.add_parser("start", help="start a plan on the branch")
+    starts = commands.add_parser(
+        "start", help="start a plan on the branch, and erase what was recorded for it"
+    )
     starts.add_argument("title")
     runs = commands.add_parser("run", help="run a step's command, and record how it went")
     runs.add_argument("step")

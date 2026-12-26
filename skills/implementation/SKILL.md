@@ -56,8 +56,13 @@ implementation_status.py set merge waiting "waits for your answer"
   one, because the script cannot tell such a change from the later review's fixes.
 - Run each check command with a separate `run`, so that the table shows the
   results. Use `set checks done` only for a known failure (step 5), such as
-  `implementation_status.py set checks done "1 known failure: <test>"`, or to record
-  checks that already passed without `run`.
+  `implementation_status.py set checks done "1 known failure: <test>"`, to record
+  checks that already passed without `run`, or to end a failure that you recorded by
+  hand, once every check passes. `merge_loop.py` does not run the checks again on that
+  code.
+- A failure recorded with `set checks failed` stays until the code changes, until every
+  check passes in `merge_loop.py`, or until you record the checks as `done`. A command
+  that passes with `run` does not end it, even `just check`.
 - The states are `done`, `waiting`, `failed`, and `skip` for a step that does not
   apply. Use `waiting` for a step that is running, and `waiting` or `failed` for a
   step that is only partly done.
@@ -182,6 +187,22 @@ these conditions are met:
 
 If a condition is not met, tell the user which one, and ask as you would without
 `auto`.
+
+If a review is recorded as `failed`, say in the question what remains: each open finding,
+or the fix that was not reviewed. If the user accepts it, pass `--accept` with `review`,
+`review-standard` or `review-documentation` to `merge_loop.py`:
+`merge_loop.py <branch> --accept review`.
+
+- Only the user can accept findings. `auto` does not accept any, and an earlier agreement
+  does not cover findings that the user has not seen.
+- Before you ask, make sure that the note of the review says what remains, because the
+  table then shows it. For example, `implementation_status.py set review failed "1 low
+  finding: typo in the help text"` becomes "accepted by the user: 1 low finding: typo in
+  the help text".
+- The script accepts only the review that you name. Every other step must be done. To
+  accept several reviews, repeat `--accept`.
+- If you change the code afterwards, run the review again, and ask the user about any
+  finding that it leaves open.
 
 Run `merge_loop.py <branch>` from the main checkout. It merges the default branch
 into the branch and runs the necessary checks. Then it squash-merges the branch,
