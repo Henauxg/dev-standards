@@ -7,7 +7,7 @@ These rules apply to projects whose tests or trials open windows. Such windows c
 On Windows, [run_hidden_window.py](run_hidden_window.py) runs a command without showing its windows, so that the user can keep working while the tests run. It cannot hide windows on Linux and macOS yet.
 
 ```sh
-python docs/standards/window_tests/run_hidden_window.py deno run --no-prompt --allow-run=my_app ui_tests/run.ts
+python docs/standards/window_tests/run_hidden_window.py deno run --no-prompt --allow-run=target/debug/my_app ui_tests/run.ts
 ```
 
 The script requires Python 3.11 or later. It prints the command's output and returns its exit code. It also ends all the hidden programs that the command started, as soon as one of these ends:
@@ -30,7 +30,7 @@ If a recipe of the project opens windows, call the script in that recipe or in i
 ```just
 # Tests the interface in real windows.
 test-window *options:
-    {{ python }} docs/standards/window_tests/run_hidden_window.py deno run --no-prompt --allow-run=my_app ui_tests/run.ts {{ options }}
+    {{ python }} docs/standards/window_tests/run_hidden_window.py deno run --no-prompt --allow-run=target/debug/my_app ui_tests/run.ts {{ options }}
 ```
 
 Stop such a recipe with Ctrl+C. If only `just` is killed, the shell of the recipe keeps running, so the hidden programs keep running until the tests end.

@@ -5,8 +5,8 @@ These rules apply to scripts, command-line programs and tests. They do not cover
 | Rule | Checked by |
 | --- | --- |
 | [1. Use Deno, not Node](#1-use-deno-not-node) | review |
-| [2. Write TypeScript, not JavaScript](#2-write-typescript-not-javascript) | `deno check` for the types; review for the language |
-| [3. Format, lint and check with Deno](#3-format-lint-and-check-with-deno) | `just check-ts`; review for the reasons |
+| [2. Write TypeScript, not JavaScript](#2-write-typescript-not-javascript) | `just check-ts` for the types; review for the language |
+| [3. Format, lint and check with Deno](#3-format-lint-and-check-with-deno) | `just check-ts`; review for the reason of each ignored rule |
 | [4. Give only the permissions that a program needs](#4-give-only-the-permissions-that-a-program-needs) | review |
 | [5. Avoid packages, and pin those you use](#5-avoid-packages-and-pin-those-you-use) | `just check-ts` for the lock file; review |
 | [6. Start other programs without a shell](#6-start-other-programs-without-a-shell) | review |
@@ -21,7 +21,7 @@ Run the code with [Deno](https://docs.deno.com/runtime/) 2.9 or later. It runs T
 
 ## 2. Write TypeScript, not JavaScript
 
-Deno checks the types of a `.ts` file, but by default it does not check those of a `.js` or `.mjs` file.
+`deno check` checks the types of a `.ts` file, but by default it does not check those of a `.js` or `.mjs` file. `deno run` does not check any types.
 
 - Write every script, program and test in a `.ts` file. Only the code of a web page or a web view can be JavaScript.
 - Use `unknown` instead of `any` for a value of unknown type, such as the result of `JSON.parse`, and check it before you use it.
@@ -59,7 +59,8 @@ report:
 - Do not use `-A` or `--allow-all`. If a program cannot work without it, give the reason in a comment.
 - Limit `--allow-write` to the folders that the program writes in, and `--allow-net` to the hosts that it uses. Give tests `--allow-net=127.0.0.1`. They can then neither reach another computer nor listen on `0.0.0.0`.
 - Add `--no-prompt`. Without it, Deno waits for an answer in a terminal if a permission is missing.
-- `--allow-run` lets a program do everything that the user can do, because Deno does not limit the programs that it starts. Give it only to code that needs it. A list of programs, such as `--allow-run=git`, is safer. With a list, Deno refuses to start any program while an environment variable such as `LD_LIBRARY_PATH` is set. If this happens, pass `env: { LD_LIBRARY_PATH: "" }` to `Deno.Command` instead of removing the list.
+- `--allow-run` lets a program do everything that the user can do, because Deno does not limit the programs that it starts. Give it only to code that needs it, and prefer a list of programs, such as `--allow-run=git`.
+- With such a list, Deno refuses to start any program while an environment variable such as `LD_LIBRARY_PATH` is set. If this happens, pass `env: { LD_LIBRARY_PATH: "" }` to `Deno.Command` instead of removing the list.
 - Write the permissions in the command, not under `permissions` in `deno.json`. Deno 2.9 prints a warning that this setting is experimental.
 
 ## 5. Avoid packages, and pin those you use
@@ -68,7 +69,7 @@ report:
 - Otherwise, prefer the [standard library](https://jsr.io/@std) of Deno, then another package of JSR or npm. Ask the user before you add a package from outside the standard library.
 - Add a package with `deno add`, such as `deno add jsr:@std/csv` or `deno add npm:<name>`. This writes it under `imports` in `deno.json`. Do not import code from an `https:` address.
 - Commit `deno.lock`, which contains the version and the hash of each package. `just check-ts` fails if it is missing or out of date.
-- Deno does not run the install scripts of npm packages. If a package needs its script, allow that package only, with `--allow-scripts=npm:<name>`, and set `"nodeModulesDir": "auto"` in `deno.json`.
+- Deno does not run the install scripts of npm packages. If a package needs its script, set `"nodeModulesDir": "auto"` in `deno.json`, and run `deno install --allow-scripts=npm:<name>` to allow that package only. Without the setting, Deno skips the script without a warning.
 - Deno does not install a version that is less than a day old. Do not turn this off with `minimumDependencyAge`.
 
 ## 6. Start other programs without a shell

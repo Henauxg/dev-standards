@@ -49,14 +49,15 @@ The TypeScript standard is `README.md` in the `typescript/` folder next to them.
   Python standard's `ruff.toml` excludes by name.
 - TypeScript code: the scripts, programs and tests, including those in JavaScript, which
   the standard does not allow. Also `deno.json` or `deno.jsonc`, `deno.lock`, and the
-  commands in the `justfile` that run Deno. Leave out the code that runs in a web page or
-  in the web view of an app.
+  commands in the `justfile` that run Deno or Node. Leave out the code that runs in a web
+  page or in the web view of an app.
 - When you review changes, judge only the changed lines and the items they belong to.
   Use the surrounding code as context, but do not report violations in it. When you
   review a path, judge all of its code.
 - Accept a deviation that the code already justifies, with
-  `#[expect(lint, reason = "...")]`, `# ruff: ignore[rule] reason` or a comment that
-  explains the decision. Check that the reason is valid.
+  `#[expect(lint, reason = "...")]`, `# ruff: ignore[rule] reason`,
+  `// deno-lint-ignore rule -- reason` or a comment that explains the decision. Check
+  that the reason is valid.
 
 ## 1. Read the standard
 
@@ -216,6 +217,6 @@ At the end, ask the user about each one, and give your recommendation.
 
 - the passes you ran and the fixes made in each one (file and line, rule);
 - what remains, and why;
-- the commands you ran and their results: formatting, Clippy, `cargo check`,
-  `cargo test`, and for Python `ruff`, `ty` and the tests, and for TypeScript
-  `just check-ts` and the tests.
+- the commands you ran and their results. For Rust: formatting, Clippy, `cargo check` and
+  `cargo test`. For Python: `ruff`, `ty` and the tests. For TypeScript: `just check-ts`
+  and the tests.
