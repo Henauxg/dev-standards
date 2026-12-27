@@ -386,7 +386,8 @@ class UpdateTest(RepoTest):
     def test_an_own_clippy_recipe_that_skips_the_helper_crate_is_named(self) -> None:
         self.commit(self.source, {"standards/rust/workspace_hack.py": ""})
         self.update()
-        self.commit(self.folder, {"Cargo.toml": "[workspace]\n", "justfile": "clippy:\n"})
+        crates = {f"{name}/Cargo.toml": "[package]\n" for name in ("a", "b")}
+        self.commit(self.folder, {**crates, "Cargo.toml": "[workspace]\n", "justfile": "clippy:\n"})
         self.assertEqual(self.update("--check"), "", "the helper crate is optional")
         self.commit(self.folder, {".config/hakari.toml": "", "justfile": "clippy := 'x'\n"})
         self.assertNotIn("check-workspace-hack", self.update("--check"))

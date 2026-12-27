@@ -8,7 +8,7 @@ most when several sessions build at the same time, each in a worktree of its own
 | Link with `rust-lld`, the linker that comes with Rust | every project, on Windows | faster rebuilds after a small change |
 | Reduce the debug info | every project | a smaller `target` |
 | [Install `sccache`](#reuse-the-compiled-libraries-in-every-worktree) | every computer with several worktrees | a faster first build of a new worktree |
-| [Unify the features](#unify-the-features-in-a-workspace) | a workspace that still compiles many libraries again | faster builds of one crate after a build of the whole workspace |
+| [Unify the features](#unify-the-features-in-a-workspace) | a workspace of several crates, if `sccache` is not enough | faster builds of one crate after a build of the whole workspace |
 | [Do not optimize the libraries for the tests](#optimize-less-for-the-tests) | a project that optimizes its libraries in development builds | a faster first build of the tests |
 | [Link a large library dynamically](#link-a-large-library-dynamically) | a program with a very large library, such as Bevy | faster rebuilds of the program after a small change |
 
@@ -59,18 +59,23 @@ need. `cargo test -p <crate>` and `cargo test --workspace` can therefore need
 different features of the same library. Cargo then compiles this library twice. It
 also compiles every library that depends on it twice.
 
-[Install `sccache`](#reuse-the-compiled-libraries-in-every-worktree) first. It keeps both
-versions of most of these libraries, so they are not compiled again.
+[Install `sccache`](#reuse-the-compiled-libraries-in-every-worktree) first. Cargo still
+needs both versions, but `sccache` keeps most of them in its cache. Each version is then
+compiled only once, and the other worktrees take it from the cache.
 
 A helper crate, `workspace_hack`, avoids the second version. It contains no code. It
 depends on these libraries, with all the features that the workspace needs, and every
 other crate depends on it. [`cargo-hakari`](https://docs.rs/cargo-hakari) generates its
-dependency list. The helper crate is optional, because it has to be kept up to date. Add
-it only in one of these cases:
+dependency list. The helper crate also makes `target` smaller, which `sccache` does not do.
 
-- The project does not use `sccache`.
-- With `sccache`, a build of one crate after a build of the whole workspace still takes
-  long because of the libraries.
+The helper crate is optional, because it has to be kept up to date. Add it only if the
+workspace has several crates, and in one of these cases:
+
+- The people who work on the project do not use `sccache`.
+- In a new worktree, a build of one crate after a build of the whole workspace still takes
+  long because of the libraries, although `sccache` already has them in its cache.
+
+A project that already has the helper crate can keep it.
 
 To use the helper crate:
 
@@ -196,8 +201,8 @@ run-fast:
 ## What to expect
 
 In a large workspace, the shared settings and the helper crate together can halve the
-time of a full build and the size of `target`. After a full build, a build of one crate
-takes seconds instead of minutes, because Cargo reuses the libraries.
+time of a full build and the size of `target`. With the helper crate, a build of one crate
+after a full build takes seconds instead of minutes, because Cargo reuses the libraries.
 
 How much time `sccache` saves in a new worktree depends on the project. It does not speed
 up linking or some C and C++ libraries. In a development build, it does not cache the
