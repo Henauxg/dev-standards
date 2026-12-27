@@ -7,9 +7,12 @@
  * The target is what `/review` takes: nothing for the current branch, with what is not committed; a
  * pull request's number or URL; a path, for all of its files; a branch; or a range, such as `a..b`.
  *
- * A crate also counts when it embeds a file under review, with `include_str!` and the like. What
- * stays unseen: files that git ignores, and what a crate meets only as it runs or in its build
- * script, such as a file it opens, a program it starts or a message it receives.
+ * A crate also counts when it embeds a file under review, with `include_str!` and the like. The
+ * script does not find files that git ignores. It also does not find what a crate only uses when it
+ * runs or in its build script, such as a file it opens, a program it starts or a message it receives.
+ *
+ * It needs every permission, because Deno does not limit the programs that it starts, such as
+ * git and cargo.
  */
 
 import { existsSync } from "node:fs";
@@ -22,6 +25,7 @@ import {
   commitOf,
   decode,
   isMissing,
+  isRecord,
   mainBranch,
   messageOf,
   need,
@@ -179,10 +183,6 @@ async function ofPullRequest(number: string, root: string): Promise<Target> {
   await need(["git", "fetch", "-q", "origin", `pull/${number}/head`]);
   const head = await need(["git", "rev-parse", "FETCH_HEAD"]) as Commit;
   return between(`Pull request ${number}, ${about.title}`, await common(main, head), head, root);
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 async function changedFiles(root: string, commits: readonly Commit[]): Promise<ReviewedFile[]> {

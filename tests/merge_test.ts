@@ -296,7 +296,7 @@ test("a change made in the main checkout during the push is kept", async (projec
   assert.equal(await project.git(project.main, "log", "--format=%s"), "change");
 });
 
-test("a branch that the first folder cannot leave stays", async (project) => {
+test("a branch that the main checkout cannot leave stays", async (project) => {
   await project.git(project.main, "worktree", "remove", project.work);
   await project.git(project.main, "switch", "-q", "feat/x");
   const trunk = join(project.path, "trunk");
@@ -562,10 +562,13 @@ test("a worktree with a large build folder has time to go", async (project) => {
     Object.defineProperty(Deno, "Command", { value: RecordedCommand });`;
   assertIncludes(await project.run(project.main, ...await preloading(project, code)), REMOVED);
 
-  const recorded: [string, number][] = (await Deno.readTextFile(file)).trim().split("\n")
-    .map((line) => JSON.parse(line));
-  const limitOf = (start: string): number | undefined =>
-    recorded.find(([command]) => command.startsWith(start))?.[1];
+  const recorded = (await Deno.readTextFile(file)).trim().split("\n").map((line) => {
+    const entry: unknown = JSON.parse(line);
+    assert(Array.isArray(entry) && typeof entry[0] === "string", line);
+    return { command: entry[0], limit: entry[1] as unknown };
+  });
+  const limitOf = (start: string): unknown =>
+    recorded.find(({ command }) => command.startsWith(start))?.limit;
   assert.equal(limitOf("git fetch"), 1 * MINUTES);
   assert.equal(limitOf("git push"), 10 * MINUTES);
   assert.equal(limitOf(`git worktree remove ${project.work}`), 10 * MINUTES);

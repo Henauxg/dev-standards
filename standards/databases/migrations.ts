@@ -14,7 +14,8 @@
  * uv installs sqlfluff when there is a new migration, unless `SQL_TOOLS` names the folder that has
  * it.
  *
- * It needs git and Deno 2.9 or later. It imports no other file, because projects copy it without the
+ * It needs git and Deno 2.9 or later. It needs every permission, because Deno does not limit the
+ * programs that it starts, such as git. It imports no other file, because projects copy it without the
  * skills. SPDX-License-Identifier: MIT
  */
 

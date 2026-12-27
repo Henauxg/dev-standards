@@ -3,6 +3,8 @@
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 
+import { isRecord } from "../skills/shared/commands.ts";
+
 export const ROOT = join(import.meta.dirname ?? "", "..");
 export const PROGRAMS = join(ROOT, "tests/programs");
 export const ON_WINDOWS = Deno.build.os === "windows";
@@ -170,6 +172,12 @@ export async function write(folder: string, files: Files): Promise<void> {
     await Deno.mkdir(dirname(join(folder, path)), { recursive: true });
     await Deno.writeTextFile(join(folder, path), text);
   }
+}
+
+/** The fields of a part of what `JSON.parse` gives. */
+export function fields(value: unknown): Readonly<Record<string, unknown>> {
+  assert(isRecord(value), `${JSON.stringify(value)} is no object`);
+  return value;
 }
 
 /** Fails with both texts when `text` lacks `part`. */

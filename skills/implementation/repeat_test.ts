@@ -11,13 +11,25 @@
  * removes at the end: a failure there is no fault of the branch. It builds everything again.
  *
  * It ends with 0 when every run passed, with 1 when one failed, and with 2 when it could not run.
+ *
+ * It needs every permission, because Deno does not limit the programs that it starts, such as
+ * git and cargo.
  */
 
 import { Buffer } from "node:buffer";
 import { basename, dirname, normalize } from "node:path";
 import { parseArgs } from "node:util";
 
-import { ask, decode, isMissing, mainBranch, messageOf, need, Stop } from "../shared/commands.ts";
+import {
+  ask,
+  decode,
+  isMissing,
+  isRecord,
+  mainBranch,
+  messageOf,
+  need,
+  Stop,
+} from "../shared/commands.ts";
 import { onSignals } from "../shared/signals.ts";
 
 const USAGE = `usage: repeat_test.ts <crate> <test> [--times N] [--main] [-- <cargo's arguments>]
@@ -126,10 +138,6 @@ function binaryFrom(message: unknown): string[] | null {
   const kind: unknown = Array.isArray(kinds) ? kinds[0] : undefined;
   if (typeof kind !== "string" || typeof name !== "string") return null;
   return ["bin", "test", "example"].includes(kind) ? [`--${kind}`, name] : ["--lib"];
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** The arguments that run the one binary that holds the test. */

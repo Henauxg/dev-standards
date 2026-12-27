@@ -9,7 +9,8 @@
  * needs, and every other crate depends on it. `cargo hakari` writes its dependencies. Run this again
  * after a change to the dependencies, and for a new crate.
  *
- * It needs Cargo, `cargo-hakari` and Deno 2.9 or later. It imports no other file, because projects
+ * It needs Cargo, `cargo-hakari` and Deno 2.9 or later. It needs every permission, because Deno does
+ * not limit the programs that it starts, such as Cargo. It imports no other file, because projects
  * copy it without the skills. SPDX-License-Identifier: MIT
  */
 

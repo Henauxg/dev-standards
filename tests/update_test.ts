@@ -7,6 +7,7 @@ import {
   type Command,
   type Ended,
   exists,
+  fields,
   type Files,
   ON_WINDOWS,
   ROOT,
@@ -348,7 +349,7 @@ test("settings of the project's own are left alone", async (project) => {
   await project.publish(SETTINGS_90);
   await project.copied();
   assert.equal(project.text("rustfmt.toml"), "max_width = 80\n");
-  assert(!Object.hasOwn(JSON.parse(project.text(MANIFEST)).files, "rustfmt.toml"));
+  assert(!Object.hasOwn(fields(fields(JSON.parse(project.text(MANIFEST))).files), "rustfmt.toml"));
 });
 
 test("a skill of the project's own with the same name is kept", async (project) => {
@@ -362,9 +363,9 @@ test("a skill of the project's own with the same name is kept", async (project) 
 
 test("a manifest that names another file removes nothing", async (project) => {
   await project.copied();
-  const manifest = JSON.parse(project.text(MANIFEST));
-  manifest.files["docs/other.md"] = ["100644", "0"];
-  await project.commit({ [MANIFEST]: JSON.stringify(manifest) });
+  const manifest = fields(JSON.parse(project.text(MANIFEST)));
+  const files = { ...fields(manifest.files), "docs/other.md": ["100644", "0"] };
+  await project.commit({ [MANIFEST]: JSON.stringify({ ...manifest, files }) });
 
   assertIncludes(await project.refused("--force"), "which is no copy");
   assert.equal(project.text("docs/other.md"), "o\n");

@@ -1,4 +1,5 @@
 {
   "lock": "standards/deno.lock",
+  "exclude": [".python-tools"],
   "fmt": { "include": ["**/*.ts"], "lineWidth": 100 }
 }

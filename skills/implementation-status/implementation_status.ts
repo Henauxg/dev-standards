@@ -6,7 +6,8 @@
  *     implementation_status.ts run <step> -- <command>    runs a command, and records how it went
  *     implementation_status.ts set <step> <state> [note]  records a step of the current branch's plan
  *
- * Run it with `deno run -A --no-config`. It needs git, and `gh` tells how CI went.
+ * Run it with `deno run -A --no-config`. It needs git, and `gh` tells how CI went. It needs every
+ * permission, because Deno does not limit the programs that it starts, such as git.
  *
  * Without a branch, `show` shows every plan under way, or the last one that ended. So does the script
  * without arguments. With branches, it also counts the other plans under way.
@@ -18,7 +19,7 @@
  * branch than the current one. `set merge done --commit <hash>` names the commit that merged the
  * plan.
  *
- * The record sits in the repository's git folder: every worktree shares it, and it is never
+ * The record is in the repository's git folder. Every worktree shares it, and it is never
  * committed. The branch, the merge and CI are looked up again each time.
  */
 
@@ -42,6 +43,7 @@ import {
   decode,
   holds,
   isMissing,
+  isRecord,
   local,
   lock,
   mainBranch,
@@ -205,10 +207,6 @@ function planFrom(about: unknown): Plan {
     steps: new Map(entries(about.steps).map(([name, step]) => [stepName(name), stepFrom(step)])),
     ended: booleanFrom("ended" in about ? about.ended : false),
   };
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function entries(about: unknown): [string, unknown][] {
@@ -999,7 +997,7 @@ async function everyTable(known: readonly Plan[], main: string): Promise<string[
   const underWay: string[] = [];
   let last: string | null = null;
   for (const plan of known) {
-    // One that ended stays so: only the last of them is worth a look.
+    // Of the plans that ended, show only the last one, and only if none is under way.
     if (plan.ended && (last !== null || underWay.length > 0)) continue;
     const found = await shownNow(plan, main);
     if (!found.ended) underWay.push(table(plan, found.rows));

@@ -5,9 +5,9 @@
  *     deno run -A --no-config merge_loop.ts <branch> [-F <message file, or - for the input>]
  *                                           [--check "just check"] [--accept <review>]
  *
- * `--check` is the command that runs every check. Once it passed on the branch, a default branch
- * that moved asks for less: `just check-merge`, and `just test-crate <crate>` for each crate the
- * branch changes. Every check runs again when the branch itself changed since, after a check that
+ * `--check` is the command that runs every check. If the default branch moves after it passed, the
+ * script only runs `just check-merge`, and `just test-crate <crate>` for each crate the branch
+ * changes. Every check runs again when the branch itself changed since, after a check that
  * failed, and in a project without these two recipes.
  *
  * It merges nothing when the branch conflicts with the default one, when a check fails, when another
@@ -22,6 +22,9 @@
  *
  * One merge runs at a time in a repository, all its worktrees included: another one waits for its
  * end.
+ *
+ * It needs every permission, because Deno does not limit the programs that it starts, such as
+ * git, just and cargo.
  */
 
 import { join } from "node:path";
@@ -69,7 +72,7 @@ Checks a branch and merges it, and starts again when the default branch moved me
 
   -F, --file <file>    the commit's message, - to read it from the input
   --check <command>    the command that runs every check, "just check" without it
-  --accept <review>    a failed review whose open findings the user accepted; repeat it for several:
+  --accept <review>    a failed review whose open findings the user accepted. Repeat it for several:
                        ${ACCEPTABLE.join(", ")}
   --rounds N           how often to start, 5 without it
   --look SECONDS       seconds between two looks at the default branch, 60 without it`;
@@ -107,7 +110,7 @@ async function mergeLoop(
   if (!main.startsWith("origin/")) throw new Stop("origin has no default branch");
   const every = shellLine(checkWords(checks.every));
   if (every === "") throw new Stop("--check names no command");
-  // What the branch lacks shows before the wait. The turn looks at all of it again.
+  // A branch that is not ready stops the script before the wait. The turn checks all of it again.
   await worktreeOf(branch, main);
   const text = await messageFor(branch, main, file);
   for (const step of accepted) await accept(branch, step, main);
@@ -141,7 +144,7 @@ async function worktreeOf(branch: Branch, main: string): Promise<string> {
 /**
  * Stops when a step besides the checks was never recorded as done.
  *
- * Whether the code changed since shows only with the default branch brought in.
+ * Whether the code changed since then is checked later, once the default branch is merged into it.
  */
 async function stopUnlessRecorded(branch: Branch): Promise<void> {
   const { steps } = await planOf(branch);
@@ -193,8 +196,8 @@ async function checkAndMerge(
 }
 
 /**
- * Whether the default branch has commits that the branch lacks. Without an answer from the remote,
- * it has not: the push will tell.
+ * Whether the default branch has commits that the branch lacks, as of the last fetch that worked. If
+ * the remote does not answer now, the push still fails when the branch is behind.
  */
 async function moved(main: string): Promise<boolean> {
   await ask(["git", "fetch", "-q", "origin"]);
@@ -265,8 +268,8 @@ async function check(branch: Branch, main: string, checks: Checks): Promise<bool
   const lines = crates === null
     ? [checks.every, ...await failedOnThisCode(step, checks.every)]
     : ["just check-merge", ...crates.map((crate) => `just test-crate ${crate}`)];
-  // Every check is worth its end when less can follow it: started again each time, it might never
-  // reach one.
+  // If fewer checks can follow this run, it may finish. If each move of the default branch restarted
+  // it, it might never finish.
   const isToTheEnd = crates === null && await hasRecipes();
   for (const line of lines) {
     console.log(`Running ${line}`);

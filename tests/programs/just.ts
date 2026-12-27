@@ -1,5 +1,5 @@
 /**
- * A `just` that notes what it is asked for, then does what the test wants of that recipe.
+ * A `just` that notes what it is asked for, then runs the code that the test gives for that recipe.
  *
  * The tests copy it as `just.ts` beside `wanted.json`, which holds a `Wanted`.
  */
@@ -13,10 +13,16 @@ export interface Wanted {
   readonly turns: Readonly<Record<string, readonly string[]>>;
 }
 
+function isWanted(value: unknown): value is Wanted {
+  return typeof value === "object" && value !== null && "recipes" in value &&
+    Array.isArray(value.recipes) && "turns" in value && typeof value.turns === "object";
+}
+
 async function main(): Promise<void> {
   const tools = import.meta.dirname ?? "";
   const file = join(tools, "wanted.json");
-  const wanted: Wanted = JSON.parse(Deno.readTextFileSync(file));
+  const wanted: unknown = JSON.parse(Deno.readTextFileSync(file));
+  if (!isWanted(wanted)) throw new Error(`${file} holds no recipes and turns`);
   const asked = Deno.args.join(" ");
   if (asked === "--summary") {
     console.log(wanted.recipes.join(" "));

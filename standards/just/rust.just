@@ -21,6 +21,7 @@ migrations := ""
 # The database of the migrations, as sqlfluff names it, such as `postgres`.
 sql_dialect := "sqlite"
 
+# The scripts need every permission, because Deno does not limit the programs that they start, such as git.
 migrations_script := "deno run -A --no-config docs/standards/databases/migrations.ts"
 
 # These two scripts use a package, which the lock file pins.

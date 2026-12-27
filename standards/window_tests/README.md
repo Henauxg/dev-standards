@@ -30,6 +30,8 @@ After Ctrl+C, the command has 5 seconds to clean up.
 If a recipe of the project opens windows, call the script in that recipe or in its test runner, so that nobody has to remember it:
 
 ```just
+# The script needs every permission, because Deno does not limit the command that it starts.
+
 # Tests the interface in real windows.
 test-window *options:
     deno run -A --no-config docs/standards/window_tests/run_hidden_window.ts target/debug/my_window_tests {{ options }}

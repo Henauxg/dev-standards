@@ -13,6 +13,7 @@ import {
   type Command,
   crate,
   exists,
+  fields,
   type Files,
   HAS_CARGO,
   ON_WINDOWS,
@@ -239,9 +240,11 @@ test("fewer checks that were enough stay so", async (project) => {
   await built(project);
   await status(project, "run", "checks", "--", "just", "check-merge");
   const record = join(project.main, ".git/implement-status/feat%2Fx.json");
-  const plan = JSON.parse(await Deno.readTextFile(record));
-  plan.steps.Checks.limited = true;
-  await Deno.writeTextFile(record, JSON.stringify(plan));
+  const plan = fields(JSON.parse(await Deno.readTextFile(record)));
+  const steps = fields(plan.steps);
+  const checks = { ...fields(steps.Checks), limited: true };
+  const limited = { ...plan, steps: { ...steps, Checks: checks } };
+  await Deno.writeTextFile(record, JSON.stringify(limited));
   await loop(project);
 
   assert.deepEqual(asked(project), ["check-merge"]);

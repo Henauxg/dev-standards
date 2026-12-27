@@ -17,7 +17,8 @@
  * `docs/dev-standards-declined.toml` lists the suggestions that the user declined, one per line, as a
  * name and a reason. The script does not print those. A line without a reason has no effect.
  *
- * It needs git and Deno 2.9 or later. It imports no other file, because a project's first run reads
+ * It needs git and Deno 2.9 or later. It needs every permission, because Deno does not limit git,
+ * which it starts. It imports no other file, because a project's first run reads
  * it from the web. SPDX-License-Identifier: MIT
  */
 
@@ -323,7 +324,7 @@ function manifestText({ commit, files }: Manifest): string {
   return `{\n  "commit": ${asciiJson(commit)},\n  "files": {\n${lines.join(",\n")}\n  }\n}\n`;
 }
 
-/** The text in JSON, with every character outside of ASCII escaped, as in the manifests so far. */
+/** The text in JSON, with every character outside of ASCII escaped, so that updates keep one format. */
 function asciiJson(text: string): string {
   return JSON.stringify(text).replaceAll(
     /[\u007f-\uffff]/g,
@@ -398,7 +399,7 @@ async function check(source: string): Promise<string> {
   const newest = listed.trim().split(/\s/)[0] as Commit;
   if (newest === "") throw new UpdateError(`${source} has no main branch`);
   const root = await rootSettings(manifest.files);
-  // A script that did not know the root's settings leaves the link after it copied this one.
+  // An older version of this script copies this one, but does not replace the link.
   const isLinked = root?.mode === LINK_MODE && !manifest.files.has(ROOT_SETTINGS);
   if (newest === manifest.commit && !isLinked) return "";
   const copied: Files = root === null

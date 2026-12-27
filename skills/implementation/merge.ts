@@ -13,6 +13,9 @@
  * The worktree stays when its removal could lose work in it or in a submodule.
  *
  * The message is the branch's own when it has a single commit. With several, give one with `-F`.
+ *
+ * It needs every permission, because Deno does not limit the programs that it starts, such as
+ * git.
  */
 
 import { existsSync } from "node:fs";
@@ -160,7 +163,7 @@ async function removeWorktree(folder: string): Promise<void> {
 
 /** The folders of the repository, as they were before the merge. */
 interface Folders {
-  /** The repository's own folder, which git never removes. */
+  /** The main checkout, which git never removes. */
   readonly first: string;
   readonly of: ReadonlyMap<Branch, string>;
 }

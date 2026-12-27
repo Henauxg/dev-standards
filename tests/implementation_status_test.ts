@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { Buffer } from "node:buffer";
 import { join } from "node:path";
 
-import { assertIncludes, assertLacks, type Command, exists, ON_WINDOWS, Project } from "./repos.ts";
+import {
+  assertIncludes,
+  assertLacks,
+  type Command,
+  exists,
+  fields,
+  ON_WINDOWS,
+  Project,
+} from "./repos.ts";
 
 const SCRIPT = "skills/implementation-status/implementation_status.ts";
 const FILES = {
@@ -45,7 +53,7 @@ function refused(project: Project, ...args: readonly string[]): Promise<string> 
   return project.fails(project.work, ...project.script(SCRIPT, ...args));
 }
 
-/** What the script prints in the repository's first folder. */
+/** What the script prints in the main checkout. */
 function statusInMain(project: Project, ...args: readonly string[]): Promise<string> {
   return project.run(project.main, ...project.script(SCRIPT, ...args));
 }
@@ -92,7 +100,7 @@ async function merge(project: Project): Promise<string> {
   return await project.commit(project.main, {}, "Better x");
 }
 
-/** Starts a plan on a new branch in the repository's first folder. */
+/** Starts a plan on a new branch in the main checkout. */
 async function startInMain(project: Project, branch: string, title: string): Promise<void> {
   await project.git(project.main, "switch", "-q", "-c", branch);
   await statusInMain(project, "start", title);
@@ -106,15 +114,6 @@ async function startTwo(project: Project): Promise<void> {
 
 function recordOf(project: Project): string {
   return join(project.main, ".git/implement-status/feat%2Fx.json");
-}
-
-function fields(value: unknown): Fields {
-  assert(isFields(value), `${JSON.stringify(value)} is no object`);
-  return value;
-}
-
-function isFields(value: unknown): value is Fields {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 async function saved(project: Project): Promise<Fields> {

@@ -19,6 +19,8 @@ fmt: fmt-ts
 needs-cargo:
     @cargo --version
 
+# The tests need every permission, because they start the scripts and programs such as git.
+
 # Runs the tests, or those with this text in their name.
 test name="": python-tools
     deno run -A tests/run.ts '{{ name }}'

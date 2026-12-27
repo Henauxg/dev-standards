@@ -4,6 +4,8 @@
  *     deno run -A tests/run.ts [part of a name]
  *
  * A test's name is its file's and its own, such as `scope_test.ts: a pull request`.
+ *
+ * The tests need every permission, because they start the scripts and programs such as git.
  */
 
 import { join } from "node:path";

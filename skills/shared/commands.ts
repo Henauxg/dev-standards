@@ -182,6 +182,11 @@ export async function lock(path: string, without: string): Promise<Deno.FsFile |
   return null;
 }
 
+/** Whether the value, such as a part of what `JSON.parse` gives, is an object with fields. */
+export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -210,7 +215,7 @@ export async function holds(newer: string, older: string): Promise<boolean> {
   return await ask(["git", "merge-base", "--is-ancestor", older, newer]) !== null;
 }
 
-/** Where each branch is checked out, the repository's first folder first. */
+/** Where each branch is checked out, the main checkout first. */
 export async function worktrees(): Promise<ReadonlyMap<Branch, string>> {
   const found = new Map<Branch, string>();
   const listed = await need(["git", "worktree", "list", "--porcelain"]);
@@ -226,7 +231,7 @@ export async function worktrees(): Promise<ReadonlyMap<Branch, string>> {
   return found;
 }
 
-/** The repository's own folder, which git never removes. */
+/** The main checkout, which git never removes. */
 export async function firstWorktree(): Promise<string> {
   const listed = await need(["git", "worktree", "list", "--porcelain"]);
   return listed.split("\n")[0].slice("worktree ".length);
