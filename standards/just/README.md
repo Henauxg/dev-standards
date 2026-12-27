@@ -105,7 +105,7 @@ check-merge: check-ts fmt-check clippy
 
 Install [Deno](https://docs.deno.com/runtime/) 2.9 or later on each computer and in CI. On Windows, run `winget install DenoLand.Deno`. Deno contains all the tools, so the recipes install nothing.
 
-The recipes read a `deno.json` or `deno.jsonc` at the project's root, and fail without one. `check-ts` also fails if the project has no TypeScript file yet. The [TypeScript standard](../typescript/README.md#3-format-lint-and-check-with-deno) shows what to write in it.
+The recipes read a `deno.json` or `deno.jsonc` at the project's root, and fail without one. Both recipes also fail if the project has no TypeScript file yet. The [TypeScript standard](../typescript/README.md#3-format-lint-and-check-with-deno) shows what to write in it.
 
 `typescript.just` does not contain any `set` line. If the project does not import `rust.just`, add a `windows-shell` setting to its `justfile`.
 

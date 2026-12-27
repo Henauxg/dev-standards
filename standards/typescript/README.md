@@ -59,7 +59,7 @@ report:
 - Do not use `-A` or `--allow-all`. If a program cannot work without it, give the reason in a comment.
 - Limit `--allow-write` to the folders that the program writes in, and `--allow-net` to the hosts that it uses. Give tests `--allow-net=127.0.0.1`. They can then neither reach another computer nor listen on `0.0.0.0`.
 - Add `--no-prompt`. Without it, Deno waits for an answer in a terminal if a permission is missing.
-- `--allow-run` lets a program do everything that the user can do, because Deno does not limit the programs that it starts. Give it only to code that needs it, and prefer a list of programs, such as `--allow-run=git`.
+- `--allow-run` lets a program do everything that the user can do, because Deno does not limit the programs that it starts. Give it only to code that needs it, and prefer a list of programs, such as `--allow-run=git`. On Windows, write a program's name with `.exe` both in the list and in the code, or in neither.
 - With such a list, Deno refuses to start any program while an environment variable such as `LD_LIBRARY_PATH` is set. If this happens, pass `env: { LD_LIBRARY_PATH: "" }` to `Deno.Command` instead of removing the list.
 - Write the permissions in the command, not under `permissions` in `deno.json`. Deno 2.9 prints a warning that this setting is experimental.
 
