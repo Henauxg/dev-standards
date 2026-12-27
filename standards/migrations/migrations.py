@@ -170,11 +170,11 @@ def sort_out(now: Files, base: Files, newer: Files, folders: tuple[str, ...]) ->
     merged = {**newer, **base}
     gone = {path: blob for path, blob in merged.items() if path not in now}
     given = sorted(path for path in now if folder_of(path) in folders)
-    origins = {path: origin_of(path, now[path], gone) for path in given if path not in merged}
-    moved = {old: path for path, old in origins.items() if old is not None}
+    added = [path for path in given if path not in merged]
+    moved = moved_from(added, now, gone, base)
     broken = {path: "changed" for path in given if path in merged and now[path] != merged[path]}
     for old, path in moved.items():
-        if PurePosixPath(old).name != PurePosixPath(path).name:
+        if not has_same_name(old, path):
             broken[old] = f"renamed to {path}"
         elif now[path] != gone[old]:
             broken[old] = f"moved to {path} and changed"
@@ -185,15 +185,37 @@ def sort_out(now: Files, base: Files, newer: Files, folders: tuple[str, ...]) ->
     checked = {*folders, *map(folder_of, moved)}
     lost = {path for path in gone if path in base and folder_of(path) in checked}
     broken |= dict.fromkeys(lost - moved.keys(), "deleted")
-    return Migrations(tuple(path for path, old in origins.items() if old is None), broken)
+    # A sparse checkout can leave out a new migration too.
+    new = (path for path in added if path not in moved.values() and Path(path).exists())
+    return Migrations(tuple(new), broken)
 
 
-def origin_of(path: str, blob: Blob, gone: Files) -> str | None:
-    """The merged migration that this file was before, if a folder or a file has a new name."""
-    named = [old for old in gone if PurePosixPath(old).name == PurePosixPath(path).name]
-    same = [old for old, content in gone.items() if content == blob]
-    both = [old for old in named if old in same]
-    return next(iter([*both, *named, *same]), None)
+def moved_from(added: list[str], now: Files, gone: Files, base: Files) -> Mapping[str, str]:
+    """The new path of each merged migration whose folder or file has a new name."""
+
+    def is_moved(old: str, path: str) -> bool:
+        return has_same_name(old, path) and gone[old] == now[path]
+
+    def is_moved_and_changed(old: str, path: str) -> bool:
+        # The branch never had the newer ones, so another file can have the same name.
+        return has_same_name(old, path) and old in base
+
+    def is_renamed(old: str, path: str) -> bool:
+        return gone[old] == now[path]
+
+    moved: dict[str, str] = {}
+    # Two folders can have the same file, so each file has one match, the surest first.
+    for matches in (is_moved, is_moved_and_changed, is_renamed):
+        for path in added:
+            if path not in moved.values():
+                left = (old for old in gone if old not in moved and matches(old, path))
+                if (old := next(left, None)) is not None:
+                    moved[old] = path
+    return moved
+
+
+def has_same_name(one: str, other: str) -> bool:
+    return PurePosixPath(one).name == PurePosixPath(other).name
 
 
 def sqlfluff(start: Path) -> str:

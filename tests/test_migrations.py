@@ -168,9 +168,11 @@ class MigrationsTest(RepoTest):
 
     def test_a_sparse_checkout_did_not_delete_its_migrations(self) -> None:
         self.write({"db/0001_users.sql": FORMATTED})
-        self.git(self.work, "sparse-checkout", "set", "src")
+        self.commit(self.work, {SECOND: NEW})
+        self.git(self.work, "sparse-checkout", "set", "db")
         self.assertFalse((self.work / FIRST).exists())
         self.assertEqual(self.check("migrations", "db"), "")
+        self.assertEqual(self.asked(), ["lint sqlite db/0001_users.sql"])
 
     def test_a_removed_file_that_was_no_migration_does_not_matter(self) -> None:
         self.git(self.work, "mv", "schema.sql", SECOND)
@@ -205,6 +207,26 @@ class MigrationsTest(RepoTest):
         self.git(self.work, "mv", "migrations", "db")
         self.git(self.work, "rm", "-q", "-f", "db/0002_titles.sql")
         self.assertIn(f"{SECOND} was deleted", self.check("db", fails=True))
+
+    def test_folders_that_share_a_file_can_move_together(self) -> None:
+        files = {f"db/{one}/0002_titles.sql": NEW for one in ("one", "two", "unused")}
+        files |= {"db/one/0001_a.sql": OLD, "db/two/0001_a.sql": NEW}
+        self.push_from_main(files)
+        self.git(self.work, "merge", "-q", "origin/main")
+        # In the order of their names, each old file would get the wrong new one.
+        (self.work / "sql").mkdir()
+        self.git(self.work, "mv", "db/one", "sql/two")
+        self.git(self.work, "mv", "db/two", "sql/one")
+        self.git(self.work, "rm", "-q", "-r", "db/unused")
+        self.assertEqual(self.check("sql/one", "sql/two"), "")
+        self.assertEqual(self.asked(), [])
+
+    def test_a_newer_migration_with_the_same_name_in_another_folder_does_not_matter(self) -> None:
+        self.push_from_main({SECOND: OLD})
+        self.write({"db/0002_titles.sql": NEW})
+        self.format("migrations", "db")
+        self.assertEqual(self.text("db/0002_titles.sql"), FORMATTED)
+        self.assertEqual(self.check("migrations", "db"), "")
 
     def test_several_folders_from_a_folder_of_the_repository(self) -> None:
         self.write({"app/one/0001_a.sql": NEW, "app/two/0001_b.sql": NEW, "app/x": ""})
