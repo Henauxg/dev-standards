@@ -365,31 +365,6 @@ class UpdateTest(RepoTest):
         self.assertIn(f"{DECLINED} cannot be read", said, "nothing else to say")
         self.assertNotIn("<reason>", said)
 
-    def test_a_workspace_without_the_helper_crate_is_told(self) -> None:
-        self.commit(self.source, {"standards/rust/workspace_hack.py": ""})
-        self.commit(self.folder, {"a/Cargo.toml": "[package]\n", "Cargo.toml": "[workspace]\n"})
-        self.assertNotIn("update-workspace-hack", self.update(), "a single crate")
-        self.commit(
-            self.folder,
-            {
-                "Cargo.toml": '[workspace]\nexclude = ["tools"]\n',
-                "a/fuzz/Cargo.toml": "[package]\n[workspace]\n",
-                "tools/b/Cargo.toml": "[package]\n",
-                "c/Cargo.toml": "[package\n",
-            },
-        )
-        self.assertEqual(self.update("--check"), "", "crates outside the workspace")
-        single = {"Cargo.toml": "[package]\n", "tests/fixture/Cargo.toml": "[package]\n"}
-        self.commit(self.folder, single)
-        self.assertEqual(self.update("--check"), "", "a project without a workspace")
-        self.commit(self.folder, {"Cargo.toml": "[workspace]\n"})
-        self.git(self.folder, "rm", "-q", "-r", "tests")
-        self.commit(self.folder, {"b/Cargo.toml": "[package]\n"})
-        self.assertIn("just update-workspace-hack", self.update("--check"))
-
-        self.commit(self.folder, {".config/hakari.toml": ""})
-        self.assertEqual(self.update("--check"), "")
-
     def test_migrations_that_no_recipe_checks_are_named(self) -> None:
         self.commit(self.source, {"standards/databases/migrations.py": ""})
         self.copied()
@@ -411,6 +386,9 @@ class UpdateTest(RepoTest):
     def test_an_own_clippy_recipe_that_skips_the_helper_crate_is_named(self) -> None:
         self.commit(self.source, {"standards/rust/workspace_hack.py": ""})
         self.update()
+        crates = {f"{name}/Cargo.toml": "[package]\n" for name in ("a", "b")}
+        self.commit(self.folder, {**crates, "Cargo.toml": "[workspace]\n", "justfile": "clippy:\n"})
+        self.assertEqual(self.update("--check"), "", "the helper crate is optional")
         self.commit(self.folder, {".config/hakari.toml": "", "justfile": "clippy := 'x'\n"})
         self.assertNotIn("check-workspace-hack", self.update("--check"))
         self.commit(self.folder, {"justfile": "clippy-fuzz:\n"})
