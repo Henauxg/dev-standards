@@ -368,7 +368,7 @@ def changes(workspace: Workspace) -> Mapping[Path, str]:
         advice = f". Delete {remains}" if helpers else ""
         raise HackError(f"a single crate does not need the helper crate{advice}")
     helper = helpers[0] if helpers else folder_for(workspace)
-    texts = helper_changes(helper) if helpers else new_helper(helper)
+    texts = helper_changes(helper)
     if not SETTINGS.exists():
         texts[workspace.root / SETTINGS] = NEW_SETTINGS
     for crate in others:
@@ -387,25 +387,37 @@ def changes(workspace: Workspace) -> Mapping[Path, str]:
     return texts
 
 
-def new_helper(folder: Path) -> dict[Path, str]:
-    return {
-        folder / "src/lib.rs": NEW_CODE,
-        folder / "Cargo.toml": NEW_CRATE,
-        folder / ".gitattributes": NEW_ATTRIBUTES,
-    }
-
-
 def helper_changes(folder: Path) -> dict[Path, str]:
-    """Replaces the Windows line endings that git gave to the manifest, and prevents new ones."""
+    """Creates the helper crate if it is missing, and keeps Windows line endings out of it."""
     manifest = folder / "Cargo.toml"
     attributes = folder / ".gitattributes"
-    text = read(manifest)
-    if "\r\n" not in text:
-        return {}
-    texts = {manifest: text.replace("\r\n", "\n")}
-    if not attributes.exists():
-        texts[attributes] = NEW_ATTRIBUTES
+    texts: dict[Path, str] = {}
+    if not manifest.exists():
+        texts = {folder / "src/lib.rs": NEW_CODE, manifest: NEW_CRATE}
+    elif "\r\n" in (text := read(manifest)):
+        texts = {manifest: text.replace("\r\n", "\n")}
+    if not keeps_line_endings(manifest):
+        before = read(attributes).rstrip() + "\n\n" if attributes.exists() else ""
+        texts[attributes] = before + NEW_ATTRIBUTES
     return texts
+
+
+def keeps_line_endings(path: Path) -> bool:
+    """Whether the project's `.gitattributes` files stop git from changing the line endings."""
+    try:
+        done = subprocess.run(
+            ("git", "check-attr", "-z", "text", "eol", "crlf", "--", str(path)),
+            check=False,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=SECONDS,
+        )
+    except FileNotFoundError:
+        return False
+    # The path, the name and the value of each attribute.
+    parts = done.stdout.split("\0")
+    values = dict(zip(parts[1::3], parts[2::3], strict=False))
+    return values.get("eol") == "lf" or "unset" in {values.get("text"), values.get("crlf")}
 
 
 def changed(crate: Crate, change: Callable[[str], str], code: str) -> str:
@@ -492,17 +504,17 @@ def check() -> None:
     if not SETTINGS.exists():
         return
     needs_hakari()
-    for crate in workspace.crates:
-        if crate.name == NAME and "\r\n" in read(crate.manifest):
-            path = Path(os.path.relpath(crate.manifest, workspace.root)).as_posix()
-            raise HackError(
-                f"{path} has Windows line endings, which cargo-hakari cannot update. {UPDATE}"
-            )
     # `cargo hakari` would update a lock file that is out of date.
     done = cargo("metadata", "--locked", "--format-version", "1")
     if done.returncode != 0:
         raise HackError(f"{done.stderr.strip()}\n{UPDATE}")
     if problem := out_of_date():
+        for crate in workspace.crates:
+            if crate.name == NAME and "\r\n" in read(crate.manifest):
+                path = Path(os.path.relpath(crate.manifest, workspace.root)).as_posix()
+                raise HackError(
+                    f"{path} has Windows line endings, which cargo-hakari cannot update. {UPDATE}"
+                )
         raise HackError(f"{problem}\n{NAME} is out of date. {UPDATE}")
 
 

@@ -13,6 +13,8 @@ TABLE = (
     'target_family = "wasm", target_env = "musl")))\'.dependencies]'
 )
 LINE = 'workspace_hack = { path = "../workspace_hack" }\n'
+HELPER = "crates/workspace_hack/Cargo.toml"
+ATTRIBUTES = "crates/workspace_hack/.gitattributes"
 
 
 def manifest(name: str, needs: str = "") -> str:
@@ -118,32 +120,61 @@ class WorkspaceHackTest(RepoTest):
             text = (self.folder / path).read_bytes()
             self.assertEqual(text.count(b"\n"), text.count(b"\r\n"), path)
 
-    def test_git_for_windows_keeps_the_line_endings_of_the_helper_crate(self) -> None:
-        self.hack()
+    def checkout_on_windows(self) -> bytes:
+        """What git for Windows writes when it checks out the manifest of the helper crate."""
         self.commit(self.folder, {})
         self.git(self.folder, "config", "core.autocrlf", "true")
-        path = "crates/workspace_hack/Cargo.toml"
-        (self.folder / path).unlink()
-        self.git(self.folder, "checkout", "--", path)
-        self.assertNotIn(b"\r", (self.folder / path).read_bytes())
+        (self.folder / HELPER).unlink()
+        self.git(self.folder, "checkout", "--", HELPER)
+        return (self.folder / HELPER).read_bytes()
+
+    def test_git_for_windows_keeps_the_line_endings_of_the_helper_crate(self) -> None:
+        self.hack()
+        self.assertNotIn(b"\r", self.checkout_on_windows())
         self.hack("--check")
+
+    def test_a_helper_crate_without_attributes_gets_them(self) -> None:
+        self.hack()
+        (self.folder / ATTRIBUTES).unlink()
+        self.hack()
+        self.assertNotIn(b"\r", self.checkout_on_windows())
 
     def test_a_helper_crate_with_windows_line_endings_is_repaired(self) -> None:
         self.hack()
-        file = self.folder / "crates/workspace_hack/Cargo.toml"
-        attributes = file.with_name(".gitattributes")
-        attributes.unlink(missing_ok=True)
+        file = self.folder / HELPER
+        (self.folder / ATTRIBUTES).unlink()
         before = file.read_bytes()
         file.write_bytes(before.replace(b"\n", b"\r\n"))
 
         said = self.hack("--check", fails=True)
-        self.assertIn("crates/workspace_hack/Cargo.toml has Windows line endings", said)
+        self.assertIn(f"{HELPER} has Windows line endings", said)
         self.assertIn("just update-workspace-hack", said)
 
         self.hack()
         self.assertEqual(file.read_bytes(), before)
-        self.assertTrue(attributes.exists())
         self.hack("--check")
+        self.assertNotIn(b"\r", self.checkout_on_windows())
+
+    def test_windows_line_endings_that_cargo_hakari_accepts_pass(self) -> None:
+        self.hack()
+        file = self.folder / HELPER
+        file.write_bytes(file.read_bytes().replace(b"\n", b"\r\n", 1))
+        self.hack("--check")
+
+    def test_the_attributes_that_the_folder_has_are_kept(self) -> None:
+        self.hack()
+        self.commit(self.folder, {ATTRIBUTES: "*.rs diff=rust"})
+        self.hack()
+        self.assertTrue(self.text(ATTRIBUTES).startswith("*.rs diff=rust\n\n#"))
+        self.assertNotIn(b"\r", self.checkout_on_windows())
+
+    def test_a_project_that_already_keeps_the_line_endings_gets_no_attributes(self) -> None:
+        for rule in ("* text=auto eol=lf", "Cargo.toml merge=binary -crlf", "*.toml -text"):
+            with self.subTest(rule):
+                self.commit(self.folder, {".gitattributes": f"{rule}\n"})
+                self.hack()
+                self.assertFalse((self.folder / ATTRIBUTES).exists())
+                self.assertNotIn(b"\r", self.checkout_on_windows())
 
     def test_some_systems_build_without_it(self) -> None:
         self.hack()
