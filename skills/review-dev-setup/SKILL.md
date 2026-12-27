@@ -1,6 +1,6 @@
 ---
 name: review-dev-setup
-description: Compare a project's whole setup with the current dev-standards, on one topic or on all of them - build speed, just recipes, lints, CI, AGENTS.md, Python tools, window tests, and leftovers, such as a recipe that a shared one replaces or a mention of a skill that was renamed. Measures a setting when its gain is unclear, then shows what is applied, missing, not relevant or declined, and changes nothing until the user chooses. Use when asked whether a project follows the current standards in its setup, to evaluate its setup again, or why its builds are slower than they could be. For code, use the review-standard skill. To copy a new version of the standards, use the update-dev-standards skill.
+description: Compare a project's whole setup with the current dev-standards, on one topic or on all of them - build speed, just recipes, lints, CI, AGENTS.md, Python tools, SQL migrations, window tests, and leftovers, such as a recipe that a shared one replaces or a mention of a skill that was renamed. Measures a setting when its gain is unclear, then shows what is applied, missing, not relevant or declined, and changes nothing until the user chooses. Use when asked whether a project follows the current standards in its setup, to evaluate its setup again, or why its builds are slower than they could be. For code, use the review-standard skill. To copy a new version of the standards, use the update-dev-standards skill.
 license: MIT, in LICENSE.txt
 ---
 
@@ -67,6 +67,7 @@ Then read the project's files. The paths of the pages are relative to `docs/stan
 | `agents` | `develop.md` | `AGENTS.md`, `CLAUDE.md` |
 | `python` | `python/README.md`, `just/README.md` ("Python code") | the settings of `ruff` and `ty`, the recipes, the Nix shell |
 | `typescript` | `typescript/README.md`, `just/README.md` ("TypeScript code") | `deno.json` or `deno.jsonc`, `deno.lock`, the recipes that run Deno or Node, scripts, programs and tests in JavaScript |
+| `migrations` | `databases/sqlx.md`, `rust/implementation.md` ("Never change a merged migration"), `databases/sqlfluff.cfg` | the folders of the sqlx migrations, `migrations` and `sql_dialect` in the `justfile`, how CI fetches the history, the Nix shell |
 | `window-tests` | `window_tests/README.md`, `develop.md` ("The user's desktop") | the recipes and test runners that open windows |
 | `leftovers` | the pages of the other topics | the files of the other topics, the scripts, and every mention of a file, a skill or a recipe of dev-standards |
 

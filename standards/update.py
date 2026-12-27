@@ -46,6 +46,7 @@ CLIPPY_LINTS = "docs/standards/rust/lints.txt"
 CARGO_SETTINGS = "docs/standards/rust/cargo_config.toml"
 HACK_SCRIPT = "docs/standards/rust/workspace_hack.py"
 HACK_SETTINGS = ".config/hakari.toml"
+MIGRATIONS_SCRIPT = "docs/standards/databases/migrations.py"
 HACK_CHECK = "check-workspace-hack"
 SECONDS = 60
 FETCH_SECONDS = 600
@@ -276,6 +277,7 @@ def reminders(copied: Files) -> list[str]:
         **clippy_reminders(copied),
         "cargo-settings": cargo_reminder(copied),
         "workspace-hack": hack_reminder(copied),
+        "sqlx-migrations": migrations_reminder(copied),
     }
     reasons: Mapping[str, object] = {}
     problem = ""
@@ -387,6 +389,28 @@ def hack_reminder(copied: Files) -> str:
     return (
         "The project's own recipe `clippy` replaces the one that checks the crate workspace_hack. "
         f"Add `{HACK_CHECK}` to its dependencies."
+    )
+
+
+def migrations_reminder(copied: Files) -> str:
+    """What to add for the project's sqlx migrations to be checked."""
+    if not Path(MIGRATIONS_SCRIPT).exists():
+        return ""
+    if re.search(r"^(export\s+)?migrations\s*:=", own_recipes(copied), re.MULTILINE):
+        return ""
+    # Diesel has a folder for each migration instead of a file.
+    named = re.compile(r"(?:(.+)/)?\d+_[^/]*\.sql")
+    tracked = git("ls-files", "-z", "--", "*.sql").split("\0")
+    found = [match[1] or "." for path in tracked if (match := named.fullmatch(path))]
+    folders = sorted({one for one in found if "migrations" in one.split("/")})
+    if not folders:
+        return ""
+    return (
+        "No recipe checks this project's migrations yet. If sqlx applies them, import "
+        f"{RUST_RECIPES} in the justfile, and add this line:\n"
+        f'migrations := "{" ".join(folders)}"\n'
+        "If the database is not SQLite, also set `sql_dialect`, as "
+        "docs/standards/databases/sqlx.md shows."
     )
 
 

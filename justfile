@@ -26,11 +26,13 @@ needs-cargo:
 test name="":
     {{ python }} -B tests/run.py '{{ name }}'
 
-# `just check-python` installs what the lock file names, even when `pyproject.toml` asks for something else.
+# uv installs what a lock file names, even when `pyproject.toml` asks for something else.
 [private]
 check-python-lock:
     uv lock -q --check --project standards/python
+    uv lock -q --check --project standards/databases
 
-# Takes the newest ruff and ty that are at least a week old.
+# Takes the newest ruff, ty and sqlfluff that are at least a week old.
 update-python-tools:
     uv lock --upgrade --project standards/python
+    uv lock --upgrade --project standards/databases
