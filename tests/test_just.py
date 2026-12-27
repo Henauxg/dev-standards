@@ -228,6 +228,16 @@ class JustTest(RepoTest):
         self.env.pop(name, None)
         self.assertEqual(self.run_in(self.folder, "just", "--evaluate", name), "1")
 
+    def test_worktrees_share_the_libraries_in_the_cache(self) -> None:
+        for name, value in (
+            ("SCCACHE_BASEDIRS_GIT_ROOT", "true"),
+            ("SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS", "CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH"),
+        ):
+            self.env.pop(name, None)
+            self.assertEqual(self.run_in(self.folder, "just", "--evaluate", name), value)
+            self.env[name] = "mine"
+            self.assertEqual(self.run_in(self.folder, "just", "--evaluate", name), "mine")
+
     def test_a_build_without_sccache_says_so_once(self) -> None:
         said = "sccache is not installed"
         for wrapper, count in (("", 1), ("sccache", 0)):

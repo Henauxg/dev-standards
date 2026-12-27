@@ -78,6 +78,11 @@ unused_dependencies = "allow"
 NEW_CODE = (
     "//! Makes every Cargo command build the libraries with the same features. It has no code.\n"
 )
+KEEP_LINE_ENDINGS = "Cargo.toml text eol=lf"
+NEW_ATTRIBUTES = f"""\
+# cargo-hakari cannot update Cargo.toml if its lines have Windows endings.
+{KEEP_LINE_ENDINGS}
+"""
 
 BYTE_ORDER_MARK = "\ufeff"
 SPACE = re.compile(r"\s+")
@@ -364,10 +369,7 @@ def changes(workspace: Workspace) -> Mapping[Path, str]:
         advice = f". Delete {remains}" if helpers else ""
         raise HackError(f"a single crate does not need the helper crate{advice}")
     helper = helpers[0] if helpers else folder_for(workspace)
-    texts: dict[Path, str] = {}
-    if not helpers:
-        texts[helper / "src/lib.rs"] = NEW_CODE
-        texts[helper / "Cargo.toml"] = NEW_CRATE
+    texts = helper_changes(helper, is_new=not helpers)
     if not SETTINGS.exists():
         texts[workspace.root / SETTINGS] = NEW_SETTINGS
     for crate in others:
@@ -383,6 +385,22 @@ def changes(workspace: Workspace) -> Mapping[Path, str]:
         code = read(crate.code)
         if HAS_USE.search(code) is not None:
             texts[crate.code] = changed(crate, without_use, code)
+    return texts
+
+
+def helper_changes(folder: Path, *, is_new: bool) -> dict[Path, str]:
+    """Creates the helper crate if it is new, and keeps Windows line endings out of it."""
+    manifest = folder / "Cargo.toml"
+    attributes = folder / ".gitattributes"
+    texts: dict[Path, str] = {}
+    if is_new:
+        texts = {folder / "src/lib.rs": NEW_CODE, manifest: NEW_CRATE}
+    elif "\r\n" in (text := read(manifest)):
+        texts = {manifest: text.replace("\r\n", "\n")}
+    before = read(attributes) if attributes.exists() else ""
+    if KEEP_LINE_ENDINGS not in before.splitlines():
+        start = f"{before.rstrip()}\n\n" if before.strip() else ""
+        texts[attributes] = start + NEW_ATTRIBUTES
     return texts
 
 
@@ -465,7 +483,8 @@ def out_of_date() -> str:
 
 
 def check() -> None:
-    os.chdir(read_workspace().root)
+    workspace = read_workspace()
+    os.chdir(workspace.root)
     if not SETTINGS.exists():
         return
     needs_hakari()
@@ -474,6 +493,12 @@ def check() -> None:
     if done.returncode != 0:
         raise HackError(f"{done.stderr.strip()}\n{UPDATE}")
     if problem := out_of_date():
+        for crate in workspace.crates:
+            if crate.name == NAME and "\r\n" in read(crate.manifest):
+                path = Path(os.path.relpath(crate.manifest, workspace.root)).as_posix()
+                raise HackError(
+                    f"{path} has Windows line endings, which cargo-hakari cannot update. {UPDATE}"
+                )
         raise HackError(f"{problem}\n{NAME} is out of date. {UPDATE}")
 
 
