@@ -9,7 +9,7 @@ Cargo has a setting for this, `resolver.feature-unification = "workspace"`, but 
 When stable Cargo accepts the setting, first change this repository:
 
 - Put the setting in [cargo_config.toml](standards/rust/cargo_config.toml).
-- Delete `workspace_hack.py` with its tests, its recipes in `rust.just`, `hack_reminder` and its entry `workspace-hack` in `update.py`, and `cargo-hakari` in `.github/workflows/check.yml`.
+- Delete `workspace_hack.ts` with its tests, its recipes in `rust.just`, `hackReminder` and its entry `workspace-hack` in `update.ts`, and `cargo-hakari` in `.github/workflows/check.yml`.
 - Delete what the pages say about it. `git grep -e 'workspace.hack' -e hakari` finds them all.
 
 Then do this in each project that uses `cargo-hakari`:

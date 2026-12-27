@@ -9,7 +9,7 @@ license: MIT, in LICENSE.txt
 This skill compares the settings, recipes and instructions of a project with the
 standards in `docs/standards/`. It finds advice that the project never applied, even if
 that advice is old. `/update-dev-standards` looks only at what changed between two versions,
-and at the few points that `update.py` detects.
+and at the few points that `update.ts` detects.
 
 The review does not change the project.
 
@@ -35,8 +35,11 @@ If the project has no `docs/standards/`, say so, give the link to the
 [instructions](https://github.com/Henauxg/dev-standards#use-it-in-a-project), remove the
 worktree and stop.
 
-In the worktree, run `python3 docs/standards/update.py --check` (`python` on Windows). It
-does not change any file.
+In the worktree, run this command. It does not change any file.
+
+```sh
+deno run -A --no-config --lock=docs/standards/deno.lock --frozen docs/standards/update.ts --check
+```
 
 - If a newer version exists, ask the user whether to update first. Recommend it, because
   the review cannot find advice that the copy does not contain.
@@ -63,7 +66,7 @@ Then read the project's files. The paths of the pages are relative to `docs/stan
 | `build-speed` | `rust/build_speed.md`, `rust/cargo_config.toml` | `.cargo/config.toml`, the profiles in `Cargo.toml`, `.config/hakari.toml`, the recipes that build |
 | `just` | `just/README.md`, `just/*.just`, and `android.md` if the project builds an APK | the `justfile` and the files it imports |
 | `lints` | `just/README.md` ("Adapt them"), `rust/organization.md` ("Format with rustfmt"), `rust/implementation.md` ("Fuzz targets follow the test rules"), `rust/documentation.md` ("Document every public item of library code"), `rust/lints.txt`, `rust/clippy.toml`, `rust/rustfmt.toml` | `[workspace.lints]` and `[lints]`, `clippy.toml`, `rustfmt.toml`, `#![allow(...)]` at the top of the crates, the recipes that run Clippy |
-| `ci` | `just/README.md` ("Python code", "TypeScript code", "Rules for every recipe"), `rust/build_speed.md` ("Set them up", "Unify the features in a workspace"), `window_tests/README.md`, and `android.md` if the project builds an APK | the CI workflows, compared with what `just check` runs |
+| `ci` | `just/README.md` ("Use them", "Python code", "TypeScript code", "Rules for every recipe"), `rust/build_speed.md` ("Set them up", "Unify the features in a workspace"), `window_tests/README.md`, and `android.md` if the project builds an APK | the CI workflows, compared with what `just check` runs |
 | `agents` | `develop.md` | `AGENTS.md`, `CLAUDE.md` |
 | `python` | `python/README.md`, `just/README.md` ("Python code") | the settings of `ruff` and `ty`, the recipes, the Nix shell |
 | `typescript` | `typescript/README.md`, `just/README.md` ("TypeScript code") | `deno.json` or `deno.jsonc`, `deno.lock`, the recipes that run Deno or Node, scripts, programs and tests in JavaScript |
@@ -84,7 +87,7 @@ changed after the project was set up:
 
 - a setting, a recipe or a script of the project that does the same as a shared one. For
   example, the project has its own script that hides the windows of the tests, and
-  `run_hidden_window.py` now does this;
+  `run_hidden_window.ts` now does this;
 - a mention of a file, a heading, a skill, a recipe or a variable of dev-standards that no
   longer exists. For example, `AGENTS.md` names a skill that was renamed.
 
@@ -160,7 +163,7 @@ user only declines points, this record is the whole plan.
 tests-without-optimization = "The tests simulate physics, which takes minutes without optimization."
 ```
 
-- Use the name that `update.py` prints for the suggestion. The script then stops printing
+- Use the name that `update.ts` prints for the suggestion. The script then stops printing
   it. For any other point, choose a name that identifies the advice, as in this
   example.
 - Write the user's reason. If the user agreed with your recommendation, write the reason

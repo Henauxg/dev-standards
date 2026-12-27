@@ -11,7 +11,7 @@ This repository contains coding standards for Rust, Python and TypeScript, and e
 - [standards/databases/](standards/databases/) contains the standards for database tools. Its page [sqlx.md](standards/databases/sqlx.md) explains how to format new sqlx migrations and check that the merged ones do not change. The folder also contains the script and the settings for that.
 - [standards/android.md](standards/android.md) explains when to build an APK, and how several projects can share the emulators and adb on one computer.
 - [standards/ui_guidelines.md](standards/ui_guidelines.md) contains the rules for graphical interfaces: mockups, icons, reactions to the user, progress, animations, dialogs and long names.
-- [standards/window_tests/](standards/window_tests/README.md) explains how to test windows without disturbing the user. Its `run_hidden_window.py` hides the windows, for now only on Windows.
+- [standards/window_tests/](standards/window_tests/README.md) explains how to test windows without disturbing the user. Its `run_hidden_window.ts` hides the windows, for now only on Windows.
 - [skills/](skills/) contains the skills:
   - `review` looks for bugs and security holes. With `fix`, it also fixes them and adds a test for each one.
   - `review-standard` checks Rust, Python and TypeScript code against the standards. With `fix`, it also corrects the code.
@@ -22,12 +22,12 @@ This repository contains coding standards for Rust, Python and TypeScript, and e
   - `implementation-status` shows a table with the status of each step. It first records the steps that the session forgot to record. The table uses these records and the current state of git and CI. It shows the plans of the current session, or every plan under way with `all`. `implementation` shows this table at the end of each run.
   - `update-dev-standards` starts an agent that updates a project's copy of this repository. The agent copies the new version, adapts the project to it, runs the checks, then merges and pushes. It asks you only if a decision is left for you.
 
-  Python scripts do the mechanical steps:
-  - `review/scope.py` lists what a review covers: the files, the crates that contain or embed them, and the crates that depend on those crates.
-  - `implementation/merge_loop.py` merges the default branch into a finished branch, runs the checks and calls `merge.py`. If the default branch changes in the meantime, it starts again. It then runs fewer checks if the project has the recipes for that. If you accept the open findings of a review, `--accept <review>` merges the branch with them. You can start several at once, and they run one after the other.
-  - `implementation/merge.py` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
-  - `implementation/repeat_test.py` runs a Rust test many times, alone and alongside other tests, to find out whether it is flaky.
-  - `implementation-status/implementation_status.py` runs the checks, records each step and prints the tables, for some branches or for every plan under way.
+  These TypeScript scripts do the mechanical steps, and run with Deno:
+  - `review/scope.ts` lists what a review covers: the files, the crates that contain or embed them, and the crates that depend on those crates.
+  - `implementation/merge_loop.ts` merges the default branch into a finished branch, runs the checks and calls `merge.ts`. If the default branch changes in the meantime, it starts again. It then runs fewer checks if the project has the recipes for that. If you accept the open findings of a review, `--accept <review>` merges the branch with them. You can start several at once, and they run one after the other.
+  - `implementation/merge.ts` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
+  - `implementation/repeat_test.ts` runs a Rust test many times, alone and alongside other tests, to find out whether it is flaky.
+  - `implementation-status/implementation_status.ts` runs the checks, records each step and prints the tables, for some branches or for every plan under way.
   - `shared/` contains the code that these scripts share.
 
 ## Use it in a project
@@ -47,23 +47,24 @@ This repository contains coding standards for Rust, Python and TypeScript, and e
 
 ## Copy or update
 
-[standards/update.py](standards/update.py) copies `standards/` (including the script itself) to `docs/standards/`, and `skills/` to `.claude/skills/`. It stages the changes so that you can commit them.
+[standards/update.ts](standards/update.ts) copies `standards/` (including the script itself) to `docs/standards/`, and `skills/` to `.claude/skills/`. It stages the changes so that you can commit them.
 If the project also has skills for other agents in `.agents/skills/`, the script adds a link to each skill there.
 If the `rustfmt.toml` at the project's root is a copy of the standard's file or a link to it, the script replaces it with a copy and refreshes it on each update. It does not change a `rustfmt.toml` that has the project's own settings.
-The script requires git and Python 3.11 or later. To run it for the first time, from the project's root:
+The script requires git and [Deno](https://docs.deno.com/runtime/) 2.9 or later. The recipes and the skills need Deno too. Run it for the first time from the project's root:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Henauxg/dev-standards/main/standards/update.py | python3 -
+curl -fsSL https://raw.githubusercontent.com/Henauxg/dev-standards/main/standards/update.ts | deno run -A --no-config -
 ```
 
-In PowerShell: `irm https://raw.githubusercontent.com/Henauxg/dev-standards/main/standards/update.py | python -`.
+In PowerShell: `irm https://raw.githubusercontent.com/Henauxg/dev-standards/main/standards/update.ts | deno run -A --no-config -`.
 
-After that, use the project's copy of the script (with `python` instead of `python3` on Windows):
+After that, use the project's copy of the script. `just update-standard` runs it, in a project that imports `rust.just`. This command changes nothing. It prints a line if main has a newer version:
 
 ```sh
-python3 docs/standards/update.py          # main, or a tag, a branch or a full commit hash
-python3 docs/standards/update.py --check  # says whether main has a newer version
+deno run -A --no-config --lock=docs/standards/deno.lock --frozen docs/standards/update.ts --check
 ```
+
+Without `--check`, it copies main, or the tag, the branch or the full commit hash that you give instead.
 
 - In Claude Code, `/update-dev-standards` does the whole update: it runs the script, adapts the project, runs the checks, merges and pushes.
 - `/implementation-status` also runs this check, so each run of `/implementation` tells you when an update is available.
@@ -81,20 +82,19 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 
 ## Work on this repository
 
-- `just check` checks the scripts with `ruff` and `ty`, then runs their tests in temporary git repositories. It needs [uv](https://docs.astral.sh/uv/), which installs `ruff`, `ty` and, for the tests, `sqlfluff`. CI runs it on Windows and Linux.
-- Install [Deno](https://deno.com) 2.9 or later too. Without it, a test of `typescript.just` is skipped.
-- Install `cargo-hakari` too, with `cargo install cargo-hakari --locked`. Without it, the tests of `workspace_hack.py` are skipped.
+- `just check` checks the scripts with Deno, then runs their tests in temporary git repositories. It needs [Deno](https://docs.deno.com/runtime/) 2.9 or later, Rust with Clippy, and [uv](https://docs.astral.sh/uv/), which installs `ruff`, `ty` and `sqlfluff` for the tests. CI runs it on Windows and Linux.
+- Install `cargo-hakari` too, with `cargo install cargo-hakari --locked`. Without it, the tests of `workspace_hack.ts` are skipped.
 - `just update-python-tools` pins the newest `ruff`, `ty` and `sqlfluff` that are at least a week old in `standards/python/uv.lock` and `standards/databases/uv.lock`. Then run `just check`, because a new version can report new problems or rename a rule.
 - `just fmt` formats the scripts.
 - `just test turn` runs only the tests with "turn" in their name.
-- `python3 tests/run.py` runs all the tests without just. It skips the tests that need a missing tool, and lists them.
-- `python3 skills/implementation/merge_loop.py <branch>` squash-merges a branch (use `python` on Windows).
+- `deno run -A tests/run.ts` runs all the tests without just. It skips the tests that need a missing tool, and lists them. Run `just python-tools` once before, because the tests of `python.just` have no network.
+- `deno run -A --no-config skills/implementation/merge_loop.ts <branch>` squash-merges a branch.
 
 ## License
 
 - The `just` recipes are under the [MIT license](standards/just/LICENSE.txt).
-- `standards/rust/workspace_hack.py` is under the MIT license. The rest of the Rust standard is under [CC BY 4.0](standards/rust/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- `standards/rust/workspace_hack.ts` is under the MIT license. The rest of the Rust standard is under [CC BY 4.0](standards/rust/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - [standards/python/](standards/python/LICENSE.txt), [standards/typescript/](standards/typescript/LICENSE.txt), [standards/databases/](standards/databases/LICENSE.txt) and [standards/window_tests/](standards/window_tests/LICENSE.txt) are under the MIT license.
-- `standards/develop.md`, `standards/writing.md`, the skills and `standards/update.py` are under the MIT license. Each folder in `skills/` contains it as `LICENSE.txt`.
+- `standards/develop.md`, `standards/writing.md`, the skills and `standards/update.ts` are under the MIT license. Each folder in `skills/` contains it as `LICENSE.txt`.
 
 Each license file is in the folder that it applies to, so it is included when you copy the folder.

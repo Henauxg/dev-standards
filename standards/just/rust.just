@@ -15,17 +15,17 @@ cargo_scope := "--workspace --all-features"
 # The lints of the Rust standard, as arguments for clippy.
 clippy_lints := prepend("-D clippy::", read(source_directory() / "../rust/lints.txt"))
 
-python := if os() == "windows" { "python" } else { "python3" }
-
 # The folders of the project's sqlx migrations, such as `migrations`. Without one, no recipe looks for them.
 migrations := ""
 
 # The database of the migrations, as sqlfluff names it, such as `postgres`.
 sql_dialect := "sqlite"
 
-migrations_script := "docs/standards/databases/migrations.py"
+# The scripts need every permission, because Deno does not limit the programs that they start, such as git.
+migrations_script := "deno run -A --no-config docs/standards/databases/migrations.ts"
 
-hack_script := "docs/standards/rust/workspace_hack.py"
+# `update.ts` and `workspace_hack.ts` use a package, which the lock file pins. Each recipe adds the script's path.
+locked_script := "deno run -A --no-config --lock=docs/standards/deno.lock --frozen docs/standards/"
 
 # Cargo takes the compiled libraries from sccache where it is installed. An empty RUSTC_WRAPPER turns it off.
 export RUSTC_WRAPPER := env("RUSTC_WRAPPER", if os() == "windows" { `(Get-Command sccache -ErrorAction Ignore).Name` } else { `command -v sccache || true` })
@@ -59,11 +59,11 @@ fmt-check: check-migrations
 
 # Formats the sqlx migrations that the default branch does not have yet, in a project that has some.
 fmt-migrations:
-    {{ if migrations == "" { "" } else { python + " " + migrations_script + " --dialect " + sql_dialect + " " + migrations } }}
+    {{ if migrations == "" { "" } else { migrations_script + " --dialect " + sql_dialect + " " + migrations } }}
 
 # Checks the format of the new sqlx migrations, and that the merged ones did not change.
 check-migrations:
-    {{ if migrations == "" { "" } else { python + " " + migrations_script + " --check --dialect " + sql_dialect + " " + migrations } }}
+    {{ if migrations == "" { "" } else { migrations_script + " --check --dialect " + sql_dialect + " " + migrations } }}
 
 # Cargo before 1.100 ignores `build.warnings`, and says nothing.
 [private]
@@ -84,11 +84,11 @@ clippy: needs-rust-1-100 says-without-sccache check-workspace-hack
 
 # Checks that the crate workspace_hack is up to date, in a project that has it.
 check-workspace-hack:
-    {{ if path_exists(justfile_directory() / ".config/hakari.toml") == "true" { python + " " + hack_script + " --check" } else { "" } }}
+    {{ if path_exists(justfile_directory() / ".config/hakari.toml") == "true" { locked_script + "rust/workspace_hack.ts --check" } else { "" } }}
 
 # Sets up the crate workspace_hack, or updates it after a change to the dependencies.
 update-workspace-hack:
-    {{ python }} {{ hack_script }}
+    {{ locked_script }}rust/workspace_hack.ts
 
 # Builds the docs, where a warning, such as a broken link, is an error.
 docs: says-without-sccache
@@ -98,7 +98,7 @@ docs: says-without-sccache
 test: says-without-sccache
     cargo test -q {{ cargo_scope }} --locked
 
-# `merge_loop.py` runs these two when the default branch moved after every check passed.
+# `merge_loop.ts` runs these two when the default branch moved after every check passed.
 
 # Checks a finished branch again once it holds the newer default branch: all but the tests and the docs.
 check-merge: fmt-check clippy
@@ -109,4 +109,4 @@ test-crate crate: says-without-sccache
 
 # Copies the coding standards and the skills of dev-standards, staged: its main branch, or a tag, a branch or a full commit hash.
 update-standard ref="main":
-    {{ python }} docs/standards/update.py '{{ ref }}'
+    {{ locked_script }}update.ts '{{ ref }}'

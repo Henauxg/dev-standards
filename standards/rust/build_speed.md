@@ -12,7 +12,7 @@ most when several sessions build at the same time, each in a worktree of its own
 | [Do not optimize the libraries for the tests](#optimize-less-for-the-tests) | a project that optimizes its libraries in development builds | a faster first build of the tests |
 | [Link a large library dynamically](#link-a-large-library-dynamically) | a program with a very large library, such as Bevy | faster rebuilds of the program after a small change |
 
-[update.py](../update.py), which copies these standards into a project, says which of the
+[update.ts](../update.ts), which copies these standards into a project, says which of the
 first two the project still lacks, unless the project declined them.
 `/review-dev-setup build-speed` compares the project with the whole page.
 
@@ -79,9 +79,10 @@ A project that already has the helper crate can keep it.
 
 To use the helper crate:
 
-- Install `cargo-hakari` with `cargo install cargo-hakari --locked`, on each computer and
-  in CI. The recipe below also needs the [shared recipes](../just/README.md) and Python
-  3.11 or later.
+- Install Deno 2.9 or later, and `cargo-hakari` with
+  `cargo install cargo-hakari --locked`, on each computer and in CI. `just clippy` and the
+  recipe below need both. These two recipes are part of the
+  [shared recipes](../just/README.md).
 - Run `just update-workspace-hack` after a change to the dependencies or their
   features, and after you add a crate. The first run creates the helper crate and
   `.config/hakari.toml`. Each run adds the helper crate to the crates that lack it.
