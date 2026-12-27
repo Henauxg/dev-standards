@@ -212,8 +212,11 @@ def moved_from(added: list[str], now: Files, gone: Files, base: Files) -> Mappin
         for path in added:
             if path not in moved.values():
                 left = [old for old in gone if old not in moved and matches(old, path)]
+                if len(left) > 1:
+                    # Too slow to do for each file of a large folder.
+                    left = [max(left, key=lambda old: in_common(old, path))]
                 if left:
-                    moved[max(left, key=lambda old: in_common(old, path))] = path
+                    moved[left[0]] = path
     return moved
 
 
