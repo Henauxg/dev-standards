@@ -253,7 +253,7 @@ def run(command: list[str]) -> int:
             if not CHANGED_BY_CMD.isdisjoint(word):
                 raise LaunchError(
                     f"{program.name} runs in cmd.exe, which would change {word!r}. "
-                    "Run the program that it starts, such as `node <script>`"
+                    "Run the program that it starts, such as `deno run <script>`"
                 )
     command = [str(program), *words]
     try:

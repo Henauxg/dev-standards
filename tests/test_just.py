@@ -7,7 +7,7 @@ import unittest
 from repos import PYTHON, ROOT, RepoTest
 
 PYTHON_IMPORT = "import 'docs/standards/just/python.just'\n"
-JAVASCRIPT_IMPORT = "import 'docs/standards/just/javascript.just'\n"
+TYPESCRIPT_IMPORT = "import 'docs/standards/just/typescript.just'\n"
 IMPORT = "import 'docs/standards/just/rust.just'\n\ndefault:\n    @just --list\n"
 
 # What the standard allows, though a lint is about it.
@@ -229,14 +229,14 @@ class JustTest(RepoTest):
     def test_the_projects_recipes_and_variables_replace_the_shared_ones(self) -> None:
         own = (
             'cargo_scope := "--workspace"\ncargo_fmt := "cargo fmt"\n\n'
-            "check: check-rust check-js\n\ncheck-js:\n    deno lint\n\ntest:\n    own tests\n"
+            "check: check-rust check-links\n\ncheck-links:\n    own links\n\ntest:\n    own tests\n"
         )
         self.commit(self.folder, {"justfile": IMPORT + "\n" + own})
 
         commands = self.would_run("check")
         self.assertEqual(commands[0], "cargo fmt --all -- --check")
         self.assertTrue(commands[1].startswith("cargo clippy -q --workspace --all-targets "))
-        self.assertEqual(commands[-2:], ["own tests", "deno lint"])
+        self.assertEqual(commands[-2:], ["own tests", "own links"])
 
     def test_every_recipe_says_what_it_does(self) -> None:
         listed = self.run_in(self.folder, "just", "--list").splitlines()[1:]
@@ -260,12 +260,12 @@ class JustTest(RepoTest):
             self.assertIn("cargo +nightly fmt", commands)
             self.assertIn(python, commands)
 
-    def test_javascript_code_joins_the_shared_recipes(self) -> None:
+    def test_typescript_code_joins_the_shared_recipes(self) -> None:
         own = (
-            "\ncheck: check-js check-rust\n\nfmt: fmt-rust fmt-js\n"
-            "\ncheck-merge: check-js fmt-check clippy\n"
+            "\ncheck: check-ts check-rust\n\nfmt: fmt-rust fmt-ts\n"
+            "\ncheck-merge: check-ts fmt-check clippy\n"
         )
-        files = {"justfile": JAVASCRIPT_IMPORT + IMPORT + own, "deno.json": "{}\n"}
+        files = {"justfile": TYPESCRIPT_IMPORT + IMPORT + own, "deno.json": "{}\n"}
         self.commit(self.folder, files)
         for recipe, deno in (
             ("check", "deno check"),
@@ -281,15 +281,15 @@ class JustTest(RepoTest):
         settings = '{ "fmt": { "include": ["*.ts"] }, "lint": { "include": ["*.ts"] } }\n'
         good = "export const count: number = 1;\n"
         # Deno would also format this page, if the settings did not name the files.
-        files = {"justfile": JAVASCRIPT_IMPORT + IMPORT, "page.md": "* one\n"}
+        files = {"justfile": TYPESCRIPT_IMPORT + IMPORT, "page.md": "* one\n"}
         tool = self.folder / "tool.ts"
         # Deno refuses the line ends that Python writes on Windows.
         tool.write_text(good, encoding="utf-8", newline="\n")
         self.commit(self.folder, files)
-        self.assertIn("add a deno.json", self.run_in(self.folder, "just", "check-js", fails=True))
+        self.assertIn("add a deno.json", self.run_in(self.folder, "just", "check-ts", fails=True))
 
         self.commit(self.folder, {"deno.json": settings})
-        self.run_in(self.folder, "just", "check-js")
+        self.run_in(self.folder, "just", "check-ts")
         self.assertEqual(self.git(self.folder, "status", "--porcelain"), "")
 
         mistakes = {
@@ -300,7 +300,7 @@ class JustTest(RepoTest):
         self.env["NO_COLOR"] = "1"
         for name, code in mistakes.items():
             tool.write_text(code, encoding="utf-8", newline="\n")
-            self.assertIn(name, self.run_in(self.folder, "just", "check-js", fails=True))
+            self.assertIn(name, self.run_in(self.folder, "just", "check-ts", fails=True))
 
     def test_the_python_recipes_alone_name_the_python_to_run(self) -> None:
         own = "\nshow:\n    {{ python }} tool.py\n"

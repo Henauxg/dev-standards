@@ -50,6 +50,6 @@ A separate desktop hides only the windows of the programs that the command start
 - **A console can open on the user's desktop.** If an app without a console starts a command-line program, Windows Terminal can show the program's console there. To avoid it, start such a program with `CREATE_NO_WINDOW`.
 - **A shared server ends with the command that started it.** Start `adb` before the hidden command if other sessions use it. The script turns `sccache` off if `RUSTC_WRAPPER` is not set. The [shared recipes](../just/README.md) set it. If `sccache` is installed, run `sccache --start-server` before a hidden recipe that builds with Cargo.
 - **Nobody sees a dialog that waits for an answer.** Set a time limit in the tests.
-- **`npm`, `npx` and other `.cmd` or `.bat` programs run in `cmd.exe`**, which changes some characters, such as `&`, `|` and `%`. The script fails if an argument contains one of them. Run `node <script>` instead.
+- **`npm`, `npx` and other `.cmd` or `.bat` programs run in `cmd.exe`**, which changes some characters, such as `&`, `|` and `%`. The script fails if an argument contains one of them. Run `deno run <script>` instead.
 - **Programs on the user's desktop do not find the hidden windows.** Take screenshots in the hidden command or in the app itself, for example through the DevTools protocol. WebView2 keeps drawing hidden windows, so these screenshots are not blank.
 - **Simulated keyboard and mouse input may not arrive**, for example from `SendInput`. Send the input to the app itself, for example through the DevTools protocol.

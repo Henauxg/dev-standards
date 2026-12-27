@@ -130,9 +130,8 @@ implementation_status.py run checks -- just check test-window
 When everything passes, run these reviews:
 
 1. `/review`.
-2. `/review-standard`, if the change has Rust, Python, JavaScript or
-   TypeScript code. Start it after you
-   commit the fixes from the first review.
+2. `/review-standard`, if the change has Rust, Python, TypeScript or JavaScript code.
+   Start it after you commit the fixes from the first review.
 3. `/review-documentation`, if the change adds or edits documentation, or changes
    something that the documentation describes, such as a command, an option or a
    default value. Start it last, because the fixes of the other reviews can also

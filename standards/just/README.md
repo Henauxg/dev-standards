@@ -1,6 +1,6 @@
 # Just recipes
 
-All projects use [just](https://just.systems) to run their commands, with the same recipe names, so that people and agents can use the same commands in every project. `rust.just` contains the shared recipes for Rust, `python.just` those for Python, and `javascript.just` those for JavaScript and TypeScript.
+All projects use [just](https://just.systems) to run their commands, with the same recipe names, so that people and agents can use the same commands in every project. `rust.just` contains the shared recipes for Rust, `python.just` those for Python, and `typescript.just` those for TypeScript.
 
 ## Use them
 
@@ -81,33 +81,33 @@ watch_file docs/standards/python/tools.nix docs/standards/python/uv.lock
 
 `python.just` does not contain any `set` line. If the project does not import `rust.just`, add `set allow-duplicate-variables` and a `windows-shell` setting to its `justfile`.
 
-## JavaScript and TypeScript code
+## TypeScript code
 
-If the project has scripts, programs or tests in JavaScript or TypeScript, import `javascript.just`, and add its recipes to the shared ones:
+If the project has scripts, programs or tests in TypeScript, import `typescript.just`, and add its recipes to the shared ones:
 
 ```just
-import 'docs/standards/just/javascript.just'
+import 'docs/standards/just/typescript.just'
 
 # Runs every check.
-check: check-js check-rust
+check: check-ts check-rust
 
 # Formats the code.
-fmt: fmt-rust fmt-js
+fmt: fmt-rust fmt-ts
 
 # Checks a finished branch again once it holds the newer default branch.
-check-merge: check-js fmt-check clippy
+check-merge: check-ts fmt-check clippy
 ```
 
 | Recipe | What it does |
 | --- | --- |
-| `check-js` | Checks the formatting, the lint rules, the types and the lock file with Deno |
-| `fmt-js` | Formats the code |
+| `check-ts` | Checks the formatting, the lint rules, the types and the lock file with Deno |
+| `fmt-ts` | Formats the code |
 
 Install [Deno](https://docs.deno.com/runtime/) 2.9 or later on each computer and in CI. On Windows, run `winget install DenoLand.Deno`. Deno contains all the tools, so the recipes install nothing.
 
-The recipes read a `deno.json` or `deno.jsonc` at the project's root, and fail without one. The [JavaScript standard](../javascript/README.md#3-format-lint-and-check-with-deno) shows what to write in it.
+The recipes read a `deno.json` or `deno.jsonc` at the project's root, and fail without one. The [TypeScript standard](../typescript/README.md#3-format-lint-and-check-with-deno) shows what to write in it.
 
-`javascript.just` does not contain any `set` line. If the project does not import `rust.just`, add a `windows-shell` setting to its `justfile`.
+`typescript.just` does not contain any `set` line. If the project does not import `rust.just`, add a `windows-shell` setting to its `justfile`.
 
 ## Adapt them
 
@@ -117,7 +117,7 @@ A recipe or variable in the project's `justfile` replaces the shared one with th
 
   ```just
   # Runs every check.
-  check: check-rust check-js
+  check: check-rust check-links
   ```
 
   If the new check is fast, add it to `check-merge` too.

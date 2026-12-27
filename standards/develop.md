@@ -44,5 +44,5 @@ These rules apply to every change in every project. The project's `AGENTS.md` ad
 - Use the recipes of the project's `justfile`, such as `just check`, instead of the commands they run.
 - Build and test with a quiet flag (`cargo -q` or the equivalent) to keep the output short. If a quiet run fails without showing the reason, run it again without the flag.
 - If the project has Python code, follow the [Python standard](python/README.md), and check the code with `ruff` and `ty` through [python.just](just/README.md#python-code).
-- If the project has scripts, programs or tests in JavaScript or TypeScript, follow the [JavaScript standard](javascript/README.md), and run them with Deno instead of Node.
+- Do not write scripts, programs or tests in JavaScript, and do not use Node. If you write them in TypeScript, follow the [TypeScript standard](typescript/README.md) and run them with Deno.
 - If the project builds an APK, follow [android.md](android.md).

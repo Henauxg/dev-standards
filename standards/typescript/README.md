@@ -1,38 +1,34 @@
-# JavaScript and TypeScript standard
+# TypeScript standard
 
-These rules apply to the scripts, command-line programs and tests that a project writes in JavaScript or TypeScript. They do not cover the code that runs in a web page or in the web view of an app.
+These rules apply to scripts, command-line programs and tests. They do not cover the code that runs in a web page or in the web view of an app, which can be JavaScript.
 
 | Rule | Checked by |
 | --- | --- |
-| [1. Use Deno instead of Node](#1-use-deno-instead-of-node) | review |
-| [2. Write new code in TypeScript](#2-write-new-code-in-typescript) | `deno check` for the types; review for the language |
-| [3. Format, lint and check with Deno](#3-format-lint-and-check-with-deno) | `just check-js`; review for the reasons |
+| [1. Use Deno, not Node](#1-use-deno-not-node) | review |
+| [2. Write TypeScript, not JavaScript](#2-write-typescript-not-javascript) | `deno check` for the types; review for the language |
+| [3. Format, lint and check with Deno](#3-format-lint-and-check-with-deno) | `just check-ts`; review for the reasons |
 | [4. Give only the permissions that a program needs](#4-give-only-the-permissions-that-a-program-needs) | review |
-| [5. Avoid packages, and pin those you use](#5-avoid-packages-and-pin-those-you-use) | `just check-js` for the lock file; review |
+| [5. Avoid packages, and pin those you use](#5-avoid-packages-and-pin-those-you-use) | `just check-ts` for the lock file; review |
 | [6. Start other programs without a shell](#6-start-other-programs-without-a-shell) | review |
-| [7. Test with `deno test`](#7-test-with-deno-test) | review |
+| [7. Write tests with `Deno.test`](#7-write-tests-with-denotest) | review |
 
-## 1. Use Deno instead of Node
+## 1. Use Deno, not Node
 
 Run the code with [Deno](https://docs.deno.com/runtime/) 2.9 or later. It runs TypeScript without a build step, limits what a program can access, and includes the formatter, the linter, the type checker and the test runner. A script then needs no `package.json`, `node_modules` or build tool.
 
-- Code written for Node usually runs unchanged. Import Node's modules with the `node:` prefix, such as `node:fs/promises`. They are part of Deno, so you do not have to replace them with Deno's own functions.
-- Deno ignores some of the options of these modules without an error, such as `maxRetries` of `rm`. Read the code for options that it depends on.
-- If the code uses an npm package, import it through Deno, as described in [rule 5](#5-avoid-packages-and-pin-those-you-use).
-- Keep Node only for a tool or a package that does not work with Deno. Try it with Deno first. In the project's documentation, write what needs Node and why, and use Node only for that part.
-- When you move a project from Node, run the same tests before and after, and compare the number of tests that run.
+- Deno includes Node's modules. You can use them with the `node:` prefix, such as `node:fs/promises`.
+- Deno ignores some of the options of these modules without an error, such as `maxRetries` of `rm`. Test that an option works before you depend on it.
 
-## 2. Write new code in TypeScript
+## 2. Write TypeScript, not JavaScript
 
 Deno checks the types of a `.ts` file, but by default it does not check those of a `.js` or `.mjs` file.
 
-- Write a new program in TypeScript.
-- Existing JavaScript can stay. If you add a file to a program in JavaScript, use JavaScript there too. Convert a program as a whole, in a change that does nothing else.
+- Write every script, program and test in a `.ts` file. Only the code of a web page or a web view can be JavaScript.
 - Use `unknown` instead of `any` for a value of unknown type, such as the result of `JSON.parse`, and check it before you use it.
 
 ## 3. Format, lint and check with Deno
 
-Import the recipes of [javascript.just](../just/README.md#javascript-and-typescript-code). `just check-js` runs `deno fmt --check`, `deno lint` and `deno check`, and `just fmt-js` formats the code.
+Import the recipes of [typescript.just](../just/README.md#typescript-code). `just check-ts` runs `deno fmt --check`, `deno lint` and `deno check`, and `just fmt-ts` formats the code.
 
 The project needs a `deno.json` or a `deno.jsonc` at its root, which lists the files to check. Without the `include` lists, Deno also formats Markdown, JSON, HTML and CSS files, and checks the code of web pages:
 
@@ -69,19 +65,17 @@ report:
 - First use what Deno includes: the web APIs such as `fetch`, the functions of `Deno`, and Node's modules.
 - Otherwise, prefer the [standard library](https://jsr.io/@std) of Deno, then another package of JSR or npm. Ask the user before you add a package from outside the standard library.
 - Add a package with `deno add`, such as `deno add jsr:@std/csv` or `deno add npm:<name>`. This writes it under `imports` in `deno.json`. Do not import code from an `https:` address.
-- Commit `deno.lock`, which contains the version and the hash of each package. `just check-js` fails if it is missing or out of date.
+- Commit `deno.lock`, which contains the version and the hash of each package. `just check-ts` fails if it is missing or out of date.
 - Deno does not run the install scripts of npm packages. If a package needs its script, allow that package only, with `--allow-scripts=npm:<name>`.
 - Deno does not install a version that is less than a day old. Do not turn this off with `minimumDependencyAge`.
 
 ## 6. Start other programs without a shell
 
-Pass the arguments as a list, to `Deno.Command` or to the functions of `node:child_process`. Do not set `shell: true`: the shell can split or change the arguments, and Deno and Node do not quote them in the same way on Windows.
+Pass the arguments as a list, to `Deno.Command` or to the functions of `node:child_process`. Do not set `shell: true`: the shell can split or change the arguments. On Windows, Deno starts a `.bat` or `.cmd` file directly too, and quotes its arguments.
 
-On Windows, Node needs a shell to start a `.bat` or `.cmd` file. Deno starts it directly, and quotes its arguments.
+## 7. Write tests with `Deno.test`
 
-## 7. Test with `deno test`
-
-- Write new tests with `Deno.test`. Existing tests can keep `node:test`, which `deno test` also runs, with its `describe`, its hooks, `skip` and `timeout`.
+- Use `Deno.test`, not `node:test`, and run the tests with `deno test`.
 - Name the files `<name>_test.ts` or `<name>.test.ts`, so that Deno finds them.
 - `deno test` runs the files one after another in a single process. Use `--parallel` if they do not depend on each other. `DENO_JOBS` sets how many files run at once.
-- `--filter` matches only the names of the outer tests. Deno does not look at the tests inside a `describe` or at the steps of a test, and the command succeeds even if it runs no test. Check the number of tests that ran.
+- `--filter` matches only the names of the outer tests. Deno does not look at the steps of a test, and the command succeeds even if it runs no test. Check the number of tests that ran.
