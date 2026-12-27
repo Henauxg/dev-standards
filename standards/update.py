@@ -409,8 +409,8 @@ def migrations_reminder(copied: Files) -> str:
         "No recipe checks this project's migrations yet. If sqlx applies them, import "
         f"{RUST_RECIPES} in the justfile, and add this line:\n"
         f'migrations := "{" ".join(folders)}"\n'
-        "If the database is not SQLite, also set `sql_dialect`, as docs/standards/just/README.md "
-        "shows."
+        "If the database is not SQLite, also set `sql_dialect`, as "
+        "docs/standards/migrations/README.md shows."
     )
 
 

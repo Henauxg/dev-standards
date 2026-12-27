@@ -67,7 +67,7 @@ Then read the project's files. The paths of the pages are relative to `docs/stan
 | `agents` | `develop.md` | `AGENTS.md`, `CLAUDE.md` |
 | `python` | `python/README.md`, `just/README.md` ("Python code") | the settings of `ruff` and `ty`, the recipes, the Nix shell |
 | `typescript` | `typescript/README.md`, `just/README.md` ("TypeScript code") | `deno.json` or `deno.jsonc`, `deno.lock`, the recipes that run Deno or Node, scripts, programs and tests in JavaScript |
-| `migrations` | `just/README.md` ("sqlx migrations"), `rust/implementation.md` ("Never change a merged migration"), `migrations/sqlfluff.cfg` | the folders of the sqlx migrations, `migrations` and `sql_dialect` in the `justfile`, how CI fetches the history, the Nix shell |
+| `migrations` | `migrations/README.md`, `rust/implementation.md` ("Never change a merged migration"), `migrations/sqlfluff.cfg` | the folders of the sqlx migrations, `migrations` and `sql_dialect` in the `justfile`, how CI fetches the history, the Nix shell |
 | `window-tests` | `window_tests/README.md`, `develop.md` ("The user's desktop") | the recipes and test runners that open windows |
 | `leftovers` | the pages of the other topics | the files of the other topics, the scripts, and every mention of a file, a skill or a recipe of dev-standards |
 

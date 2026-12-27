@@ -21,7 +21,7 @@ Define `default` in the project's own `justfile`, because `just` without argumen
 | Recipe | What it does | Requirements |
 | --- | --- | --- |
 | `fmt-check` | Checks the formatting | nightly rustfmt: `rustup toolchain install nightly --profile minimal --component rustfmt` |
-| `check-migrations` | Checks the project's [sqlx migrations](#sqlx-migrations), if it has any. `fmt-check` runs it first. | uv, if there is a new migration |
+| `check-migrations` | Checks the project's [sqlx migrations](../migrations/README.md), if it has any. `fmt-check` runs it first. | uv, if there is a new migration |
 | `check-workspace-hack` | Checks that the crate [`workspace_hack`](../rust/build_speed.md#unify-the-features-in-a-workspace) is up to date, if the project has it. `clippy` runs it first. | `cargo-hakari`, if the project has the crate |
 | `clippy` | Runs Clippy with the [standard's lints](../rust/lints.txt) and reports unused dependencies. Warnings are errors. | Rust 1.100 or later (fails with an older version) |
 | `docs` | Builds the docs. Warnings are errors. | |
@@ -37,43 +37,6 @@ Two more recipes are used by `merge_loop.py`, the script that the `implementatio
 CI runs the remaining tests after the push. If this is not enough for a project, replace these two recipes with ones that check more.
 
 `just update-workspace-hack` sets up the crate `workspace_hack`, or updates it after a change to the dependencies. `just fmt` formats the code and the new migrations, and `just update-standard` updates the project's copy of this repository.
-
-## sqlx migrations
-
-A migration can change on its branch, but [never after its merge](../rust/implementation.md#never-change-a-merged-migration) into the default branch. These recipes check that, and format the new migrations.
-
-If the project has sqlx migrations, give their folders in its `justfile`, separated by spaces:
-
-```just
-migrations := "migrations crates/app/migrations"
-
-# The default is "sqlite". `uvx sqlfluff dialects` lists the others.
-sql_dialect := "postgres"
-```
-
-| Recipe | What it does |
-| --- | --- |
-| `check-migrations` | Checks the format of the new migrations. Fails if a migration of the default branch was changed, renamed or deleted. |
-| `fmt-migrations` | Formats the new migrations with [sqlfluff](https://sqlfluff.com) |
-
-A migration is a file directly in one of these folders, with a name such as `0001_users.sql`. It is new if `origin`'s default branch does not have it. The recipes compare the files, including uncommitted ones, with that branch as of the last fetch. A migration that was added there after your branch started does not count as deleted. The recipes never write to a migration that the default branch has. A project can move the whole folder if the files stay the same and `migrations` gives the new folder.
-
-`fmt-check` runs `check-migrations`, and `fmt-rust` runs `fmt-migrations`. The recipes `check`, `check-merge` and `fmt` therefore include them. If the project defines its own `fmt-check`, add `check-migrations` to the dependencies of that recipe. If it defines its own `fmt-rust`, add `fmt-migrations`.
-
-- **Install uv** as described in [Python code](#python-code). The recipes only need it if there is a new migration. They install the version of sqlfluff pinned in [uv.lock](../migrations/uv.lock) in the folder `.sql-tools`, which git ignores.
-- **In CI, fetch the whole history**, for example with `fetch-depth: 0` for `actions/checkout`. In a shallow clone, or without a default branch of `origin`, git cannot tell which migrations are new. The recipes then print one line, and do nothing.
-- **Recreate your local database** if `just fmt` changes a migration that you already applied to it.
-- **If sqlfluff cannot read a statement**, it does not format the file, and both `just check` and `just fmt` fail. `just fmt` then does not format the Rust code either. First check that `sql_dialect` names the project's database. If the statement is valid, add the line `-- noqa: disable=all` at the top of the migration to leave it out. If the migration starts with `-- no-transaction`, add the line below that one, because sqlx only reads `-- no-transaction` at the start of the file.
-
-The [settings](../migrations/sqlfluff.cfg) only cover the layout. They align the types and the constraints of the columns, and leave long lines as they are.
-
-In a Nix shell, uv is not needed if you add this line to the `mkShell` of the project's `flake.nix`:
-
-```nix
-SQL_TOOLS = "${import ./docs/standards/migrations/tools.nix { inherit pkgs; }}/bin";
-```
-
-With nix-direnv, also add `watch_file docs/standards/migrations/tools.nix docs/standards/migrations/uv.lock` to the `.envrc`, for the reason given in [Python code](#python-code).
 
 ## Python code
 

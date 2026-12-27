@@ -8,7 +8,7 @@ This repository contains coding standards for Rust, Python and TypeScript, and e
 - [standards/develop.md](standards/develop.md) contains the rules that apply to every change in any language: which decisions belong to the user, how to write commits and comments, and how to keep tests off the user's desktop. The `implementation` skill describes the steps of a change.
 - [standards/writing.md](standards/writing.md) explains how to write documentation that is easy to understand.
 - [standards/just/](standards/just/README.md) contains the `just` recipes that projects share, such as `just check`, and the rules for writing project recipes.
-- [standards/migrations/](standards/just/README.md#sqlx-migrations) contains the script and the settings that format new sqlx migrations and check that the merged ones do not change. The page on the recipes describes it.
+- [standards/migrations/](standards/migrations/README.md) explains how to format new sqlx migrations, and how to check that the merged ones do not change. It includes the script and the settings that do it.
 - [standards/android.md](standards/android.md) explains when to build an APK, and how several projects can share the emulators and adb on one computer.
 - [standards/ui_guidelines.md](standards/ui_guidelines.md) contains the rules for graphical interfaces: mockups, icons, reactions to the user, progress, animations, dialogs and long names.
 - [standards/window_tests/](standards/window_tests/README.md) explains how to test windows without disturbing the user. Its `run_hidden_window.py` hides the windows, for now only on Windows.
@@ -74,7 +74,7 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
   - a recipe of the project runs Clippy without the standard's lints;
   - a Rust project does not include the shared Cargo settings;
   - a workspace of several crates has no `workspace_hack`, or does not check it;
-  - a folder named `migrations` has files with the names that sqlx uses, and the project's `justfile` does not set [`migrations`](standards/just/README.md#sqlx-migrations).
+  - a folder named `migrations` has files with the names that sqlx uses, and the project's `justfile` does not set [`migrations`](standards/migrations/README.md#set-them-up).
 - If one of these suggestions does not fit the project, add a line such as `workspace-hack = "<reason>"` to `docs/dev-standards-declined.toml`. The script prints the name to use. After you add the line, it no longer prints the suggestion.
 - The script detects only a few missing points. `/review-dev-setup` compares the whole setup with the standards.
 - `docs/standards/dev-standards.json` records the version and the list of copied files.
