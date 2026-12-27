@@ -70,12 +70,12 @@ const USAGE = `usage: merge_loop.ts <branch> [-F <file>] [--check <command>] [--
 
 Checks a branch and merges it, and starts again when the default branch moved meanwhile.
 
-  -F, --file <file>    the commit's message, - to read it from the input
-  --check <command>    the command that runs every check, "just check" without it
+  -F, --file <file>    the file with the commit message, or - for standard input
+  --check <command>    the command that runs every check (default: "just check")
   --accept <review>    a failed review whose open findings the user accepted. Repeat it for several:
                        ${ACCEPTABLE.join(", ")}
-  --rounds N           how often to start, 5 without it
-  --look SECONDS       seconds between two looks at the default branch, 60 without it`;
+  --rounds N           how often to start (default: 5)
+  --look SECONDS       seconds between two looks at the default branch (default: 60)`;
 /** The steps that the merge itself brings. */
 const LATER: ReadonlySet<string> = new Set(["Checks", "Merge", "CI"]);
 const TURN_SECONDS = 1;

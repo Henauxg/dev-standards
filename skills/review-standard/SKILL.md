@@ -45,8 +45,9 @@ The TypeScript standard is `README.md` in the `typescript/` folder next to them.
 - Rust code: `.rs` files, and the `[lints]` section in the `Cargo.toml` of each changed
   crate.
 - Python code: `.py` files.
-- TypeScript and JavaScript code outside of web pages, `deno.json` or `deno.jsonc`,
-  `deno.lock`, and the recipes that run Deno or Node.
+- TypeScript and JavaScript code outside of web pages, except the files copied from
+  dev-standards, which `docs/standards/dev-standards.json` lists. Also `deno.json` or
+  `deno.jsonc`, `deno.lock`, and the recipes that run Deno or Node.
 - When you review changes, judge only the changed lines and the items they belong to.
   Use the surrounding code as context, but do not report violations in it. When you
   review a path, judge all of its code.

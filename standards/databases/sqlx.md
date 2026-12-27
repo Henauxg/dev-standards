@@ -13,7 +13,7 @@ This page is for projects that apply their migrations with [sqlx](https://docs.r
    sql_dialect := "postgres"
    ```
 
-2. Install Deno 2.9 or later as described in [TypeScript code](../just/README.md#typescript-code), and uv as described in [Python code](../just/README.md#python-code). The recipes only need uv if there is a new migration. They then install the version of sqlfluff pinned in [uv.lock](uv.lock) in the folder `.sql-tools`, which git ignores.
+2. Install Deno 2.9 or later as described in [Use them](../just/README.md#use-them), and uv as described in [Python code](../just/README.md#python-code). The recipes only need uv if there is a new migration. They then install the version of sqlfluff pinned in [uv.lock](uv.lock) in the folder `.sql-tools`, which git ignores.
 3. In CI, fetch the whole history, for example with `fetch-depth: 0` for `actions/checkout`. In a shallow clone, or without a default branch of `origin`, git cannot tell which migrations are new. The recipes then print one line, and do nothing.
 4. If the project defines its own `fmt-check`, add `check-migrations` to the dependencies of that recipe. If it defines its own `fmt-rust`, add `fmt-migrations`.
 

@@ -58,15 +58,15 @@ const USAGE = `usage: implementation_status.ts [show [branch ...]]
        implementation_status.ts run <step> -- <command>
        implementation_status.ts set <step> <state> [note] [--commit <commit>] [--branch <branch>]
 
-Keeps where each implementation stands.
+Records the progress of each implementation, and shows it as a table.
 
   show    show the plans of some branches, or those under way
   start   start a plan on the branch, and erase what was recorded for it
   run     run a step's command, and record how it went
   set     record a step, whose state is done, waiting, failed or skip
 
-  --commit   the commit it ran on, the branch's last one without it
-  --branch   the plan's branch, the current one without it`;
+  --commit   the commit it ran on (default: the branch's last one)
+  --branch   the plan's branch (default: the current one)`;
 
 const STATES = ["done", "waiting", "failed", "skip"] as const;
 export type State = typeof STATES[number];

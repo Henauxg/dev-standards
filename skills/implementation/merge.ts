@@ -45,7 +45,7 @@ const USAGE = `usage: merge.ts <branch> [-F <file>] [--unfinished]
 
 Squash-merges a branch, pushes and cleans up. It runs no check: merge_loop.ts does.
 
-  -F, --file <file>    the commit's message, - to read it from the input
+  -F, --file <file>    the file with the commit message, or - for standard input
   --unfinished         merge with steps not done`;
 const PUSH_SECONDS = 600;
 /** Git deletes the files one by one, and a build folder can have tens of thousands. */

@@ -37,7 +37,7 @@ const USAGE = `usage: repeat_test.ts <crate> <test> [--times N] [--main] [-- <ca
 Runs one Rust test many times: alone, with the tests of its module, and with its whole binary.
 
   <test>       its whole name, as cargo test prints it
-  --times N    at most this many runs a round, 30 without it
+  --times N    at most this many runs a round (default: 30)
   --main       also on the default branch, in a worktree that is removed at the end
 
 It ends with 0 when every run passed, with 1 when one failed, and with 2 when it could not run.`;

@@ -22,7 +22,7 @@ This repository contains coding standards for Rust, Python and TypeScript, and e
   - `implementation-status` shows a table with the status of each step. It first records the steps that the session forgot to record. The table uses these records and the current state of git and CI. It shows the plans of the current session, or every plan under way with `all`. `implementation` shows this table at the end of each run.
   - `update-dev-standards` starts an agent that updates a project's copy of this repository. The agent copies the new version, adapts the project to it, runs the checks, then merges and pushes. It asks you only if a decision is left for you.
 
-  TypeScript scripts do the mechanical steps. They run with Deno:
+  These TypeScript scripts do the mechanical steps, and run with Deno:
   - `review/scope.ts` lists what a review covers: the files, the crates that contain or embed them, and the crates that depend on those crates.
   - `implementation/merge_loop.ts` merges the default branch into a finished branch, runs the checks and calls `merge.ts`. If the default branch changes in the meantime, it starts again. It then runs fewer checks if the project has the recipes for that. If you accept the open findings of a review, `--accept <review>` merges the branch with them. You can start several at once, and they run one after the other.
   - `implementation/merge.ts` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
@@ -50,7 +50,7 @@ This repository contains coding standards for Rust, Python and TypeScript, and e
 [standards/update.ts](standards/update.ts) copies `standards/` (including the script itself) to `docs/standards/`, and `skills/` to `.claude/skills/`. It stages the changes so that you can commit them.
 If the project also has skills for other agents in `.agents/skills/`, the script adds a link to each skill there.
 If the `rustfmt.toml` at the project's root is a copy of the standard's file or a link to it, the script replaces it with a copy and refreshes it on each update. It does not change a `rustfmt.toml` that has the project's own settings.
-The script requires git and [Deno](https://docs.deno.com/runtime/) 2.9 or later. The recipes and the skills need Deno too. To run it for the first time, from the project's root:
+The script requires git and [Deno](https://docs.deno.com/runtime/) 2.9 or later. The recipes and the skills need Deno too. Run it for the first time from the project's root:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Henauxg/dev-standards/main/standards/update.ts | deno run -A --no-config -
@@ -58,7 +58,7 @@ curl -fsSL https://raw.githubusercontent.com/Henauxg/dev-standards/main/standard
 
 In PowerShell: `irm https://raw.githubusercontent.com/Henauxg/dev-standards/main/standards/update.ts | deno run -A --no-config -`.
 
-After that, use the project's copy of the script. `just update-standard` runs it, in a project that imports `rust.just`. This command only says whether main has a newer version:
+After that, use the project's copy of the script. `just update-standard` runs it, in a project that imports `rust.just`. This command changes nothing. It prints a line if main has a newer version:
 
 ```sh
 deno run -A --no-config --lock=docs/standards/deno.lock --frozen docs/standards/update.ts --check
@@ -82,12 +82,12 @@ Without `--check`, it copies main, or the tag, the branch or the full commit has
 
 ## Work on this repository
 
-- `just check` checks the scripts with Deno, then runs their tests in temporary git repositories. It needs [Deno](https://docs.deno.com/runtime/) 2.9 or later, and [uv](https://docs.astral.sh/uv/), which installs `ruff`, `ty` and `sqlfluff` for the tests. CI runs it on Windows and Linux.
+- `just check` checks the scripts with Deno, then runs their tests in temporary git repositories. It needs [Deno](https://docs.deno.com/runtime/) 2.9 or later, Rust with Clippy, and [uv](https://docs.astral.sh/uv/), which installs `ruff`, `ty` and `sqlfluff` for the tests. CI runs it on Windows and Linux.
 - Install `cargo-hakari` too, with `cargo install cargo-hakari --locked`. Without it, the tests of `workspace_hack.ts` are skipped.
 - `just update-python-tools` pins the newest `ruff`, `ty` and `sqlfluff` that are at least a week old in `standards/python/uv.lock` and `standards/databases/uv.lock`. Then run `just check`, because a new version can report new problems or rename a rule.
 - `just fmt` formats the scripts.
 - `just test turn` runs only the tests with "turn" in their name.
-- `deno run -A tests/run.ts` runs all the tests without just. It skips the tests that need a missing tool, and lists them.
+- `deno run -A tests/run.ts` runs all the tests without just. It skips the tests that need a missing tool, and lists them. Run `just python-tools` once before, because the tests of `python.just` have no network.
 - `deno run -A --no-config skills/implementation/merge_loop.ts <branch>` squash-merges a branch.
 
 ## License

@@ -33,7 +33,8 @@ import {
 } from "../shared/commands.ts";
 
 const USAGE = "usage: scope.ts [target]\n\n" +
-  "Says what a review covers. The target is a pull request, a path, a branch or a range.";
+  "Lists the files and the crates that a review covers.\n" +
+  "The target is a pull request, a path, a branch or a range.";
 const PULL_REQUEST = /^(?:https?:\/\/\S+\/pull\/)?#?(\d+)(?:\/\S*)?$/;
 // `git diff --numstat` gives a file's two counts and its path. A moved file's paths come after.
 const COUNTS = /^([^\t]*)\t[^\t]*\t/;

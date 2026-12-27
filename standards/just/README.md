@@ -4,7 +4,9 @@ All projects use [just](https://just.systems) to run their commands, with the sa
 
 ## Use them
 
-Install just 1.39 or later, and add this at the top of the project's `justfile`:
+Install just 1.39 or later and [Deno](https://docs.deno.com/runtime/) 2.9 or later on each computer and in CI. Some recipes run a script with Deno. To install Deno on Windows, run `winget install DenoLand.Deno`.
+
+Then add this at the top of the project's `justfile`:
 
 ```just
 import 'docs/standards/just/rust.just'
@@ -21,8 +23,8 @@ Define `default` in the project's own `justfile`, because `just` without argumen
 | Recipe | What it does | Requirements |
 | --- | --- | --- |
 | `fmt-check` | Checks the formatting | nightly rustfmt: `rustup toolchain install nightly --profile minimal --component rustfmt` |
-| `check-migrations` | Checks the project's [sqlx migrations](../databases/sqlx.md), if it has any. `fmt-check` runs it first. | uv, if there is a new migration |
-| `check-workspace-hack` | Checks that the crate [`workspace_hack`](../rust/build_speed.md#unify-the-features-in-a-workspace) is up to date, if the project has it. `clippy` runs it first. | `cargo-hakari`, if the project has the crate |
+| `check-migrations` | Checks the project's [sqlx migrations](../databases/sqlx.md), if it has any. `fmt-check` runs it first. | Deno, if the project sets `migrations`. uv too, if there is a new migration. |
+| `check-workspace-hack` | Checks that the crate [`workspace_hack`](../rust/build_speed.md#unify-the-features-in-a-workspace) is up to date, if the project has it. `clippy` runs it first. | Deno and `cargo-hakari`, if the project has the crate |
 | `clippy` | Runs Clippy with the [standard's lints](../rust/lints.txt) and reports unused dependencies. Warnings are errors. | Rust 1.100 or later (fails with an older version) |
 | `docs` | Builds the docs. Warnings are errors. | |
 | `test` | Runs the tests | |
@@ -86,7 +88,7 @@ watch_file docs/standards/python/tools.nix docs/standards/python/uv.lock
 
 If the project has TypeScript code outside of web pages, import `docs/standards/just/typescript.just` in the same way. Add `check-ts` to `check` and `check-merge`, and `fmt-ts` to `fmt`.
 
-Install [Deno](https://docs.deno.com/runtime/) 2.9 or later on each computer and in CI. On Windows, run `winget install DenoLand.Deno`. Both recipes need the `deno.json` that the [TypeScript standard](../typescript/README.md#3-format-lint-and-check-with-deno) shows, and at least one TypeScript file.
+Install Deno as described in [Use them](#use-them). Both recipes also need the `deno.json` that the [TypeScript standard](../typescript/README.md#3-format-lint-and-check-with-deno) shows, and at least one TypeScript file.
 
 If the project does not import `rust.just`, add a `windows-shell` setting to its `justfile`.
 

@@ -24,7 +24,7 @@ sql_dialect := "sqlite"
 # The scripts need every permission, because Deno does not limit the programs that they start, such as git.
 migrations_script := "deno run -A --no-config docs/standards/databases/migrations.ts"
 
-# These two scripts use a package, which the lock file pins.
+# `update.ts` and `workspace_hack.ts` use a package, which the lock file pins. Each recipe adds the script's path.
 locked_script := "deno run -A --no-config --lock=docs/standards/deno.lock --frozen docs/standards/"
 
 # Cargo takes the compiled libraries from sccache where it is installed. An empty RUSTC_WRAPPER turns it off.
