@@ -8,6 +8,8 @@ It stops before it changes anything when the branch is not ready: uncommitted fi
 default branch it lacks, or a step that `/implementation-status` does not show as done
 (`--unfinished` merges all the same). The push comes first: refused, it leaves everything as it was.
 
+If the worktree has submodules, it stays when it or a submodule holds work that is nowhere else.
+
 The message is the branch's own when it has a single commit. With several, give one with `-F`.
 """
 
@@ -36,6 +38,10 @@ from commands import (  # ruff: ignore[module-import-not-at-top-of-file] the pat
     need,
     uncommitted,
     worktrees,
+)
+from submodules import (  # ruff: ignore[module-import-not-at-top-of-file] the path is set above
+    submodules_of,
+    work_in,
 )
 
 PUSH_SECONDS = 600
@@ -108,6 +114,15 @@ def record(branch: Branch, commit: Commit) -> list[str]:
     return []
 
 
+def remove_worktree(folder: Path) -> None:
+    submodules = submodules_of(folder)
+    if submodules is not None and (work := work_in(folder, submodules)):
+        raise Stop(f"the worktree {folder} has work that is nowhere else:\n" + "\n".join(work))
+    # With `--force`, git deletes uncommitted files too.
+    force = [] if submodules is None else ["--force"]
+    need("git", "worktree", "remove", *force, str(folder), seconds=REMOVE_SECONDS)
+
+
 def clean_up(
     branch: Branch, name: Branch, commit: Commit, first: Path, folders: Mapping[Branch, Path]
 ) -> list[str]:
@@ -132,12 +147,15 @@ def clean_up(
     else:
         attempt("git", "fetch", "-q", ".", f"{commit}:refs/heads/{name}")
     home = folders.get(branch)
+    gone = True
     if home == first:
         gone = attempt("git", "switch", "-q", name)
-    else:
-        gone = home is None or attempt(
-            "git", "worktree", "remove", str(home), seconds=REMOVE_SECONDS
-        )
+    elif home is not None:
+        try:
+            remove_worktree(home)
+        except (Stop, OSError) as reason:
+            left.append(str(reason))
+            gone = False
     if gone:
         attempt("git", "branch", "-q", "-D", branch)
     return left
