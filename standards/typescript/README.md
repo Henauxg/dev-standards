@@ -4,7 +4,7 @@ These seven rules apply to scripts, command-line programs and tests. The code of
 
 ## 1. Use Deno, not Node
 
-Run the code with [Deno](https://docs.deno.com/runtime/) 2.9 or later. Node's modules are part of Deno, with the `node:` prefix, but Deno ignores some of their options without an error, such as `maxRetries` of `rm`.
+Run the code with Deno. Node's modules are part of Deno, with the `node:` prefix, but Deno ignores some of their options without an error, such as `maxRetries` of `rm`.
 
 ## 2. Write TypeScript, not JavaScript
 
@@ -25,12 +25,12 @@ Import the [shared recipes](../just/README.md#typescript-code), and add a `deno.
 
 - Under `exclude`, list build folders, folders that contain other worktrees, and the code of web pages, here `web`. `deno check` also reads the files that git ignores, and `deno lint` also reads `.js` files.
 - Keep `include`. Without it, Deno also formats Markdown, JSON, HTML and CSS files.
-- Keep the recommended lint rules. To ignore one in one place, give the reason: `// deno-lint-ignore no-explicit-any -- <reason>`. To exclude one everywhere, give the reason in a comment, in a `deno.jsonc`.
+- Keep the recommended lint rules. To ignore one in one place, give the reason: `// deno-lint-ignore no-explicit-any -- <reason>`. To exclude one everywhere, rename `deno.json` to `deno.jsonc`, and give the reason in a comment there.
 - Add `* text=auto eol=lf` to `.gitattributes`, because `deno fmt --check` refuses Windows line endings.
 
 ## 4. Give only the permissions that a program needs
 
-Write them in the recipe that runs the program:
+Write the permissions in the recipe that runs the program:
 
 ```just
 # Writes the report.
@@ -39,7 +39,7 @@ report:
 ```
 
 - Do not use `-A` or `--allow-all`. If a program cannot work without it, give the reason in a comment.
-- Limit `--allow-write` to folders and `--allow-net` to hosts. Tests get `--allow-net=127.0.0.1`.
+- Limit `--allow-write` to folders and `--allow-net` to hosts. If a test needs the network, give it only `--allow-net=127.0.0.1`.
 - Limit `--allow-run` to a list of programs, such as `--allow-run=git`, because Deno does not limit what they do. On Windows, write `.exe` both in the list and in the code, or in neither.
 - If Deno refuses to start a listed program because `LD_LIBRARY_PATH` is set, pass `env: { LD_LIBRARY_PATH: "" }` to `Deno.Command`. Do not remove the list.
 - Add `--no-prompt`. Without it, Deno waits for an answer in a terminal if a permission is missing.

@@ -150,10 +150,10 @@ Follow the same steps, with these differences:
 
 - **The standard** is a single page. Cite a rule as
   `typescript/README.md, "6. Start other programs without a shell"`.
-- **The tools:** run `just check-ts`, or `deno fmt --check`, `deno lint` and `deno check`
-  if the project does not have it.
-- **After a fix**, format with `just fmt-ts` or `deno fmt`, and run the tests of the code
-  that you changed.
+- **The tools:** run `just check-ts`. If the project does not have it, run
+  `deno fmt --check`, `deno lint` and `deno check` on the files under review.
+- **After a fix**, format with `just fmt-ts` or `deno fmt <files>`, and run the tests of the
+  code that you changed.
 
 ## 5. Report
 
