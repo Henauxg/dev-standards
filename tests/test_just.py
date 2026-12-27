@@ -268,7 +268,7 @@ class JustTest(RepoTest):
         files = {"justfile": TYPESCRIPT_IMPORT + IMPORT + own, "deno.json": "{}\n"}
         self.commit(self.folder, files)
         for recipe, deno in (
-            ("check", "deno check"),
+            ("check", "deno check --quiet --frozen"),
             ("check-merge", "deno lint"),
             ("fmt", "deno fmt --quiet"),
         ):
@@ -278,15 +278,21 @@ class JustTest(RepoTest):
 
     @unittest.skipUnless(shutil.which("deno"), "deno is not installed")
     def test_typescript_code_is_checked_beside_rust_code(self) -> None:
-        settings = '{ "fmt": { "include": ["*.ts"] }, "lint": { "include": ["*.ts"] } }\n'
+        settings = '{ "exclude": ["web"], "fmt": { "include": ["**/*.ts"] } }\n'
         good = "export const count: number = 1;\n"
-        # Deno would also format this page, if the settings did not name the files.
-        files = {"justfile": TYPESCRIPT_IMPORT + IMPORT, "page.md": "* one\n"}
+        # The settings must keep Deno away from the last two files.
+        files = {
+            "justfile": TYPESCRIPT_IMPORT + IMPORT,
+            "page.md": "* one\n",
+            "web/page.ts": "document.title = 1\n",
+        }
         tool = self.folder / "tool.ts"
         # Deno refuses the line ends that Python writes on Windows.
         tool.write_text(good, encoding="utf-8", newline="\n")
         self.commit(self.folder, files)
-        self.assertIn("add a deno.json", self.run_in(self.folder, "just", "check-ts", fails=True))
+        for recipe in ("check-ts", "fmt-ts"):
+            said = self.run_in(self.folder, "just", recipe, fails=True)
+            self.assertIn("add a deno.json", said)
 
         self.commit(self.folder, {"deno.json": settings})
         self.run_in(self.folder, "just", "check-ts")
@@ -301,6 +307,11 @@ class JustTest(RepoTest):
         for name, code in mistakes.items():
             tool.write_text(code, encoding="utf-8", newline="\n")
             self.assertIn(name, self.run_in(self.folder, "just", "check-ts", fails=True))
+
+        tool.write_text("export const count = 1\n", encoding="utf-8", newline="\n")
+        self.run_in(self.folder, "just", "fmt-ts")
+        self.assertEqual(tool.read_text(encoding="utf-8"), "export const count = 1;\n")
+        self.assertEqual(self.git(self.folder, "status", "--porcelain").split(), ["M", "tool.ts"])
 
     def test_the_python_recipes_alone_name_the_python_to_run(self) -> None:
         own = "\nshow:\n    {{ python }} tool.py\n"

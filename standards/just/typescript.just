@@ -4,7 +4,7 @@
 # Without a settings file, Deno formats and checks far more than the scripts.
 [private]
 needs-deno-settings:
-    @{{ if path_exists(justfile_directory() / "deno.json") == "true" { "" } else if path_exists(justfile_directory() / "deno.jsonc") == "true" { "" } else { error("add a deno.json that lists the files to check: docs/standards/typescript/README.md shows one") } }}
+    @{{ if path_exists(justfile_directory() / "deno.json") == "true" { "" } else if path_exists(justfile_directory() / "deno.jsonc") == "true" { "" } else { error("add a deno.json that says which files to check: docs/standards/typescript/README.md shows one") } }}
 
 # Checks the format, the rules and the types of the TypeScript code.
 check-ts: needs-deno-settings

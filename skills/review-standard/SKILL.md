@@ -48,8 +48,9 @@ The TypeScript standard is `README.md` in the `typescript/` folder next to them.
 - Python code: `.py` files, except the files copied from dev-standards, which the
   Python standard's `ruff.toml` excludes by name.
 - TypeScript code: the scripts, programs and tests, including those in JavaScript, which
-  the standard does not allow. Leave out the code that runs in a web page or in the web
-  view of an app.
+  the standard does not allow. Also `deno.json` or `deno.jsonc`, `deno.lock`, and the
+  commands in the `justfile` that run Deno. Leave out the code that runs in a web page or
+  in the web view of an app.
 - When you review changes, judge only the changed lines and the items they belong to.
   Use the surrounding code as context, but do not report violations in it. When you
   review a path, judge all of its code.
@@ -74,8 +75,8 @@ recommendations, so report them as such.
 `scope.py`, in the folder of the `review` skill next to this one, lists the files to
 review, the command that shows their changes, and the crates that contain them. Run it
 with `python3` (or `python`, depending on your system) and the target. Omit the target
-to review the current branch. This skill only needs the `.rs`, `.py` and `Cargo.toml`
-files.
+to review the current branch. This skill only needs the files
+listed under "What to review".
 
 A fuzz crate (`<crate>/fuzz/`) is outside the workspace, so check that one of the
 project's recipes lints it.
