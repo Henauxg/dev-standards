@@ -103,7 +103,8 @@ and other people do not need it. If it is not used, the recipes that compile pri
 line that says so.
 
 - To install it, run `winget install Mozilla.sccache` on Windows, or
-  `cargo install sccache --locked`.
+  `cargo install sccache --locked`. Use version 0.23 or later. An older version compiles
+  many libraries again in each worktree.
 - To turn it off, set the environment variable `RUSTC_WRAPPER` to an empty value. To use
   another program in place of `sccache`, set `RUSTC_WRAPPER` to its name. The recipes
   ignore `build.rustc-wrapper` in Cargo's settings.
@@ -114,6 +115,18 @@ line that says so.
 - On Windows, it can cache macro crates only if the project sets its linker, as
   `cargo_config.toml` does. Otherwise, Cargo compiles the macro crates again in each
   worktree, and many libraries that use them.
+- The recipes tell `sccache` to ignore the folder of the worktree when it looks for a
+  library in the cache. Otherwise, a new worktree would find few libraries there. In rare
+  cases, a library from the cache then contains a path, or the content of a file, of the
+  worktree that compiled it first. For example, the program opens a file of the other
+  worktree.
+  - To avoid this in the project's crates, follow the rules on
+    [paths of the build](implementation.md#do-not-store-a-path-of-the-build-in-a-program)
+    and on [procedural macros](implementation.md#declare-the-files-that-a-procedural-macro-reads).
+  - If a library that you cannot change has this problem, add
+    `export SCCACHE_BASEDIRS_GIT_ROOT := "false"` to the `justfile`. Then run
+    `cargo clean -p <library>` in each worktree where the library is wrong, because Cargo
+    does not notice the new setting. Each new worktree then compiles many libraries again.
 
 ## Optimize less for the tests
 
@@ -172,9 +185,13 @@ run-fast:
 ## What to expect
 
 In a large workspace, the shared settings and the helper crate together can halve the
-time of a full build and the size of `target`. With `sccache`, the first build of a new
-worktree can take less than half of the remaining time. After a full build, a build of
-one crate takes seconds instead of minutes, because Cargo reuses the libraries.
+time of a full build and the size of `target`. After a full build, a build of one crate
+takes seconds instead of minutes, because Cargo reuses the libraries.
+
+How much time `sccache` saves in a new worktree depends on the project. It does not speed
+up linking or some C and C++ libraries. In a development build, it does not cache the
+crates of the project itself either, because Cargo compiles them incrementally. The first
+build that fills the cache is slower than a build without `sccache`.
 
 The helper crate can make a program slightly larger, because the program gets features
 that only other programs need.
