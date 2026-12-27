@@ -8,5 +8,5 @@ Before anything else, read @standards/develop.md and follow it.
 
 - This repository contains the original files. Edit the skills in `skills/` (there is no `.claude/skills/` here) and the standards in `standards/`.
 - Every project copies these files, so each change must work for all projects, on Windows, Linux and macOS.
-- Write the scripts of this repository and their tests in Python. This is an exception to `develop.md`, which asks for TypeScript. The scripts may only require git and Python 3.11, without any package. They follow [standards/python/](standards/python/README.md).
+- The scripts of this repository and their tests follow [standards/typescript/](standards/typescript/README.md). The scripts may only require git and Deno 2.9. The one package that they use, `@std/toml`, is pinned in `standards/deno.lock`.
 - Before committing, run `just fmt`.

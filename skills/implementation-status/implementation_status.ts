@@ -973,13 +973,11 @@ function table(plan: Plan, rows: readonly Row[]): string {
 async function newerStandards(): Promise<string | null> {
   const top = await ask(["git", "rev-parse", "--show-toplevel"]);
   if (top === null) return null;
-  const script = join(top, "docs/standards/update");
-  if (existsSync(`${script}.ts`)) {
-    return ask([Deno.execPath(), "run", "-A", "--no-config", `${script}.ts`, "--check"]);
-  }
-  // An older copy has the script in Python.
-  if (!existsSync(`${script}.py`)) return null;
-  return ask([onWindows ? "python" : "python3", `${script}.py`, "--check"]);
+  const standards = join(top, "docs/standards");
+  const script = join(standards, "update.ts");
+  if (!existsSync(script)) return null;
+  const lock = `--lock=${join(standards, "deno.lock")}`;
+  return ask([Deno.execPath(), "run", "-A", "--no-config", lock, "--frozen", script, "--check"]);
 }
 
 /** What to show of the plan. Records whether it ended. */

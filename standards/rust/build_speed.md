@@ -12,7 +12,7 @@ most when several sessions build at the same time, each in a worktree of its own
 | [Do not optimize the libraries for the tests](#optimize-less-for-the-tests) | a project that optimizes its libraries in development builds | a faster first build of the tests |
 | [Link a large library dynamically](#link-a-large-library-dynamically) | a program with a very large library, such as Bevy | faster rebuilds of the program after a small change |
 
-[update.py](../update.py), which copies these standards into a project, says which of the
+[update.ts](../update.ts), which copies these standards into a project, says which of the
 first three the project still lacks, unless the project declined them.
 `/review-dev-setup build-speed` compares the project with the whole page.
 
@@ -34,7 +34,7 @@ first three the project still lacks, unless the project declined them.
 3. If the workspace has several crates, install `cargo-hakari` with
    `cargo install cargo-hakari --locked`, on each computer and in CI. Then run
    `just update-workspace-hack`. It needs the [shared recipes](../just/README.md) and
-   Python 3.11 or later.
+   Deno 2.9 or later.
 
 Cargo compiles everything again after this change, once in each worktree. Make the
 change when no other session is building, because several full builds at once slow each

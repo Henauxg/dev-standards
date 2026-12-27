@@ -45,15 +45,9 @@ const PYTHON_RECIPES = "docs/standards/just/python.just";
 const RUST_RECIPES = "docs/standards/just/rust.just";
 const CLIPPY_LINTS = "docs/standards/rust/lints.txt";
 const CARGO_SETTINGS = "docs/standards/rust/cargo_config.toml";
-const HACK_SCRIPTS = [
-  "docs/standards/rust/workspace_hack.ts",
-  "docs/standards/rust/workspace_hack.py",
-];
+const HACK_SCRIPT = "docs/standards/rust/workspace_hack.ts";
 const HACK_SETTINGS = ".config/hakari.toml";
-const MIGRATIONS_SCRIPTS = [
-  "docs/standards/databases/migrations.ts",
-  "docs/standards/databases/migrations.py",
-];
+const MIGRATIONS_SCRIPT = "docs/standards/databases/migrations.ts";
 const HACK_CHECK = "check-workspace-hack";
 const SECONDS = 60;
 const FETCH_SECONDS = 600;
@@ -522,7 +516,7 @@ async function includesShared(settings: string): Promise<boolean> {
 
 /** What a workspace of several crates lacks to compile each library once. */
 async function hackReminder(copied: Files): Promise<string> {
-  if (!HACK_SCRIPTS.some((script) => existsSync(script))) return "";
+  if (!existsSync(HACK_SCRIPT)) return "";
   if (!existsSync(HACK_SETTINGS)) {
     const isWorkspace = Object.hasOwn(await toml("Cargo.toml"), "workspace");
     if (!isWorkspace || (await ownCrates(copied)).length <= 1) return "";
@@ -537,7 +531,7 @@ async function hackReminder(copied: Files): Promise<string> {
 
 /** What to add for the project's sqlx migrations to be checked. */
 async function migrationsReminder(copied: Files): Promise<string> {
-  if (!MIGRATIONS_SCRIPTS.some((script) => existsSync(script))) return "";
+  if (!existsSync(MIGRATIONS_SCRIPT)) return "";
   if (/^(export\s+)?migrations\s*:=/m.test(await ownRecipes(copied))) return "";
   // Diesel has a folder for each migration instead of a file.
   const named = /^(?:(.+)\/)?\d+_[^/]*\.sql$/;

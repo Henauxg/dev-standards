@@ -9,7 +9,7 @@ license: MIT, in LICENSE.txt
 This skill compares the settings, recipes and instructions of a project with the
 standards in `docs/standards/`. It finds advice that the project never applied, even if
 that advice is old. `/update-dev-standards` looks only at what changed between two versions,
-and at the few points that `update.py` detects.
+and at the few points that `update.ts` detects.
 
 The review does not change the project.
 
@@ -35,8 +35,11 @@ If the project has no `docs/standards/`, say so, give the link to the
 [instructions](https://github.com/Henauxg/dev-standards#use-it-in-a-project), remove the
 worktree and stop.
 
-In the worktree, run `python3 docs/standards/update.py --check` (`python` on Windows). It
-does not change any file.
+In the worktree, run this command. It does not change any file.
+
+```sh
+deno run -A --no-config --lock=docs/standards/deno.lock --frozen docs/standards/update.ts --check
+```
 
 - If a newer version exists, ask the user whether to update first. Recommend it, because
   the review cannot find advice that the copy does not contain.
@@ -84,7 +87,7 @@ changed after the project was set up:
 
 - a setting, a recipe or a script of the project that does the same as a shared one. For
   example, the project has its own script that hides the windows of the tests, and
-  `run_hidden_window.py` now does this;
+  `run_hidden_window.ts` now does this;
 - a mention of a file, a heading, a skill, a recipe or a variable of dev-standards that no
   longer exists. For example, `AGENTS.md` names a skill that was renamed.
 
@@ -156,7 +159,7 @@ user only declines points, this record is the whole plan.
 workspace-hack = "One crate would have to compile the whole engine."
 ```
 
-- Use the name that `update.py` prints for the suggestion. The script then stops printing
+- Use the name that `update.ts` prints for the suggestion. The script then stops printing
   it. For any other point, choose a name that identifies the advice, such as
   `tests-without-optimization`.
 - Write the user's reason. If the user agreed with your recommendation, write the reason

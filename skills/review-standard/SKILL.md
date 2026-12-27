@@ -44,8 +44,7 @@ The TypeScript standard is `README.md` in the `typescript/` folder next to them.
 
 - Rust code: `.rs` files, and the `[lints]` section in the `Cargo.toml` of each changed
   crate.
-- Python code: `.py` files, except the files copied from dev-standards, which the
-  Python standard's `ruff.toml` excludes by name.
+- Python code: `.py` files.
 - TypeScript and JavaScript code outside of web pages, `deno.json` or `deno.jsonc`,
   `deno.lock`, and the recipes that run Deno or Node.
 - When you review changes, judge only the changed lines and the items they belong to.
@@ -70,11 +69,10 @@ recommendations, so report them as such.
 
 ## 2. Collect the code to review
 
-`scope.py`, in the folder of the `review` skill next to this one, lists the files to
-review, the command that shows their changes, and the crates that contain them. Run it
-with `python3` (or `python`, depending on your system) and the target. Omit the target
-to review the current branch. This skill only needs the files listed under "What to
-review".
+`scope.ts`, in the folder of the `review` skill next to this one, lists the files to
+review, the command that shows their changes, and the crates that contain them. Run
+`deno run -A --no-config <path of scope.ts> [target]`. Omit the target to review the
+current branch. This skill only needs the files listed under "What to review".
 
 A fuzz crate (`<crate>/fuzz/`) is outside the workspace, so check that one of the
 project's recipes lints it.

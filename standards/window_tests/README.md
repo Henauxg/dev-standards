@@ -4,17 +4,19 @@ These rules apply to projects whose tests or trials open windows. Such windows c
 
 ## Hide the windows
 
-On Windows, [run_hidden_window.py](run_hidden_window.py) runs a command without showing its windows, so that the user can keep working while the tests run. It cannot hide windows on Linux and macOS yet.
+On Windows, [run_hidden_window.ts](run_hidden_window.ts) runs a command without showing its windows, so that the user can keep working while the tests run. It cannot hide windows on Linux and macOS yet.
 
 ```sh
-python docs/standards/window_tests/run_hidden_window.py target/debug/my_window_tests
+deno run -A --no-config docs/standards/window_tests/run_hidden_window.ts target/debug/my_window_tests
 ```
 
-The script requires Python 3.11 or later. It prints the command's output and returns its exit code. It also ends all the hidden programs that the command started, as soon as one of these ends:
+The script requires Deno 2.9 or later. It prints the command's output and returns its exit code. It also ends all the hidden programs that the command started, as soon as one of these ends:
 
 - the command;
 - the script;
 - the program that started the script, such as a shell or a test runner.
+
+If Deno was installed with npm, the script does not notice the end of the program that started it. Install Deno with `winget` instead.
 
 After Ctrl+C, the command has 5 seconds to clean up.
 
@@ -30,7 +32,7 @@ If a recipe of the project opens windows, call the script in that recipe or in i
 ```just
 # Tests the interface in real windows.
 test-window *options:
-    {{ python }} docs/standards/window_tests/run_hidden_window.py target/debug/my_window_tests {{ options }}
+    deno run -A --no-config docs/standards/window_tests/run_hidden_window.ts target/debug/my_window_tests {{ options }}
 ```
 
 Stop such a recipe with Ctrl+C. If only `just` is killed, the shell of the recipe keeps running, so the hidden programs keep running until the tests end.

@@ -59,11 +59,10 @@ assume, and mark the findings that depend on this assumption.
 
 ## 2. Collect the code to review
 
-`scope.py`, in this skill's folder, lists the files to review, the command that shows
+`scope.ts`, in this skill's folder, lists the files to review, the command that shows
 their changes, the crates that contain them, and the workspace crates that depend on
-those crates. Run it with `python3` (or `python`, depending on your system) and the
-target. Omit the target to review the current branch. It requires Python 3.11 or
-later.
+those crates. Run `deno run -A --no-config <path of scope.ts> [target]`. Omit the target
+to review the current branch. The script requires Deno 2.9 or later.
 
 Read each changed file completely, in addition to the diff. Find the code that
 depends on the changes by searching for the names of the changed functions, types and

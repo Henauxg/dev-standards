@@ -27,7 +27,7 @@ Define `default` in the project's own `justfile`, because `just` without argumen
 | `docs` | Builds the docs. Warnings are errors. | |
 | `test` | Runs the tests | |
 
-Two more recipes are used by `merge_loop.py`, the script that the `implementation` skill uses to merge. If the default branch changes after all the checks passed on a branch, the script merges it into the branch and runs only these recipes:
+Two more recipes are used by `merge_loop.ts`, the script that the `implementation` skill uses to merge. If the default branch changes after all the checks passed on a branch, the script merges it into the branch and runs only these recipes:
 
 | Recipe | What it does |
 | --- | --- |
@@ -76,9 +76,9 @@ If the project uses direnv with nix-direnv, also add this line to its `.envrc`, 
 watch_file docs/standards/python/tools.nix docs/standards/python/uv.lock
 ```
 
-- **Select the code to check:** `python_code := "scripts tools"`. By default, the recipes check the whole project except the files copied from this repository.
+- **Select the code to check:** `python_code := "scripts tools"`. By default, the recipes check the whole project.
 - **Tell ty where to find modules**, if the code adds their folder to `sys.path` at runtime: `ty_args := "--extra-search-path scripts/shared"`.
-- **Use custom ruff settings:** create a file that starts with `extend = "docs/standards/python/ruff.toml"`, and set `ruff_settings := "ruff.toml"`. An editor that detects this file also reports problems in the files copied from this repository. The recipe excludes them.
+- **Use custom ruff settings:** create a file that starts with `extend = "docs/standards/python/ruff.toml"`, and set `ruff_settings := "ruff.toml"`.
 
 `python.just` does not contain any `set` line. If the project does not import `rust.just`, add `set allow-duplicate-variables` and a `windows-shell` setting to its `justfile`.
 

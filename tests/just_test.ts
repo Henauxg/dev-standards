@@ -265,13 +265,6 @@ async function writeProgram(
   await Deno.writeTextFile(join(folder, name), others, { mode: 0o755 });
 }
 
-/** The texts of the list with this name in a TOML file that has one text per line. */
-function listIn(toml: string, name: string): string[] {
-  const list = new RegExp(`^${name} = \\[$([^\\]]*)^\\]$`, "m").exec(toml);
-  assert(list, `no list ${name}`);
-  return [...list[1].matchAll(/^ *"([^"]*)",$/gm)].map(([, text]) => text);
-}
-
 test("check runs every shared check", async (project) => {
   const commands = (await project.wouldRun(["check"])).map(twoWords);
   assert.deepEqual(commands, ["cargo +nightly", "cargo clippy", "cargo doc", "cargo test"]);
@@ -283,7 +276,7 @@ test("a merge checks all but the docs and the tests", async (project) => {
 });
 
 test("only a project with the helper crate checks it", async (project) => {
-  const command = "docs/standards/rust/workspace_hack.py --check";
+  const command = "docs/standards/rust/workspace_hack.ts --check";
   for (const recipe of ["check", "check-merge"]) {
     assertLacks(await project.wouldRunText(recipe), command);
   }
@@ -294,7 +287,7 @@ test("only a project with the helper crate checks it", async (project) => {
 });
 
 test("only a project with migrations checks and formats them", async (project) => {
-  const script = "docs/standards/databases/migrations.py";
+  const script = "docs/standards/databases/migrations.ts";
   const recipes = { "check": " --check", "check-merge": " --check", "fmt": "" };
   for (const recipe of Object.keys(recipes)) {
     assertLacks(await project.wouldRunText(recipe), script);
@@ -526,22 +519,12 @@ test("the user's environments do not disturb the Python tools", async (project) 
   assert(!exists(other));
 }, { when: HAS_UV });
 
-test("the Python tools leave every copy alone", async () => {
-  const skills = [...Deno.readDirSync(join(ROOT, "skills"))]
-    .map(({ name }) => `.claude/skills/${name}`);
-  for (const [name, list] of [["ruff.toml", "extend-exclude"], ["ty.toml", "exclude"]]) {
-    const settings = await Deno.readTextFile(join(ROOT, "standards/python", name));
-    assert.deepEqual(listIn(settings, list).sort(), [...skills, "docs/standards"].sort(), name);
-  }
-});
-
 test("Python code is checked beside Rust code", async (project) => {
   const good = "import sys\n\nprint(sys.argv)\n";
   const assertion = 'assert len("a") == 1\n';
   await project.commit({
     "justfile": PYTHON_IMPORT + IMPORT,
     "tool.py": good,
-    ".claude/skills/review/copy.py": 'import os\n\nn: int = ""\n',
     "tests/tool.py": assertion,
     "test_tool.py": assertion,
     "tool_test.py": assertion,
@@ -567,10 +550,6 @@ test("Python code is checked beside Rust code", async (project) => {
     assertIncludes(said, rule);
     assertIncludes(said.toLowerCase(), "error: recipe `check-python` failed");
   }
-
-  await project.commit({ "tool.py": good, ".claude/skills/own/run.py": "import os\n" });
-  assertIncludes(await project.either("check-python"), "unused-import");
-  await project.git("rm", "-q", ".claude/skills/own/run.py");
 
   await project.commit({ "tool.py": "import sys\nimport os\nprint( os.name,sys.argv )\n" });
   await project.just("fmt-python");
