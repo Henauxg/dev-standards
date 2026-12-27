@@ -21,11 +21,13 @@ typescript_standard := trim_start_match(replace(source_directory(), '\', '/'), r
 check-deno-options: needs-deno-settings
     deno run --quiet --frozen --config {{ deno_settings }} --check {{ quote(typescript_standard / "compiler_options.ts") }}
 
+# The second `deno lint` checks the rules that the project's settings include, because
+# `--rules-include` replaces them.
+
 # Checks the format, the rules and the types of the TypeScript code.
 check-ts: check-deno-options
     deno fmt --quiet --check
     deno lint --quiet --rules-include={{ deno_lint_rules }}
-    @# The option above replaces the rules that the project's settings include.
     deno lint --quiet
     deno check --quiet --frozen
 

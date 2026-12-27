@@ -82,7 +82,12 @@ watch_file docs/standards/python/tools.nix docs/standards/python/uv.lock
 - **Tell ty where to find modules**, if the code adds their folder to `sys.path` at runtime: `ty_args := "--extra-search-path scripts/shared"`.
 - **Use custom ruff settings:** create a file that starts with `extend = "docs/standards/python/ruff.toml"`, and set `ruff_settings := "ruff.toml"`.
 
-`python.just` does not contain any `set` line. If the project does not import `rust.just`, add `set allow-duplicate-variables` and a `windows-shell` setting to its `justfile`.
+`python.just` does not contain any `set` line. If the project does not import `rust.just`, add these lines to its `justfile`:
+
+```just
+set allow-duplicate-variables
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+```
 
 ## TypeScript code
 
@@ -95,7 +100,11 @@ If the project has TypeScript code outside of web pages, import `docs/standards/
 
 Install Deno as described in [Use them](#use-them). Both recipes also need the `deno.json` that the [TypeScript standard](../typescript/README.md#3-format-lint-and-check-with-deno) shows, and at least one TypeScript file. The standard also explains how to turn off a lint rule.
 
-If the project does not import `rust.just`, add a `windows-shell` setting to its `justfile`.
+If the project does not import `rust.just`, add this line to its `justfile`:
+
+```just
+set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]
+```
 
 ## Adapt them
 

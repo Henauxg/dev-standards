@@ -158,8 +158,8 @@ Follow the same steps, with these differences:
   `deno fmt --check`, `deno lint` and `deno check` on the files under review. Give
   `deno lint` the names in `lint_rules.txt`, separated by commas, with
   `--rules-include=<names>`. Also run
-  `deno run --frozen --config deno.json --check <typescript standard>/compiler_options.ts`
-  from the project's root.
+  `deno run --frozen --config <settings> --check <typescript standard>/compiler_options.ts`
+  from the project's root, where `<settings>` is its `deno.json` or `deno.jsonc`.
 - **When you read the code**, start with what the tools cannot detect: promises without an
   `await`, `as` without a reason, a `string` that should be a union, types with optional
   fields that should be a union, `catch` blocks that handle more than the expected error or
