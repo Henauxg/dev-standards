@@ -138,7 +138,7 @@ Follow the same steps, with these differences:
   `--python-platform` set to `linux`, `darwin` and `win32`.
 - **New scripts and tools:** report those that the change adds in Python, because
   `develop.md` asks for TypeScript when possible. Do not report them if the project's
-  `AGENTS.md` asks for Python, or if they need a library that exists only for Python.
+  `AGENTS.md` asks for Python, or if you can see that the user agreed to use Python.
   In fix mode, ask for a decision instead of rewriting them.
 - **When you read the code**, start with what the tools cannot detect: dicts and tuples
   that should be a dataclass, strings that should be an `Enum`, long `try` blocks,
