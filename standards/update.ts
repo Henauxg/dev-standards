@@ -110,16 +110,37 @@ async function git(
     if (isMissing(error)) throw new UpdateError("git is not installed");
     throw error;
   }
-  const ended = child.output();
+  const read = Promise.all([bytesOf(child.stdout, limit), bytesOf(child.stderr, limit)]);
   if (stdin !== undefined) await write(child.stdin, stdin);
-  const done = await ended;
-  if (limit.aborted && !done.success) throw new UpdateError(`git ${args[0]} took too long`);
-  if (!done.success) {
-    const said = new TextDecoder().decode(done.stderr).trim();
+  const [stdout, stderr] = await read;
+  const { success } = await child.status;
+  if (limit.aborted && !success) throw new UpdateError(`git ${args[0]} took too long`);
+  if (!success) {
+    const said = new TextDecoder().decode(stderr).trim();
     throw new UpdateError(said || `git ${args[0]} failed`);
   }
   // A path that is not UTF-8 must stop the script, because it would name another file.
-  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(done.stdout);
+  return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(stdout);
+}
+
+/**
+ * What comes until the stream ends, or until the limit. The program that git starts for a remote can
+ * outlive git, and keep its output open.
+ */
+async function bytesOf(
+  stream: ReadableStream<Uint8Array<ArrayBuffer>>,
+  limit: AbortSignal,
+): Promise<Uint8Array> {
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  try {
+    const into = new WritableStream<Uint8Array<ArrayBuffer>>({
+      write: (chunk) => void chunks.push(chunk),
+    });
+    await stream.pipeTo(into, { signal: limit });
+  } catch (error) {
+    if (!limit.aborted) throw error;
+  }
+  return new Blob(chunks).bytes();
 }
 
 async function write(stream: WritableStream<Uint8Array>, text: string): Promise<void> {

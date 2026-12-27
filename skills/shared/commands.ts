@@ -79,21 +79,48 @@ async function run([name, ...args]: Command, options: Options): Promise<Ran> {
   // The same listener again changes nothing.
   addEventListener("unload", endRunning);
   running.add(child);
-  let done: Deno.CommandOutput;
+  let done: Ended;
   try {
-    const ended = child.output();
+    const ended = outputOf(child, limit);
     if (stdin !== undefined) await write(child.stdin, stdin);
     done = await ended;
   } finally {
     running.delete(child);
   }
-  if (limit.aborted && !done.success) return { kind: "too slow", seconds };
+  if (limit.aborted && !done.status.success) return { kind: "too slow", seconds };
   return {
     kind: "ended",
-    code: done.code,
+    code: done.status.code,
     output: decode(done.stdout).trim(),
     errors: decode(done.stderr).trim(),
   };
+}
+
+interface Ended {
+  readonly status: Deno.CommandStatus;
+  readonly stdout: Uint8Array;
+  readonly stderr: Uint8Array;
+}
+
+/**
+ * What the program printed until it ended, or until the limit. A program that it started, such as
+ * git's for a remote, can outlive it and keep its output open: `child.output()` waits for that one.
+ */
+async function outputOf(child: Deno.ChildProcess, limit: AbortSignal): Promise<Ended> {
+  const read = async (stream: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<Uint8Array> => {
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    try {
+      const into = new WritableStream<Uint8Array<ArrayBuffer>>({
+        write: (chunk) => void chunks.push(chunk),
+      });
+      await stream.pipeTo(into, { signal: limit });
+    } catch (error) {
+      if (!limit.aborted) throw error;
+    }
+    return new Blob(chunks).bytes();
+  };
+  const [stdout, stderr] = await Promise.all([read(child.stdout), read(child.stderr)]);
+  return { status: await child.status, stdout, stderr };
 }
 
 async function write(stream: WritableStream<Uint8Array>, text: string): Promise<void> {

@@ -237,6 +237,16 @@ test("the check speaks only of a newer copy", async (project) => {
   assert.equal(await project.git("status", "--porcelain"), "");
 });
 
+test("the check gives up on a remote that never answers", async (project) => {
+  await project.copied();
+  using server = Deno.listen({ hostname: "127.0.0.1", port: 0 });
+  const start = performance.now();
+
+  const source = `http://127.0.0.1:${server.addr.port}/x`;
+  assertIncludes(await project.refused("--check", "--source", source), "took too long");
+  assert(performance.now() - start < 40_000);
+});
+
 test("it reminds of the line that has agents read the rules", async (project) => {
   assertLacks(await project.update("--force"), "AGENTS.md");
   await project.publish({ "standards/develop.md": "rules\n" });

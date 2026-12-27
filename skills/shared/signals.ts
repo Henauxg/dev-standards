@@ -31,6 +31,10 @@ export function onSignals(
 /** The ignored signals, one bit each. Deno itself does not tell them. */
 function ignoredSignals(): bigint {
   if (Deno.build.os === "windows") return 0n;
+  if (Deno.build.os === "linux") {
+    const mask = /^SigIgn:\s*([0-9a-f]+)$/m.exec(Deno.readTextFileSync("/proc/self/status"))?.[1];
+    return BigInt(`0x${mask ?? "0"}`);
+  }
   const args = ["-o", "sigignore=", "-p", String(Deno.pid)];
   try {
     const { stdout } = new Deno.Command("ps", { args, stderr: "null" }).outputSync();

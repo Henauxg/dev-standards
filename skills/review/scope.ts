@@ -96,14 +96,21 @@ export async function find(target: string | undefined): Promise<Scope> {
   return withCrates(await filesUnderReview(target, root), root);
 }
 
-/** The path as the system writes it, so that two paths of one file are equal. */
+/** The path as the system writes it, or as given if the system finds nothing there. */
 function resolved(path: string): string {
   try {
     return Deno.realPathSync(path);
-  } catch (error) {
-    if (isMissing(error)) return resolve(path);
-    throw error;
+  } catch {
+    // The path can come from any text in the code, so the system may not even accept it.
+    return resolve(path);
   }
+}
+
+/** Equal for two resolved paths of one file. Git may write one in another case than Windows. */
+type Key = string & { readonly key: unique symbol };
+
+function keyOf(path: string): Key {
+  return (Deno.build.os === "windows" ? path.toLowerCase() : path) as Key;
 }
 
 function fromRoot(root: string, path: string): string {
@@ -239,7 +246,7 @@ async function withCrates(target: Target, root: string): Promise<Scope> {
   const { known, needs, unread } = await readCrates(root);
   const paths = new Set(target.files.map((file) => join(root, file.path)));
   for (const file of target.files) if (file.kind === "moved") paths.add(join(root, file.old));
-  const touched = await embedding(paths, known, root);
+  const touched = await embedding(new Set([...paths].map(keyOf)), known, root);
   for (const path of paths) {
     const folder = crateOf(path, known);
     if (folder !== null) touched.add(folder);
@@ -261,22 +268,22 @@ async function withCrates(target: Target, root: string): Promise<Scope> {
   };
 }
 
-function isForEveryCrate(path: string, known: ReadonlyMap<string, Crate>): boolean {
+function isForEveryCrate(path: string, known: ReadonlyMap<Key, Crate>): boolean {
   const name = basename(path);
   // A workspace's own manifest is no crate's.
-  if (name === "Cargo.toml") return !known.has(dirname(path));
+  if (name === "Cargo.toml") return !known.has(keyOf(dirname(path)));
   return TOOLCHAIN.has(name) || (name === "config.toml" && basename(dirname(path)) === ".cargo");
 }
 
-function byName(folders: ReadonlySet<string>, known: ReadonlyMap<string, Crate>): Crate[] {
+function byName(folders: ReadonlySet<Key>, known: ReadonlyMap<Key, Crate>): Crate[] {
   return [...folders].flatMap((folder) => known.get(folder) ?? [])
     .sort((one, other) => one.name < other.name ? -1 : one.name > other.name ? 1 : 0);
 }
 
 /** The folder of the crate the file is in. */
-function crateOf(path: string, known: ReadonlyMap<string, Crate>): string | null {
+function crateOf(path: string, known: ReadonlyMap<Key, Crate>): Key | null {
   for (let folder = dirname(path);; folder = dirname(folder)) {
-    if (known.has(folder)) return folder;
+    if (known.has(keyOf(folder))) return keyOf(folder);
     if (folder === dirname(folder)) return null;
   }
 }
@@ -293,7 +300,8 @@ function isFile(path: string): boolean {
   try {
     return Deno.statSync(path).isFile;
   } catch (error) {
-    if (isMissing(error)) return false;
+    // Something else can be in place of a file or a folder that git lists.
+    if (isMissing(error) || error instanceof Deno.errors.NotADirectory) return false;
     throw error;
   }
 }
@@ -335,17 +343,17 @@ function packageFrom(about: unknown): Package {
 
 interface Crates {
   /** Every crate, by its folder. */
-  readonly known: ReadonlyMap<string, Crate>;
+  readonly known: ReadonlyMap<Key, Crate>;
   /** The folders of the local crates that each one depends on. */
-  readonly needs: ReadonlyMap<string, ReadonlySet<string>>;
+  readonly needs: ReadonlyMap<Key, ReadonlySet<Key>>;
   /** The manifests that cargo could not read. */
   readonly unread: readonly string[];
 }
 
 /** The crates of the repository, which may hold several workspaces. */
 async function readCrates(root: string): Promise<Crates> {
-  const known = new Map<string, Crate>();
-  const needs = new Map<string, ReadonlySet<string>>();
+  const known = new Map<Key, Crate>();
+  const needs = new Map<Key, ReadonlySet<Key>>();
   const unread: string[] = [];
   const depth = (path: string): number => path.split(/[\\/]/).length;
   const manifests = (await listed(root, "*Cargo.toml"))
@@ -353,7 +361,7 @@ async function readCrates(root: string): Promise<Crates> {
     // A workspace's own manifest comes before those of its crates, which are known by then.
     .sort((one, other) => depth(one) - depth(other));
   for (const manifest of manifests) {
-    if (known.has(dirname(manifest))) continue;
+    if (known.has(keyOf(dirname(manifest)))) continue;
     const options = ["--no-deps", "--format-version", "1", "--manifest-path", manifest];
     const said = await ask(["cargo", "metadata", ...options]);
     if (said === null) {
@@ -361,8 +369,8 @@ async function readCrates(root: string): Promise<Crates> {
       continue;
     }
     for (const found of packages(said)) {
-      known.set(found.folder, { name: found.name, folder: found.folder });
-      needs.set(found.folder, found.needs);
+      known.set(keyOf(found.folder), { name: found.name, folder: found.folder });
+      needs.set(keyOf(found.folder), new Set([...found.needs].map(keyOf)));
     }
   }
   return { known, needs, unread };
@@ -370,17 +378,17 @@ async function readCrates(root: string): Promise<Crates> {
 
 /** The folders of the crates whose code embeds one of the files. */
 async function embedding(
-  paths: ReadonlySet<string>,
-  known: ReadonlyMap<string, Crate>,
+  paths: ReadonlySet<Key>,
+  known: ReadonlyMap<Key, Crate>,
   root: string,
-): Promise<Set<string>> {
-  const found = new Set<string>();
+): Promise<Set<Key>> {
+  const found = new Set<Key>();
   for (const source of await listed(root, "*.rs")) {
     const crate = crateOf(source, known);
     if (crate === null) continue;
     for (const [, fromCrate, path] of decode(await Deno.readFile(source)).matchAll(EMBEDDED)) {
       const start = fromCrate === undefined ? dirname(source) : crate;
-      if (paths.has(resolved(join(start, path.replace(/^\/+/, ""))))) found.add(crate);
+      if (paths.has(keyOf(resolved(join(start, path.replace(/^\/+/, "")))))) found.add(crate);
     }
   }
   return found;

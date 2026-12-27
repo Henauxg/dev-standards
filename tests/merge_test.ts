@@ -467,7 +467,7 @@ test("a submodule that git cannot read keeps the worktree", async (project) => {
   const gitFolder = await project.git(outer, "rev-parse", "--absolute-git-dir");
   await hook(project.remote, "post-receive", `echo broken > '${posix(gitFolder, "HEAD")}'`);
 
-  assertIncludes(await merge(project), "failed: fatal: not a git repository");
+  assertIncludes(await merge(project), "- `git ls-files` failed: fatal: ");
   assert(exists(join(outer, "text")));
   assertIncludes(await branches(project), "feat/x");
 });
@@ -647,6 +647,19 @@ test("arguments that cannot be read merge nothing", async (project) => {
     assertIncludes(errors, "usage: merge.ts");
   }
   await assertUntouched(project);
+});
+
+Deno.test("a remote that never answers ends the command at its limit", async () => {
+  // Git starts another program for such a remote, which outlives git and keeps its output open.
+  using server = Deno.listen({ hostname: "127.0.0.1", port: 0 });
+  const command = ["git", "ls-remote", `http://127.0.0.1:${server.addr.port}/x`] as const;
+  const start = performance.now();
+
+  await assert.rejects(
+    need(command, { seconds: 2 }),
+    new Stop("`git ls-remote` took more than 2 seconds"),
+  );
+  assert(performance.now() - start < 30_000);
 });
 
 Deno.test("a command that fails, that is too slow or that is not installed", async () => {

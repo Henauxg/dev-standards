@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 
-import { assertIncludes, assertLacks, crate, HAS_CARGO, Project, write } from "./repos.ts";
+import {
+  assertIncludes,
+  assertLacks,
+  crate,
+  HAS_CARGO,
+  ON_WINDOWS,
+  Project,
+  write,
+} from "./repos.ts";
 
 const SCRIPT = "skills/review/scope.ts";
 const CODE = Array.from({ length: 10 }, (_, line) => `// line ${line + 1}\n`).join("");
@@ -21,10 +29,14 @@ const FILES = {
   "docs/notes.md": "notes\n",
 };
 
-function test(name: string, fn: (project: Project) => Promise<void>): void {
+function test(
+  name: string,
+  fn: (project: Project) => Promise<void>,
+  { when = true }: { readonly when?: boolean } = {},
+): void {
   Deno.test({
     name,
-    ignore: !HAS_CARGO,
+    ignore: !HAS_CARGO || !when,
     fn: async () => {
       await using project = await Project.of(FILES);
       await fn(project);
@@ -138,6 +150,29 @@ test("a file that a crate embeds counts for it", async (project) => {
     assert.deepEqual(await crates(project), ["top"], path);
     await project.git(project.work, "restore", path);
   }
+});
+
+test("a folder whose name git has in another case", async (project) => {
+  await project.commit(project.work, { "crates/base/src/part.rs": "" });
+  await Deno.rename(join(project.work, "crates"), join(project.work, "Crates"));
+
+  assert.deepEqual(await crates(project), ["base"]);
+  assert.deepEqual(await crates(project, "Depend on them"), ["middle", "top"]);
+}, { when: ON_WINDOWS });
+
+test("code that names what cannot be a file", async (project) => {
+  const names = ["<path>", "a*?|b", "http://a.b/c", "x".repeat(300)];
+  const lines = names.map((name) => `//! \`include_str!("${name}")\`\n`).join("");
+  await project.commit(project.work, { "crates/top/src/lib.rs": lines });
+
+  assert.deepEqual(await crates(project), ["top"]);
+});
+
+test("a folder that a file replaced", async (project) => {
+  await Deno.remove(join(project.work, "crates/apart"), { recursive: true });
+  await write(project.work, { "crates/apart": "" });
+
+  assertIncludes(await scope(project), "- crates/apart/src/lib.rs (deleted)");
 });
 
 test("a crate outside the workspace that depends on one", async (project) => {
