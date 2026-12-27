@@ -63,7 +63,7 @@ Then read the project's files. The paths of the pages are relative to `docs/stan
 | --- | --- | --- |
 | `build-speed` | `rust/build_speed.md`, `rust/cargo_config.toml` | `.cargo/config.toml`, the profiles in `Cargo.toml`, `.config/hakari.toml`, the recipes that build |
 | `just` | `just/README.md`, `just/*.just`, and `android.md` if the project builds an APK | the `justfile` and the files it imports |
-| `lints` | `just/README.md` ("Adapt them"), `rust/organization.md` ("Format with rustfmt"), `rust/implementation.md` ("Fuzz targets follow the test rules"), `rust/documentation.md` ("Document every public item of library code"), `rust/lints.txt`, `rust/clippy.toml`, `rust/rustfmt.toml` | `[workspace.lints]` and `[lints]`, `clippy.toml`, `rustfmt.toml`, `#![allow(...)]` at the top of the crates |
+| `lints` | `just/README.md` ("Adapt them"), `rust/organization.md` ("Format with rustfmt"), `rust/implementation.md` ("Fuzz targets follow the test rules"), `rust/documentation.md` ("Document every public item of library code"), `rust/lints.txt`, `rust/clippy.toml`, `rust/rustfmt.toml` | `[workspace.lints]` and `[lints]`, `clippy.toml`, `rustfmt.toml`, `#![allow(...)]` at the top of the crates, the recipes that run Clippy |
 | `ci` | `just/README.md` ("Python code", "Rules for every recipe"), `rust/build_speed.md` ("Set them up"), `window_tests/README.md`, and `android.md` if the project builds an APK | the CI workflows, compared with what `just check` runs |
 | `agents` | `develop.md` | `AGENTS.md`, `CLAUDE.md` |
 | `python` | `python/README.md`, `just/README.md` ("Python code") | the settings of `ruff` and `ty`, the recipes, the Nix shell |
@@ -164,9 +164,9 @@ workspace-hack = "One crate would have to compile the whole engine."
 - For a suggestion of `update.py`, use the name that the script prints, such as
   `cargo-settings`. For the line in `AGENTS.md`, the name is `shared-rules`. The script then
   stops printing the suggestion.
-- If the reason applies only to a part of the suggestion, use another name. The script then
-  continues to print the suggestion. For example, `clippy-lints` covers every Clippy command
-  of the project, including those added later.
+- A name declines the whole suggestion. For example, `clippy-lints` covers every Clippy
+  command of the project, including those added later. If the reason applies only to a part,
+  use another name. The script then continues to print the suggestion.
 - For any other point, choose a name in the same form that identifies the advice, such as
   `tests-without-optimization`.
 - Write the user's reason. If the user agreed with your recommendation, write the reason

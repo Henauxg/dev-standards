@@ -70,7 +70,7 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 - If the project has Python code but its `justfile` does not import [python.just](standards/just/README.md#python-code), the script lists that code. `--check` does the same.
 - With or without `--check`, the script also tells you when a recipe of the project runs Clippy without the standard's lints.
 - In the same way, it tells you when a Rust project does not include the shared Cargo settings, and when a workspace of several crates has no `workspace_hack` or does not check it.
-- If one of these suggestions does not fit the project, add a line such as `workspace-hack = "<reason>"` to `docs/dev-standards-declined.toml`. The script prints the name to use, and then no longer prints the suggestion.
+- If one of these suggestions does not fit the project, add a line such as `workspace-hack = "<reason>"` to `docs/dev-standards-declined.toml`. The script prints the name to use. After you add the line, it no longer prints the suggestion.
 - The script detects only a few missing points. `/review-setup` compares the whole setup with the standards.
 - `docs/standards/dev-standards.json` records the version and the list of copied files.
 
