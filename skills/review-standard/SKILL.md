@@ -136,10 +136,10 @@ Follow the same steps, with these differences:
   `ruff check`, each with `--config <python standard>/ruff.toml`. Also run
   `ty check --config-file <python standard>/ty.toml` three times, with
   `--python-platform` set to `linux`, `darwin` and `win32`.
-- **New scripts:** report a script that the change adds in Python, because `develop.md`
-  asks for TypeScript. Do not report it if the project's `AGENTS.md` asks for Python, or
-  if the script needs a library that exists only for Python. In fix mode, ask for a
-  decision instead of rewriting it.
+- **New scripts and tools:** report those that the change adds in Python, because
+  `develop.md` asks for TypeScript when possible. Do not report them if the project's
+  `AGENTS.md` asks for Python, or if they need a library that exists only for Python.
+  In fix mode, ask for a decision instead of rewriting them.
 - **When you read the code**, start with what the tools cannot detect: dicts and tuples
   that should be a dataclass, strings that should be an `Enum`, long `try` blocks,
   mutable state, commands without a timeout, and ignores without a valid reason.

@@ -43,7 +43,7 @@ These rules apply to every change in every project. The project's `AGENTS.md` ad
 
 - Use the recipes of the project's `justfile`, such as `just check`, instead of the commands they run.
 - Build and test with a quiet flag (`cargo -q` or the equivalent) to keep the output short. If a quiet run fails without showing the reason, run it again without the flag.
-- Write every new script in TypeScript, even if the project already has Python scripts. Use Python only if the script needs a library that exists only for Python, and ask the user first.
+- If you need to write a non-Rust test script or tool, use TypeScript when possible. Use Python only if it needs a library that exists only for Python, and ask the user first.
 - If the project has Python code, follow the [Python standard](python/README.md), and check the code with `ruff` and `ty` through [python.just](just/README.md#python-code).
 - Outside of web pages, write TypeScript instead of JavaScript, run it with Deno instead of Node, and follow the [TypeScript standard](typescript/README.md).
 - If the project builds an APK, follow [android.md](android.md).

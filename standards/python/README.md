@@ -2,7 +2,7 @@
 
 These ten rules apply to all Python code. `just check-python` runs the tools, and `/review-standard` checks what the tools cannot. The table shows how each rule is checked.
 
-Write new scripts in TypeScript instead, unless they need a library that exists only for Python. [develop.md](../develop.md#commands) gives the whole rule.
+Write new scripts and tools in TypeScript when possible. Use Python only if they need a library that exists only for Python. [develop.md](../develop.md#commands) gives the whole rule.
 
 | Rule | Checked by |
 | --- | --- |
