@@ -46,8 +46,7 @@ does not change any file.
     and start this step again.
   - Otherwise, say in the report which version you compared with.
 - If the script fails, for example without a network connection, continue with the
-  project's copy. Say in the report that you could not look for a newer version. The script
-  then prints no suggestions either.
+  project's copy. Say in the report that you could not look for a newer version.
 - Keep the script's suggestions for step 3. Each one is a missing point, but the script
   detects only a few of them.
 

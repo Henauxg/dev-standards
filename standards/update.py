@@ -273,7 +273,7 @@ def reminders(copied: Files) -> list[str]:
     found = {
         "shared-rules": rules_reminder(),
         "python-recipes": python_reminder(copied),
-        "clippy-lints": clippy_reminder(copied),
+        **clippy_reminders(copied),
         "cargo-settings": cargo_reminder(copied),
         "workspace-hack": hack_reminder(copied),
     }
@@ -311,25 +311,34 @@ def python_reminder(copied: Files) -> str:
     )
 
 
-def clippy_reminder(copied: Files) -> str:
-    """What to add for the project's own Clippy commands to have the standard's lints."""
+def clippy_reminders(copied: Files) -> Mapping[str, str]:
+    """What to add for the project's own Clippy commands to have the standard's lints, by the name
+    of the suggestion. Each recipe has its own, for the project to decline one of them.
+    """
     recipes = own_recipes(copied)
     if not Path(CLIPPY_LINTS).exists():
-        return ""
+        return dict[str, str]()
     # A variable may hold the lints, with what else its commands share.
     named = re.findall(r"^([\w-]+)\s*:=.*\bclippy_lints\b", recipes, re.MULTILINE)
     has_lints = re.compile(rf"{{{{.*\b({'|'.join(['clippy_lints', *named])})\b")
-    lines = [line.strip() for line in recipes.splitlines() if "cargo clippy" in line]
-    lacking = [line for line in lines if not line.startswith("#") and not has_lints.search(line)]
-    if not lacking:
-        return ""
+    lacking: dict[str, list[str]] = {}
+    recipe = ""
+    for line in recipes.splitlines():
+        # A recipe starts with its name, and its commands are indented.
+        if start := re.match(r"@?([\w-]+)", line):
+            recipe = start[1]
+        command = line.strip()
+        runs_clippy = "cargo clippy" in command and not command.startswith("#")
+        if runs_clippy and not has_lints.search(command):
+            lacking.setdefault(recipe, []).append(f"  {command}")
     imported = re.search(r"^import\b.*rust\.just", recipes, re.MULTILINE) is not None
     first = "" if imported else f" Import {RUST_RECIPES} first, which defines them."
-    return (
-        "These commands of the project's recipes run without the standard's lints. Add "
-        f"`{{{{ clippy_lints }}}}` after the `-- -D warnings` of each.{first}\n"
-        + "\n".join(f"  {line}" for line in lacking)
-    )
+    return {
+        f"clippy-lints-{recipe}": f"The recipe `{recipe}` runs Clippy without the standard's "
+        f"lints. Add `{{{{ clippy_lints }}}}` after its `-- -D warnings`.{first}\n"
+        + "\n".join(commands)
+        for recipe, commands in lacking.items()
+    }
 
 
 def cargo_reminder(copied: Files) -> str:
@@ -440,6 +449,12 @@ def rules_reminder() -> str:
     )
 
 
+def say(lines: Iterable[str]) -> None:
+    for line in lines:
+        if line:
+            print(line)
+
+
 def main() -> int:
     # A Windows console's own encoding may lack what a justfile holds.
     if isinstance(sys.stdout, io.TextIOWrapper):
@@ -454,19 +469,17 @@ def main() -> int:
     args = parser.parse_args()
     try:
         os.chdir(git("rev-parse", "--show-toplevel").strip())
-        if args.check:
-            said = [check(args.source)]
-        else:
-            said = [update(args.source, args.ref, force=args.force)]
+        if not args.check:
+            say([update(args.source, args.ref, force=args.force)])
         # An older copy of this script, which does not say it, may have made the last update.
         manifest = read_manifest()
-        copied = manifest.files if manifest is not None else {}
-        said += reminders(copied)
+        say(reminders(manifest.files if manifest is not None else {}))
+        if args.check:
+            # Last, because only this needs the network.
+            say([check(args.source)])
     except UpdateError as error:
         print(f"dev-standards: {error}", file=sys.stderr)
         return 1
-    if lines := [one for one in said if one]:
-        print("\n".join(lines))
     return 0
 
 

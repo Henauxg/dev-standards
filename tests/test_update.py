@@ -20,7 +20,7 @@ class UpdateTest(RepoTest):
         self.folder = self.repo("project")
         self.commit(self.folder, {".claude/skills/own/SKILL.md": "own\n", "docs/other.md": "o\n"})
 
-    def update(self, *args: str, fails: bool = False) -> str:
+    def update(self, *args: str, fails: bool | None = False) -> str:
         source = ("--source", str(self.source))
         return self.script(self.folder, "standards/update.py", *source, *args, fails=fails)
 
@@ -260,6 +260,7 @@ class UpdateTest(RepoTest):
         said = self.update()
         self.assertIn("  cargo clippy -q -- -D warnings", said)
         self.assertIn("Import docs/standards/just/rust.just first", said)
+        self.assertIn('  clippy-lints-clippy = "<reason>"', said)
 
         start = "import 'docs/standards/just/rust.just'\n"
         start += "all-shared := '-- -D warnings ' + clippy_lints\n"
@@ -273,6 +274,30 @@ class UpdateTest(RepoTest):
 
         self.commit(self.folder, {"justfile": start + good})
         self.assertEqual(self.update("--check"), "")
+
+    def test_the_clippy_command_of_one_recipe_can_be_declined(self) -> None:
+        self.commit(self.source, {"standards/rust/lints.txt": ""})
+        self.update()
+        recipes = (
+            "@fuzz *args: a\n    cargo clippy -p f\n[unix]\nb:\n    cd b\n\n    cargo clippy -p b\n"
+        )
+        self.commit(self.folder, {"justfile": recipes, DECLINED: 'clippy-lints-fuzz = "x"\n'})
+
+        said = self.update("--check")
+        self.assertIn("recipe `b` runs Clippy", said)
+        self.assertIn('  clippy-lints-b = "<reason>"', said)
+        self.assertNotIn("fuzz", said)
+        self.assertNotIn("-p f", said)
+
+    def test_the_suggestions_need_no_network(self) -> None:
+        self.commit(self.source, {"standards/rust/cargo_config.toml": ""})
+        self.copied()
+        self.commit(self.folder, {"Cargo.toml": "[package]\n"})
+        self.source.rename(self.temp / "gone")
+
+        said = self.update("--check", fails=None)
+        self.assertIn('  cargo-settings = "<reason>"', said)
+        self.assertIn("dev-standards: ", said)
 
     def test_a_project_that_lacks_the_settings_of_cargo_is_told(self) -> None:
         self.commit(self.source, {"standards/rust/cargo_config.toml": ""})
