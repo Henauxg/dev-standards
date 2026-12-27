@@ -599,7 +599,10 @@ Exceptions:
   ontology (a rectangle) or the reviewer is otherwise confident;
 - callers are meant to use struct update syntax
   (`Person { name: "foo", ..Default::default() }`), which `#[non_exhaustive]`
-  forbids.
+  forbids;
+- callers build the struct and must fill in every field, such as a document that
+  a program sends. Adding a field then breaks their code on purpose, so that
+  nobody forgets to fill it in.
 
 Adding a field, even a private one, to a struct whose fields are all public
 breaks callers, who can no longer name every field in a struct literal. A
