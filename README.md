@@ -8,7 +8,7 @@ This repository contains coding standards for Rust, Python and TypeScript, and e
 - [standards/develop.md](standards/develop.md) contains the rules that apply to every change in any language: which decisions belong to the user, how to write commits and comments, and how to keep tests off the user's desktop. The `implementation` skill describes the steps of a change.
 - [standards/writing.md](standards/writing.md) explains how to write documentation that is easy to understand.
 - [standards/just/](standards/just/README.md) contains the `just` recipes that projects share, such as `just check`, and the rules for writing project recipes.
-- [standards/databases/](standards/databases/) contains the rules for database tools. For now, it only has [sqlx.md](standards/databases/sqlx.md), which explains how to format new sqlx migrations and check that the merged ones do not change. The script and the settings for that are in the same folder.
+- [standards/databases/](standards/databases/) contains the standards for database tools. Its page [sqlx.md](standards/databases/sqlx.md) explains how to format new sqlx migrations and check that the merged ones do not change. The folder also contains the script and the settings for that.
 - [standards/android.md](standards/android.md) explains when to build an APK, and how several projects can share the emulators and adb on one computer.
 - [standards/ui_guidelines.md](standards/ui_guidelines.md) contains the rules for graphical interfaces: mockups, icons, reactions to the user, progress, animations, dialogs and long names.
 - [standards/window_tests/](standards/window_tests/README.md) explains how to test windows without disturbing the user. Its `run_hidden_window.py` hides the windows, for now only on Windows.
