@@ -108,7 +108,7 @@ async function git(
       signal: limit,
     }).spawn();
   } catch (error) {
-    if (isMissing(error)) throw new UpdateError("git is not installed");
+    if (isMissing(error)) throw new UpdateError("git is not installed", { cause: error });
     throw error;
   }
   const read = Promise.all([bytesOf(child.stdout, limit), bytesOf(child.stderr, limit)]);
@@ -168,10 +168,13 @@ async function tracked(...patterns: string[]): Promise<string[]> {
   return entriesOf(await git(["ls-files", "-z", "--", ...patterns]));
 }
 
-/** What git prints before a file's path, and the path. */
-function aboutAndPath(entry: string): readonly [readonly string[], string] {
-  const tab = entry.indexOf("\t");
-  return [entry.slice(0, tab).split(" "), entry.slice(tab + 1)];
+/** The path and the file that git prints on a line of `ls-tree` or of `ls-files -s`. */
+function pathAndEntry(line: string): readonly [string, Entry] {
+  const [, mode, blob, path] = /^(\d+) (?:[a-z]+ )?([\da-f]+)[^\t]*\t(.+)$/s.exec(line) ?? [];
+  if (mode === undefined || blob === undefined || path === undefined) {
+    throw new UpdateError(`git listed a file in an unknown way: ${line}`);
+  }
+  return [path, { mode, blob }];
 }
 
 // The files
@@ -206,10 +209,9 @@ async function read(path: string, { fatal }: { readonly fatal: boolean }): Promi
 async function filesOf(commit: Commit, copied: Files): Promise<Files> {
   const files = new Map<string, Entry>();
   const listed = await git(["ls-tree", "-r", "-z", commit, "--", ...Object.keys(FOLDERS)]);
-  for (const entry of entriesOf(listed)) {
-    const [[mode, , blob], path] = aboutAndPath(entry);
+  for (const [path, entry] of entriesOf(listed).map(pathAndEntry)) {
     const slash = path.indexOf("/");
-    files.set(`${FOLDERS[path.slice(0, slash)]}${path.slice(slash)}`, { mode, blob });
+    files.set(`${FOLDERS[path.slice(0, slash)]}${path.slice(slash)}`, entry);
   }
   if (files.size === 0) throw new UpdateError(`${commit} has no standards or skills`);
   if (await git(["ls-files", "--", LINKS]) !== "") {
@@ -248,12 +250,7 @@ async function linksTo(files: Files): Promise<Files> {
 
 async function stagedFiles(places: readonly string[]): Promise<Files> {
   const listed = await git(["ls-files", "-s", "-z", "--", ...places]);
-  return new Map(
-    entriesOf(listed).map((entry) => {
-      const [[mode, blob], path] = aboutAndPath(entry);
-      return [path, { mode, blob }];
-    }),
-  );
+  return new Map(entriesOf(listed).map(pathAndEntry));
 }
 
 function isSame(one: Entry | undefined, other: Entry | undefined): boolean {
@@ -312,7 +309,7 @@ async function readManifest(): Promise<Manifest | null> {
     const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
     return manifestFrom(JSON.parse(text));
   } catch (error) {
-    throw new UpdateError(`${MANIFEST} cannot be read: ${messageOf(error)}`);
+    throw new UpdateError(`${MANIFEST} cannot be read: ${messageOf(error)}`, { cause: error });
   }
 }
 

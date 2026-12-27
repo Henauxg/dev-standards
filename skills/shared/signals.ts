@@ -37,6 +37,7 @@ function ignoredSignals(): bigint {
   }
   const args = ["-o", "sigignore=", "-p", String(Deno.pid)];
   try {
+    // No time limit, because `outputSync` ignores it.
     const { stdout } = new Deno.Command("ps", { args, stderr: "null" }).outputSync();
     const mask = new TextDecoder().decode(stdout).trim();
     return /^[0-9a-f]+$/i.test(mask) ? BigInt(`0x${mask}`) : 0n;

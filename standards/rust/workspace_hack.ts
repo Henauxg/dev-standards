@@ -174,7 +174,7 @@ async function cargo(
       signal: interrupt === undefined ? limit : AbortSignal.any([limit, interrupt]),
     }).output();
   } catch (error) {
-    if (isMissing(error)) throw new HackError("cargo is not installed");
+    if (isMissing(error)) throw new HackError("cargo is not installed", { cause: error });
     throw error;
   }
   if (interrupt?.aborted) throw new Interrupted();
@@ -263,10 +263,11 @@ function rankOf(target: Readonly<Record<string, unknown>>): number | null {
 
 async function needsHakari(): Promise<void> {
   try {
-    await new Deno.Command("cargo-hakari", { args: ["--version"] }).output();
+    const signal = AbortSignal.timeout(SECONDS * 1000);
+    await new Deno.Command("cargo-hakari", { args: ["--version"], signal }).output();
   } catch (error) {
     if (!isMissing(error)) throw error;
-    throw new HackError(`cargo-hakari is not installed. Run \`${INSTALL}\`.`);
+    throw new HackError(`cargo-hakari is not installed. Run \`${INSTALL}\`.`, { cause: error });
   }
 }
 
@@ -278,7 +279,9 @@ async function read(path: string): Promise<string> {
   try {
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch (error) {
-    if (error instanceof TypeError) throw new HackError(`${path} is not UTF-8`);
+    if (error instanceof TypeError) {
+      throw new HackError(`${path} is not UTF-8`, { cause: error });
+    }
     throw error;
   }
 }
@@ -318,6 +321,7 @@ async function leftOut(workspace: Workspace): Promise<ReadonlySet<string>> {
         messageOf(error).trim()
       }\nIf cargo-hakari can read it, write it ` +
         "in a simpler way. For example, put [final-excludes] before [[final-excludes.third-party]].",
+      { cause: error },
     );
   }
   const other = about["hakari-package"];
@@ -376,8 +380,9 @@ function withoutDependency(manifest: string): string {
 function withoutUse(code: string): string {
   const ours = OUR_USE.exec(code);
   if (ours === null) throw new HackError(`a line \`use ${NAME} as _;\` to delete by hand`);
-  const end = ours.index + ours[0].length;
-  const head = code.slice(0, end - ours[1].length);
+  const [line, lineEnd = ""] = ours;
+  const end = ours.index + line.length;
+  const head = code.slice(0, end - lineEnd.length);
   const rest = code.slice(end);
   if (rest !== "" || head === "" || head === BYTE_ORDER_MARK) return head + rest;
   return trimEnd(head) + lineEndOf(code);
@@ -557,7 +562,9 @@ function changed(crate: Crate, change: (code: string) => string, code: string): 
   try {
     return change(code);
   } catch (error) {
-    if (error instanceof HackError) throw new HackError(`${crate.code} has ${error.message}`);
+    if (error instanceof HackError) {
+      throw new HackError(`${crate.code} has ${error.message}`, { cause: error });
+    }
     throw error;
   }
 }
@@ -610,6 +617,7 @@ async function hasHelper(interrupt: AbortSignal): Promise<boolean> {
       "Cargo cannot read the files after the change, so the script restored them. Change the " +
         `dependency on \`${NAME}\` in this crate by hand. It belongs under\n${TABLE}\n` +
         error.message,
+      { cause: error },
     );
   }
 }

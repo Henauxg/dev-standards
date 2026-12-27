@@ -19,8 +19,23 @@ const PYTHON_IMPORT = "import 'docs/standards/just/python.just'\n";
 const TYPESCRIPT_IMPORT = "import 'docs/standards/just/typescript.just'\n";
 const IMPORT = "import 'docs/standards/just/rust.just'\n\ndefault:\n    @just --list\n";
 const TINY = '[package]\nname = "tiny"\nversion = "0.1.0"\nedition = "2024"\n';
+/** Those that the TypeScript standard asks for. */
+const COMPILER_OPTIONS: Readonly<Record<string, boolean>> = {
+  exactOptionalPropertyTypes: true,
+  noFallthroughCasesInSwitch: true,
+  noImplicitReturns: true,
+  noUncheckedIndexedAccess: true,
+  noUnusedLocals: true,
+  noUnusedParameters: true,
+};
 const HAS_JUST = has("just");
 const HAS_UV = has("uv");
+
+/** A project's `deno.json`, which keeps Deno away from the copied files and the web pages. */
+function denoSettings(compilerOptions: Readonly<Record<string, boolean>>): string {
+  const exclude = ["docs/standards", "web"];
+  return JSON.stringify({ exclude, fmt: { include: ["**/*.ts"] }, compilerOptions });
+}
 
 /** What the standard allows, though a lint is about it. */
 const ALLOWED = `
@@ -172,7 +187,7 @@ class Project {
 
   /** The folders where programs are looked for. */
   get programs(): readonly string[] {
-    return this.env[this.pathName].split(delimiter);
+    return (this.env[this.pathName] ?? "").split(delimiter);
   }
 
   set programs(folders: readonly string[]) {
@@ -216,7 +231,7 @@ class Project {
 
   /** The commands of a recipe, which just prints as errors. */
   async wouldRun(recipe: readonly string[], wrapper = "sccache"): Promise<string[]> {
-    const before = this.env.RUSTC_WRAPPER;
+    const { RUSTC_WRAPPER: before = "" } = this.env;
     this.env.RUSTC_WRAPPER = wrapper;
     const { code, errors } = await this.temp.ran(this.folder, ["just", "--dry-run", ...recipe]);
     this.env.RUSTC_WRAPPER = before;
@@ -383,7 +398,8 @@ test("the project's recipes and variables replace the shared ones", async (proje
 
   const commands = await project.wouldRun(["check"]);
   assert.equal(commands[0], "cargo fmt --all -- --check");
-  assert(commands[1].startsWith("cargo clippy -q --workspace --all-targets "), commands[1]);
+  const [, clippy = ""] = commands;
+  assert(clippy.startsWith("cargo clippy -q --workspace --all-targets "), clippy);
   assert.deepEqual(commands.slice(-2), ["own tests", "own links"]);
 });
 
@@ -441,7 +457,7 @@ test("TypeScript code joins the shared recipes", async (project) => {
 test("TypeScript code is checked beside Rust code", async (project) => {
   await project.commit({
     "justfile": TYPESCRIPT_IMPORT + IMPORT,
-    "tool.ts": "export const count: number = 1;\n",
+    "tool.ts": "export const count = 2;\n",
     // The settings must keep Deno away from these two files.
     "page.md": "* one\n",
     "web/page.ts": "document.title = 1\n",
@@ -450,14 +466,14 @@ test("TypeScript code is checked beside Rust code", async (project) => {
     assertIncludes(await project.refused(recipe), "add a deno.json");
   }
 
-  const settings = '{ "exclude": ["docs/standards", "web"], "fmt": { "include": ["**/*.ts"] } }\n';
-  await project.commit({ "deno.json": settings });
+  await project.commit({ "deno.json": denoSettings(COMPILER_OPTIONS) });
   await project.just("check-ts");
   assert.equal(await project.git("status", "--porcelain"), "");
 
   const mistakes = {
     "not formatted": "export const count = 1\n",
     "no-explicit-any": 'export const count: any = "";\n',
+    "eqeqeq": "export const isOne = (count: number): boolean => count == 1;\n",
     "not assignable": 'export const count: number = "";\n',
   };
   project.env.NO_COLOR = "1";
@@ -472,16 +488,59 @@ test("TypeScript code is checked beside Rust code", async (project) => {
   assert.equal(await project.git("status", "--porcelain"), "M tool.ts");
 });
 
+test("a project's own settings can turn off a lint rule", async (project) => {
+  const settings = {
+    ...JSON.parse(denoSettings(COMPILER_OPTIONS)),
+    lint: { rules: { exclude: ["eqeqeq"] } },
+  };
+  await project.commit({
+    "justfile": TYPESCRIPT_IMPORT + IMPORT,
+    "deno.json": JSON.stringify(settings),
+    "tool.ts": "export const isOne = (count: number): boolean => count == 1;\n",
+  });
+  await project.just("check-ts");
+});
+
+test("the settings need each compiler option of the TypeScript standard", async (project) => {
+  await project.commit({ "justfile": TYPESCRIPT_IMPORT + IMPORT, "tool.ts": "export {};\n" });
+  for (const option of Object.keys(COMPILER_OPTIONS)) {
+    const { [option]: _, ...others } = COMPILER_OPTIONS;
+    await project.write({ "deno.json": denoSettings(others) });
+    assertIncludes(await project.refused("check-ts"), `deno.json needs "${option}": true`);
+  }
+
+  // Deno also reads settings with comments, under another name.
+  await Deno.remove(join(project.folder, "deno.json"));
+  await project.write({ "deno.jsonc": `// ours\n${denoSettings(COMPILER_OPTIONS)}` });
+  await project.just("check-ts");
+});
+
+test("Deno knows each lint rule of the TypeScript standard", async (project) => {
+  const { rules } = JSON.parse(
+    await project.temp.run(project.folder, "deno", "lint", "--rules", "--json"),
+  );
+  const known = new Map<string, readonly string[]>(
+    rules.map(({ code, tags }: { code: string; tags: readonly string[] }) => [code, tags]),
+  );
+  const list = await Deno.readTextFile(join(ROOT, "standards/typescript/lint_rules.txt"));
+  const names = list.split("\n").filter((line) => line !== "" && !line.startsWith("#"));
+  assert(names.length > 0);
+  for (const name of names) {
+    assert(known.has(name), `${name} is unknown`);
+    assert(!known.get(name)?.includes("recommended"), `${name} is recommended already`);
+  }
+});
+
 test("the Python recipes alone name the Python to run", async (project) => {
   await project.commit({ "justfile": `${PYTHON_IMPORT}\nshow:\n    {{ python }} tool.py\n` });
-  const commands = await project.wouldRun(["show"]);
-  assert.equal(commands.length, 1);
-  assert.match(commands[0], /^python3? tool\.py$/);
+  assert.match(await project.wouldRunText("show"), /^python3? tool\.py$/);
 });
 
 test("a Nix shell names the folder of the Python tools", async (project) => {
   await project.commit({ "justfile": PYTHON_IMPORT + IMPORT });
-  for (const [given, start] of [["", ".python-tools/"], ["nix/tools/bin", "nix/tools/bin/"]]) {
+  for (
+    const [given, start] of [["", ".python-tools/"], ["nix/tools/bin", "nix/tools/bin/"]] as const
+  ) {
     project.env.PYTHON_TOOLS = given;
     for (const [recipe, count] of [["check-python", 5], ["fmt-python", 2]] as const) {
       const commands = await project.wouldRun([recipe]);
@@ -502,7 +561,9 @@ test("the user's environments do not disturb the Python tools", async (project) 
   await project.temp.run(project.folder, "uv", "venv", "-q", ".venv");
   const lib = join(project.folder, ".venv", ON_WINDOWS ? "Lib" : "lib");
   // Other systems have a folder in between, with the version of Python.
-  const version = ON_WINDOWS ? "" : [...Deno.readDirSync(lib)][0].name;
+  const [first] = Deno.readDirSync(lib);
+  assert(first !== undefined);
+  const version = ON_WINDOWS ? "" : first.name;
   await Deno.writeTextFile(join(lib, version, "site-packages/own.py"), "");
   const other = join(project.temp.path, "other");
   Object.assign(project.env, {
@@ -533,16 +594,18 @@ test("Python code is checked beside Rust code", async (project) => {
   await project.just("check-python");
   assert.equal(await project.git("status", "--porcelain"), "");
 
-  const mistakes = [
+  const mistakes: readonly (readonly [string, string])[] = [
     ["unannotated-parameter", "def one(n) -> int:\n    return 1\n"],
     ["unspecified-encoding", 'from pathlib import Path\n\nprint(Path("x").read_text())\n'],
     ["banned-api", "from typing import Any\n\nnames: Any = 1\n"],
     ["missing-type-argument", "def one(n: list) -> int:\n    return len(n)\n"],
     ["assert", "import sys\n\nassert sys.argv\n"],
-    ...["linux", "darwin", "win32"].map((system) => [
-      "invalid-assignment",
-      `import sys\n\nif sys.platform == "${system}":\n    n: int = ""\n`,
-    ]),
+    ...["linux", "darwin", "win32"].map((system) =>
+      [
+        "invalid-assignment",
+        `import sys\n\nif sys.platform == "${system}":\n    n: int = ""\n`,
+      ] as const
+    ),
   ];
   for (const [rule, code] of mistakes) {
     await project.commit({ "tool.py": code });

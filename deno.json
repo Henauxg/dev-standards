@@ -1,5 +1,13 @@
 {
   "lock": "standards/deno.lock",
   "exclude": [".python-tools"],
-  "fmt": { "include": ["**/*.ts"], "lineWidth": 100 }
+  "fmt": { "include": ["**/*.ts"], "lineWidth": 100 },
+  "compilerOptions": {
+    "exactOptionalPropertyTypes": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitReturns": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true
+  }
 }

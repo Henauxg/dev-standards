@@ -22,6 +22,8 @@ export interface Options {
 
 type Command = readonly [string, ...string[]];
 
+const EXCLUSIVE = true;
+
 type Ran =
   | {
     readonly kind: "ended";
@@ -64,7 +66,7 @@ async function run([name, ...args]: Command, options: Options): Promise<Ran> {
   try {
     child = new Deno.Command(name, {
       args,
-      cwd,
+      ...(cwd === undefined ? {} : { cwd }),
       env: { GIT_TERMINAL_PROMPT: "0" },
       stdin: stdin === undefined ? "inherit" : "piped",
       stdout: "piped",
@@ -173,7 +175,7 @@ export async function need(command: Command, options: Options = {}): Promise<str
 export async function lock(path: string, without: string): Promise<Deno.FsFile | null> {
   const file = await Deno.open(path, { create: true, write: true });
   try {
-    if (await file.tryLock(true)) return file;
+    if (await file.tryLock(EXCLUSIVE)) return file;
   } catch (error) {
     console.error(`${without}: ${path} cannot be locked: ${messageOf(error)}`);
     return file;
@@ -225,7 +227,7 @@ export async function worktrees(): Promise<ReadonlyMap<Branch, string>> {
     const branch = lines.find((line) => line.startsWith("branch refs/heads/"));
     if (branch !== undefined) {
       const name = branch.slice("branch refs/heads/".length) as Branch;
-      found.set(name, lines[0].slice("worktree ".length));
+      found.set(name, folderIn(block));
     }
   }
   return found;
@@ -234,7 +236,12 @@ export async function worktrees(): Promise<ReadonlyMap<Branch, string>> {
 /** The main checkout, which git never removes. */
 export async function firstWorktree(): Promise<string> {
   const listed = await need(["git", "worktree", "list", "--porcelain"]);
-  return listed.split("\n")[0].slice("worktree ".length);
+  return folderIn(listed);
+}
+
+/** The folder of the first worktree in the list, which has more lines after it. */
+function folderIn(listed: string): string {
+  return listed.slice("worktree ".length, listed.indexOf("\n"));
 }
 
 export async function uncommitted(folder: string): Promise<readonly string[]> {

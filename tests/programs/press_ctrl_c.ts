@@ -26,6 +26,10 @@ async function main(): Promise<number> {
     return 1;
   }
   const [program, ...args] = Deno.args;
+  if (program === undefined) {
+    console.error("give the program to run");
+    return 1;
+  }
   // The programs of some shells inherit a setting that ignores Ctrl+C.
   SetConsoleCtrlHandler(null, 0);
   Deno.addSignalListener("SIGINT", () => {});

@@ -986,7 +986,7 @@ testTurns("a branch that holds one merged since its review", async (turns, proje
   await project.git(turns.workY, "merge", "-q", "--no-edit", "feat/x");
   turns.letGo("feat-x", "feat-y");
   // With its own message, the merge can get the hash of the branch's commit.
-  for (const [branch, text] of [["feat/x", "Add all of x"], ["feat/y", "Add all of y"]]) {
+  for (const [branch, text] of [["feat/x", "Add all of x"], ["feat/y", "Add all of y"]] as const) {
     const args = [branch, "--check", turns.check, "-F", await message(project, text)];
     await project.run(project.main, ...project.script(SCRIPT, ...args));
   }
@@ -996,7 +996,9 @@ testTurns("a branch that holds one merged since its review", async (turns, proje
 
 testTurns("a check that cannot be read stops it before the wait", async (turns, project) => {
   await turns.hold();
-  for (const [check, reason] of [["just 'check", "cannot be read"], ["", "names no command"]]) {
+  for (
+    const [check, reason] of [["just 'check", "cannot be read"], ["", "names no command"]] as const
+  ) {
     const command = project.script(SCRIPT, "feat/y", "--check", check);
     const said = await project.fails(project.main, ...command);
     assertIncludes(said, `merge-loop: --check ${reason}`);

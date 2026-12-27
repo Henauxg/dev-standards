@@ -143,7 +143,7 @@ test("the default branch is tried too and leaves nothing", async (project) => {
 
   const { code, output } = await repeat(project, "tests::quiet::steady", "--main");
   assert.equal(code, 1);
-  const [mine, theirs] = output.split("On origin/main");
+  const [mine = "", theirs = ""] = output.split("On origin/main");
   assertIncludes(mine, "Alone: 0 of 3 passed");
   assertIncludes(theirs, "Alone: 3 of 3 passed");
   assert.equal((await project.git(project.main, "worktree", "list")).split("\n").length, 2);

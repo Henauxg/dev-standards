@@ -107,17 +107,18 @@ async function readMessage(file: string): Promise<string> {
       : await Deno.readFile(file);
     return new TextDecoder("utf-8", { fatal: true }).decode(read);
   } catch (error) {
-    throw new Stop(`the message cannot be read: ${messageOf(error)}`);
+    throw new Stop(`the message cannot be read: ${messageOf(error)}`, { cause: error });
   }
 }
 
 async function ownMessage(branch: Branch, main: string): Promise<string> {
   const listed = await need(["git", "rev-list", "--no-merges", `${main}..${branch}`]);
   const commits = listed.split("\n").filter(Boolean);
-  if (commits.length !== 1) {
+  const [commit, ...others] = commits;
+  if (commit === undefined || others.length > 0) {
     throw new Stop(`the branch has ${commits.length} commits: give the merge's message with -F`);
   }
-  return await need(["git", "log", "-1", "--format=%B", commits[0]]);
+  return await need(["git", "log", "-1", "--format=%B", commit]);
 }
 
 /**

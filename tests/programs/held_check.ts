@@ -8,6 +8,7 @@ const SECONDS = 60;
 
 async function main(): Promise<void> {
   const [tools] = Deno.args;
+  if (tools === undefined) throw new Error("give the folder of the tools");
   const command = new Deno.Command("git", { args: ["branch", "--show-current"] });
   const { stdout } = await command.output();
   const branch = new TextDecoder().decode(stdout).trim().replaceAll("/", "-");

@@ -84,7 +84,7 @@ async function run(
   try {
     child = new Deno.Command(name, {
       args,
-      env,
+      ...(env === undefined ? {} : { env }),
       stdin: stdin === undefined ? "inherit" : "piped",
       stdout: "piped",
       stderr: "piped",
@@ -92,7 +92,7 @@ async function run(
     }).spawn();
   } catch (error) {
     if (!(error instanceof Deno.errors.NotFound)) throw error;
-    throw new MigrationError(`${name} is not installed`);
+    throw new MigrationError(`${name} is not installed`, { cause: error });
   }
   const ended = child.output();
   if (stdin !== undefined) await write(child.stdin, stdin);
@@ -263,7 +263,7 @@ function movedFrom(
       if (matched.has(path)) continue;
       const left = [...gone.keys()].filter((old) => !moved.has(old) && isMatch(old, path));
       if (left.length === 0) continue;
-      moved.set(left.length === 1 ? left[0] : closest(left, path, now, gone), path);
+      moved.set(closest(left, path, now, gone), path);
       matched.add(path);
     }
   }
@@ -273,10 +273,9 @@ function movedFrom(
 /** The old path whose folder had the most files in common with the folder of the new path. */
 function closest(left: readonly string[], path: string, now: Files, gone: Files): string {
   const beside = filesBeside(path, now);
-  const counts = left.map((old) =>
-    [...filesBeside(old, gone)].filter(([name, hash]) => beside.get(name) === hash).length
-  );
-  return left[counts.indexOf(Math.max(...counts))];
+  const inCommon = (old: string): number =>
+    [...filesBeside(old, gone)].filter(([name, hash]) => beside.get(name) === hash).length;
+  return left.reduce((best, old) => inCommon(old) > inCommon(best) ? old : best);
 }
 
 /** The files in the same folder, by their name, with the file itself. */

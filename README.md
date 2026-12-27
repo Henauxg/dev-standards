@@ -4,7 +4,7 @@ This repository contains coding standards for Rust, Python and TypeScript, and e
 
 - [standards/rust/](standards/rust/README.md) explains how to organize, design, write and document Rust code, when to ask before adding a dependency, and how to make builds faster. Its `rustfmt.toml`, `clippy.toml` and `lints.txt` enforce the rules that tools can check.
 - [standards/python/](standards/python/README.md) lists ten strict rules for Python code. It includes the settings for `ruff` and `ty`, which check most of them.
-- [standards/typescript/](standards/typescript/README.md) lists seven rules for scripts, programs and tests in TypeScript, which run with Deno.
+- [standards/typescript/](standards/typescript/README.md) lists thirteen strict rules for scripts, programs and tests in TypeScript, which run with Deno. It includes the lint rules that `just check-ts` adds to those that Deno recommends.
 - [standards/develop.md](standards/develop.md) contains the rules that apply to every change in any language: which decisions belong to the user, how to write commits and comments, and how to keep tests off the user's desktop. The `implementation` skill describes the steps of a change.
 - [standards/writing.md](standards/writing.md) explains how to write documentation that is easy to understand.
 - [standards/just/](standards/just/README.md) contains the `just` recipes that projects share, such as `just check`, and the rules for writing project recipes.

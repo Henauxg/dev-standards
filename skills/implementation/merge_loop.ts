@@ -95,7 +95,9 @@ class Ended extends Error {
   }
 }
 
-/** Ends the check that runs, if one does. */
+const NO_CHECK = "--check names no command";
+
+/** Ends the check that runs, if one does. The listener of the signals needs it. */
 let runningCheck: AbortController | null = null;
 
 /** Merges with the `accepted` reviews as they are. */
@@ -109,7 +111,7 @@ async function mergeLoop(
   const main = await mainBranch();
   if (!main.startsWith("origin/")) throw new Stop("origin has no default branch");
   const every = shellLine(checkWords(checks.every));
-  if (every === "") throw new Stop("--check names no command");
+  if (every === "") throw new Stop(NO_CHECK);
   // Stop before the wait for what can already be checked. The turn checks all of it again.
   await worktreeOf(branch, main);
   const text = await messageFor(branch, main, file);
@@ -296,6 +298,7 @@ async function runCheck(
   options: Omit<RunOptions, "signal">,
 ): Promise<number | null> {
   const [program, ...args] = checkWords(line);
+  if (program === undefined) throw new Stop(NO_CHECK);
   const running = new AbortController();
   runningCheck = running;
   try {
@@ -352,7 +355,7 @@ function checkWords(line: string): string[] {
   try {
     return shellWords(line);
   } catch (error) {
-    throw new Stop(`--check cannot be read: ${messageOf(error)}`);
+    throw new Stop(`--check cannot be read: ${messageOf(error)}`, { cause: error });
   }
 }
 
@@ -363,13 +366,13 @@ export function shellWords(line: string): string[] {
   let word: string | null = null;
   let quote = "";
   for (let at = 0; at < line.length; at++) {
-    const char = line[at];
+    const char = line.charAt(at);
     if (char === "\\" && quote !== "'") {
       at += 1;
       if (at === line.length) throw new Error("No escaped character");
       // Between double quotes, a backslash only escapes these two.
       const isKept = quote === '"' && line[at] !== '"' && line[at] !== "\\";
-      word = (word ?? "") + (isKept ? "\\" : "") + line[at];
+      word = (word ?? "") + (isKept ? "\\" : "") + line.charAt(at);
     } else if (quote !== "") {
       if (char === quote) quote = "";
       else word += char;

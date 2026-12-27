@@ -78,7 +78,8 @@ async function rows(project: Project): Promise<ReadonlyMap<string, string>> {
   return new Map(shown.map((line) => {
     const cells = line.split("|").map((cell) => cell.trim());
     assert.equal(cells.length, 5, line);
-    return [cells[2], `${cells[1]} ${cells[3]}`];
+    const [, icon, step = "", note] = cells;
+    return [step, `${icon} ${note}`];
   }));
 }
 
@@ -404,9 +405,10 @@ test("a remote without an answer is named before the count", async (project) => 
   const gone = join(project.path, "gone.git");
   await project.git(project.main, "remote", "set-url", "origin", gone);
 
-  const last = (await status(project, "show", "feat/x")).split("\n").slice(-3);
-  assert.match(last[0], /^The remote gave no answer/);
-  assertIncludes(last[2], "1 other plan");
+  const shown = await status(project, "show", "feat/x");
+  const [remote = "", , others = ""] = shown.split("\n").slice(-3);
+  assert.match(remote, /^The remote gave no answer/);
+  assertIncludes(others, "1 other plan");
   assertIncludes(await status(project), "The remote gave no answer");
 });
 
@@ -605,7 +607,7 @@ test("a new plan clears those that ended long ago", async (project) => {
   await Deno.writeTextFile(log, "");
   await project.git(project.main, "switch", "-q", "-c", "feat/y");
 
-  const isKept = async (days: number, ended: boolean): Promise<boolean> => {
+  const isKept = async (days: number, { ended }: { ended: boolean }): Promise<boolean> => {
     await save(project, { ...plan, ended });
     await setWrittenDaysAgo(project, days);
     await statusInMain(project, "start", "Next");
@@ -613,9 +615,9 @@ test("a new plan clears those that ended long ago", async (project) => {
     return exists(log);
   };
 
-  assert(await isKept(29, true));
-  assert(await isKept(99, false));
-  assert(!await isKept(31, true));
+  assert(await isKept(29, { ended: true }));
+  assert(await isKept(99, { ended: false }));
+  assert(!await isKept(31, { ended: true }));
 });
 
 test("a plan that another process reads is cleared after it", async (project) => {
@@ -738,7 +740,7 @@ console.log(${JSON.stringify(JSON.stringify([CI]))});
 
   await ghLists(project, [CI]);
   assert.equal(await row(project, "trial"), "✅ went well");
-  assert.equal((await saved(project)).ended, true);
+  assert((await saved(project)).ended);
 });
 
 test("a change that git cannot compare needs a new review", async (project) => {

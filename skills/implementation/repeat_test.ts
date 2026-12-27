@@ -108,7 +108,7 @@ function startCargo(
   try {
     return new Deno.Command("cargo", { args, cwd, stdout: "piped", stderr, signal }).spawn();
   } catch (error) {
-    if (isMissing(error)) throw new Stop("cargo is not installed");
+    if (isMissing(error)) throw new Stop("cargo is not installed", { cause: error });
     throw error;
   }
 }
@@ -152,14 +152,15 @@ async function binaryWith(
     const listed = await cargoTest(folder, ["-q", ...build, ...binary], filters);
     if (listed.stdout.split(/\r?\n/).includes(`${test}: test`)) holding.push(binary);
   }
-  if (holding.length === 0) {
+  const [binary, ...others] = holding;
+  if (binary === undefined) {
     throw new Stop(`no test has the name ${test}: give it whole, as cargo test prints it`);
   }
-  if (holding.length > 1) {
+  if (others.length > 0) {
     const choices = holding.map((one) => one.join(" ")).join(" or ");
     throw new Stop(`several binaries have ${test}: choose one after --, ${choices}`);
   }
-  return [...build, ...holding[0]];
+  return [...build, ...binary];
 }
 
 interface Trial {
@@ -263,7 +264,9 @@ function readArguments(): Arguments | number {
       return 0;
     }
     const [crate, test, ...others] = positionals;
-    if (test === undefined || others.length > 0) throw new Error("give one crate and one test");
+    if (crate === undefined || test === undefined || others.length > 0) {
+      throw new Error("give one crate and one test");
+    }
     if (!/^\d+$/.test(values.times)) throw new Error(`--times is no number: ${values.times}`);
     return { crate, test, times: Number(values.times), onMain: values.main, extra };
   } catch (error) {
