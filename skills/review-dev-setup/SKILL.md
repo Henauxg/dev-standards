@@ -121,8 +121,9 @@ already says when a setting helps.
 - Do not measure while another build runs on the computer. Turn off the compiler cache
   by setting `RUSTC_WRAPPER` to an empty value, because it hides the difference.
   But to find out whether the project needs the helper crate `workspace_hack`, use the
-  cache, with the libraries already in it. The page recommends that crate only if `sccache`
-  is not enough.
+  cache, with the libraries already in it. Run `just test`, then `just test-crate <crate>`,
+  because Cargo commands that run without `just` do not use the cache. The page recommends
+  that crate only if `sccache` is not enough.
 - If the measurements need several full builds of a large project, show the report first.
   Say what you want to measure and about how long it takes, and ask the user.
 
