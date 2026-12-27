@@ -314,7 +314,7 @@ test("a locked worktree whose folder is gone stops it", async (project) => {
   await project.git(project.main, "worktree", "lock", project.work);
   await Deno.rename(project.work, join(project.path, "moved"));
 
-  assertIncludes(await refused(project), "is gone: bring it back, or run `git worktree unlock`");
+  assertIncludes(await refused(project), `run \`git worktree unlock "${posix(project.work)}"\``);
   const shown = await project.run(project.main, ...project.script(STATUS, "show", "feat/x"));
   assertIncludes(shown, "| ⏳ | Merge ");
   await Deno.rename(join(project.path, "moved"), project.work);
@@ -660,6 +660,15 @@ Deno.test("a remote that never answers ends the command at its limit", async () 
     new Stop("`git ls-remote` took more than 2 seconds"),
   );
   assert(performance.now() - start < 30_000);
+});
+
+Deno.test("output that the limit cut off does not count", async () => {
+  const command = [Deno.execPath(), "eval", "console.log('out')"] as const;
+  const answer = ask(command, { seconds: 1 });
+  // The limit passes while this process does nothing, as when the computer sleeps.
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1500);
+
+  assert([null, "out"].includes(await answer));
 });
 
 Deno.test("a command that fails, that is too slow or that is not installed", async () => {

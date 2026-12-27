@@ -22,7 +22,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { basename, extname, isAbsolute, relative } from "node:path";
+import { basename, extname } from "node:path";
 import { parseArgs } from "node:util";
 
 // deno-lint-ignore no-import-prefix -- a project has no import map for this file
@@ -114,7 +114,9 @@ async function git(
   if (stdin !== undefined) await write(child.stdin, stdin);
   const [stdout, stderr] = await read;
   const { success } = await child.status;
-  if (limit.aborted && !success) throw new UpdateError(`git ${args[0]} took too long`);
+  if (stdout === null || stderr === null || (limit.aborted && !success)) {
+    throw new UpdateError(`git ${args[0]} took too long`);
+  }
   if (!success) {
     const said = new TextDecoder().decode(stderr).trim();
     throw new UpdateError(said || `git ${args[0]} failed`);
@@ -124,13 +126,13 @@ async function git(
 }
 
 /**
- * What comes until the stream ends, or until the limit. The program that git starts for a remote can
- * outlive git, and keep its output open.
+ * What comes until the stream ends, or `null` if the limit comes first. The program that git starts
+ * for a remote can outlive git, and keep its output open.
  */
 async function bytesOf(
   stream: ReadableStream<Uint8Array<ArrayBuffer>>,
   limit: AbortSignal,
-): Promise<Uint8Array> {
+): Promise<Uint8Array | null> {
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   try {
     const into = new WritableStream<Uint8Array<ArrayBuffer>>({
@@ -138,7 +140,8 @@ async function bytesOf(
     });
     await stream.pipeTo(into, { signal: limit });
   } catch (error) {
-    if (!limit.aborted) throw error;
+    if (limit.aborted) return null;
+    throw error;
   }
   return new Blob(chunks).bytes();
 }
@@ -506,7 +509,7 @@ async function clippyReminders(copied: Files): Promise<(readonly [string, string
 async function cargoReminder(copied: Files): Promise<string> {
   const settings = ".cargo/config.toml";
   if (
-    !existsSync(CARGO_SETTINGS) || (await ownCrates(copied)).length === 0 ||
+    !existsSync(CARGO_SETTINGS) || !await hasCrate(copied) ||
     await includesShared(settings)
   ) {
     return "";
@@ -535,15 +538,9 @@ async function includesShared(settings: string): Promise<boolean> {
     files.some((file: unknown) => JSON.stringify(file).includes(CARGO_SETTINGS));
 }
 
-/** What a workspace of several crates lacks to compile each library once. */
+/** What a project with the crate workspace_hack lacks to check it. */
 async function hackReminder(copied: Files): Promise<string> {
-  if (!existsSync(HACK_SCRIPT)) return "";
-  if (!existsSync(HACK_SETTINGS)) {
-    const isWorkspace = Object.hasOwn(await toml("Cargo.toml"), "workspace");
-    if (!isWorkspace || (await ownCrates(copied)).length <= 1) return "";
-    return "Cargo can compile a library again for each crate of this workspace. Run " +
-      "`just update-workspace-hack` to avoid it, as docs/standards/rust/build_speed.md says.";
-  }
+  if (!existsSync(HACK_SCRIPT) || !existsSync(HACK_SETTINGS)) return "";
   const recipes = await ownRecipes(copied);
   if (!/^@?clippy(?![\w-])(?!\s*:=).*:/m.test(recipes) || recipes.includes(HACK_CHECK)) return "";
   return "The project's own recipe `clippy` replaces the one that checks the crate " +
@@ -566,39 +563,9 @@ async function migrationsReminder(copied: Files): Promise<string> {
     "docs/standards/databases/sqlx.md shows.";
 }
 
-/** The manifests of the project's own crates, without those that the workspace excludes. */
-async function ownCrates(copied: Files): Promise<string[]> {
-  const { workspace } = await toml("Cargo.toml");
-  const excluded = isRecord(workspace) && Array.isArray(workspace.exclude)
-    ? workspace.exclude.map(String)
-    : [];
-  const crates: string[] = [];
-  for (const path of await tracked("Cargo.toml", "*/Cargo.toml")) {
-    if (copied.has(path) || excluded.some((folder) => isInside(path, folder))) continue;
-    const about = await toml(path);
-    // A crate with a workspace of its own, such as a fuzz crate, is not in the main one.
-    const isInMain = path === "Cargo.toml" || !Object.hasOwn(about, "workspace");
-    if (Object.hasOwn(about, "package") && isInMain) crates.push(path);
-  }
-  return crates;
-}
-
-function isInside(path: string, folder: string): boolean {
-  const rest = relative(folder, path).replaceAll("\\", "/");
-  return rest !== ".." && !rest.startsWith("../") && !isAbsolute(rest);
-}
-
-/**
- * What a TOML file holds, or nothing when it is missing or cannot be read. A reminder is not worth
- * stopping the update.
- */
-async function toml(path: string): Promise<Readonly<Record<string, unknown>>> {
-  try {
-    return parseToml(await read(path, { fatal: true }) ?? "");
-  } catch (error) {
-    if (isUnreadable(error)) return {};
-    throw error;
-  }
+/** Whether the project has a Rust crate of its own. */
+async function hasCrate(copied: Files): Promise<boolean> {
+  return (await tracked("Cargo.toml", "*/Cargo.toml")).some((path) => !copied.has(path));
 }
 
 /** The text of the project's own justfiles. */

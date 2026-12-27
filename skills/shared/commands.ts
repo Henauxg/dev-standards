@@ -1,7 +1,6 @@
 /** What the skills' scripts share: how they run git and other programs, and how they stop. */
 
 import { existsSync } from "node:fs";
-import { normalize } from "node:path";
 
 const SECONDS = 60;
 
@@ -79,7 +78,7 @@ async function run([name, ...args]: Command, options: Options): Promise<Ran> {
   // The same listener again changes nothing.
   addEventListener("unload", endRunning);
   running.add(child);
-  let done: Ended;
+  let done: Ended | null;
   try {
     const ended = outputOf(child, limit);
     if (stdin !== undefined) await write(child.stdin, stdin);
@@ -87,7 +86,9 @@ async function run([name, ...args]: Command, options: Options): Promise<Ran> {
   } finally {
     running.delete(child);
   }
-  if (limit.aborted && !done.status.success) return { kind: "too slow", seconds };
+  if (done === null || (limit.aborted && !done.status.success)) {
+    return { kind: "too slow", seconds };
+  }
   return {
     kind: "ended",
     code: done.status.code,
@@ -103,11 +104,14 @@ interface Ended {
 }
 
 /**
- * What the program printed until it ended, or until the limit. A program that it started, such as
- * git's for a remote, can outlive it and keep its output open: `child.output()` waits for that one.
+ * What the program printed, or `null` if the limit came before the end of its output. A program that
+ * it started, such as git's for a remote, can outlive it and keep its output open, and
+ * `child.output()` waits for that one.
  */
-async function outputOf(child: Deno.ChildProcess, limit: AbortSignal): Promise<Ended> {
-  const read = async (stream: ReadableStream<Uint8Array<ArrayBuffer>>): Promise<Uint8Array> => {
+async function outputOf(child: Deno.ChildProcess, limit: AbortSignal): Promise<Ended | null> {
+  const read = async (
+    stream: ReadableStream<Uint8Array<ArrayBuffer>>,
+  ): Promise<Uint8Array | null> => {
     const chunks: Uint8Array<ArrayBuffer>[] = [];
     try {
       const into = new WritableStream<Uint8Array<ArrayBuffer>>({
@@ -115,12 +119,14 @@ async function outputOf(child: Deno.ChildProcess, limit: AbortSignal): Promise<E
       });
       await stream.pipeTo(into, { signal: limit });
     } catch (error) {
-      if (!limit.aborted) throw error;
+      if (limit.aborted) return null;
+      throw error;
     }
     return new Blob(chunks).bytes();
   };
   const [stdout, stderr] = await Promise.all([read(child.stdout), read(child.stderr)]);
-  return { status: await child.status, stdout, stderr };
+  const status = await child.status;
+  return stdout === null || stderr === null ? null : { status, stdout, stderr };
 }
 
 async function write(stream: WritableStream<Uint8Array>, text: string): Promise<void> {
@@ -229,8 +235,8 @@ export async function firstWorktree(): Promise<string> {
 export async function uncommitted(folder: string): Promise<readonly string[]> {
   if (!existsSync(folder)) {
     throw new Stop(
-      `the folder of the locked worktree ${normalize(folder)} is gone: bring it back, or run ` +
-        "`git worktree unlock` with this path if you no longer need it",
+      `the folder of the locked worktree ${folder} is gone: bring it back. If you no longer need ` +
+        `it, run \`git worktree unlock "${folder}"\`, then \`git worktree prune\``,
     );
   }
   const listed = await need(["git", "status", "--porcelain"], { cwd: folder });

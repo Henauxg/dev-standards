@@ -530,32 +530,6 @@ test("a suggestion is declined only with a reason, in a valid file", async (proj
   assertLacks(alone, "<reason>");
 });
 
-test("a workspace without the helper crate is told", async (project) => {
-  await project.publish({ "standards/rust/workspace_hack.ts": "" });
-  await project.commit({ "a/Cargo.toml": "[package]\n", "Cargo.toml": "[workspace]\n" });
-  // The workspace has a single crate.
-  assertLacks(await project.update(), "update-workspace-hack");
-  await project.commit({
-    "Cargo.toml": '[workspace]\nexclude = ["tools"]\n',
-    "a/fuzz/Cargo.toml": "[package]\n[workspace]\n",
-    "tools/b/Cargo.toml": "[package]\n",
-    "c/Cargo.toml": "[package\n",
-  });
-  assert.equal(await project.update("--check"), "", "crates outside the workspace");
-  await project.commit({
-    "Cargo.toml": "[package]\n",
-    "tests/fixture/Cargo.toml": "[package]\n",
-  });
-  assert.equal(await project.update("--check"), "", "a project without a workspace");
-  await project.commit({ "Cargo.toml": "[workspace]\n" });
-  await project.git("rm", "-q", "-r", "tests");
-  await project.commit({ "b/Cargo.toml": "[package]\n" });
-  assertIncludes(await project.update("--check"), "just update-workspace-hack");
-
-  await project.commit({ ".config/hakari.toml": "" });
-  assert.equal(await project.update("--check"), "");
-});
-
 test("migrations that no recipe checks are named", async (project) => {
   await project.publish({ "standards/databases/migrations.ts": "" });
   await project.copied();
@@ -583,6 +557,13 @@ test("migrations that no recipe checks are named", async (project) => {
 test("an own Clippy recipe that skips the helper crate is named", async (project) => {
   await project.publish({ "standards/rust/workspace_hack.ts": "" });
   await project.update();
+  await project.commit({
+    "a/Cargo.toml": "[package]\n",
+    "b/Cargo.toml": "[package]\n",
+    "Cargo.toml": "[workspace]\n",
+    "justfile": "clippy:\n",
+  });
+  assert.equal(await project.update("--check"), "", "the helper crate is optional");
   await project.commit({ ".config/hakari.toml": "", "justfile": "clippy := 'x'\n" });
   assertLacks(await project.update("--check"), "check-workspace-hack");
   await project.commit({ "justfile": "clippy-fuzz:\n" });

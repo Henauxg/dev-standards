@@ -7,13 +7,13 @@ most when several sessions build at the same time, each in a worktree of its own
 | --- | --- | --- |
 | Link with `rust-lld`, the linker that comes with Rust | every project, on Windows | faster rebuilds after a small change |
 | Reduce the debug info | every project | a smaller `target` |
-| [Unify the features](#unify-the-features-in-a-workspace) | a workspace of several crates | faster builds of one crate after a build of the whole workspace |
 | [Install `sccache`](#reuse-the-compiled-libraries-in-every-worktree) | every computer with several worktrees | a faster first build of a new worktree |
+| [Unify the features](#unify-the-features-in-a-workspace) | a workspace of several crates, if `sccache` is not enough | faster builds of one crate after a build of the whole workspace |
 | [Do not optimize the libraries for the tests](#optimize-less-for-the-tests) | a project that optimizes its libraries in development builds | a faster first build of the tests |
 | [Link a large library dynamically](#link-a-large-library-dynamically) | a program with a very large library, such as Bevy | faster rebuilds of the program after a small change |
 
 [update.ts](../update.ts), which copies these standards into a project, says which of the
-first three the project still lacks, unless the project declined them.
+first two the project still lacks, unless the project declined them.
 `/review-dev-setup build-speed` compares the project with the whole page.
 
 ## Set them up
@@ -31,10 +31,6 @@ first three the project still lacks, unless the project declined them.
    because a value in its `Cargo.toml` has no effect. If the
    project sets its own `CLIPPY_CONF_DIR`, write it as a table, as the shared file does.
    Cargo fails if one file uses a table and the other a string.
-3. If the workspace has several crates, install `cargo-hakari` with
-   `cargo install cargo-hakari --locked`, on each computer and in CI. Then run
-   `just update-workspace-hack`. It needs the [shared recipes](../just/README.md) and
-   Deno 2.9 or later.
 
 Cargo compiles everything again after this change, once in each worktree. Make the
 change when no other session is building, because several full builds at once slow each
@@ -63,12 +59,29 @@ need. `cargo test -p <crate>` and `cargo test --workspace` can therefore need
 different features of the same library. Cargo then compiles this library twice. It
 also compiles every library that depends on it twice.
 
-To avoid this, the workspace has a helper crate, `workspace_hack`, that contains no
-code. It depends on these libraries, with all the features that the workspace needs.
-Every other crate depends on the helper crate.
-[`cargo-hakari`](https://docs.rs/cargo-hakari) generates the dependency list of the
-helper crate.
+[Install `sccache`](#reuse-the-compiled-libraries-in-every-worktree) first. Cargo still
+needs both versions, but `sccache` keeps most of them in its cache. Each version is then
+compiled only once, and the other worktrees take it from the cache.
 
+A helper crate, `workspace_hack`, avoids the second version. It contains no code. It
+depends on these libraries, with all the features that the workspace needs, and every
+other crate depends on it. [`cargo-hakari`](https://docs.rs/cargo-hakari) generates its
+dependency list. The helper crate also makes `target` smaller, which `sccache` does not do.
+
+The helper crate is optional, because it has to be kept up to date. Add it only if the
+workspace has several crates, and in one of these cases:
+
+- The people who work on the project do not use `sccache`.
+- In a new worktree, a build of one crate after a build of the whole workspace still takes
+  long because of the libraries, although `sccache` already has them in its cache.
+
+A project that already has the helper crate can keep it.
+
+To use the helper crate:
+
+- Install `cargo-hakari` with `cargo install cargo-hakari --locked`, on each computer and
+  in CI. The recipe below also needs the [shared recipes](../just/README.md) and Deno
+  2.9 or later.
 - Run `just update-workspace-hack` after a change to the dependencies or their
   features, and after you add a crate. The first run creates the helper crate and
   `.config/hakari.toml`. Each run adds the helper crate to the crates that lack it.
@@ -188,8 +201,8 @@ run-fast:
 ## What to expect
 
 In a large workspace, the shared settings and the helper crate together can halve the
-time of a full build and the size of `target`. After a full build, a build of one crate
-takes seconds instead of minutes, because Cargo reuses the libraries.
+time of a full build and the size of `target`. With the helper crate, a build of one crate
+after a full build takes seconds instead of minutes, because Cargo reuses the libraries.
 
 How much time `sccache` saves in a new worktree depends on the project. It does not speed
 up linking or some C and C++ libraries. In a development build, it does not cache the
