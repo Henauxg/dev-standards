@@ -1,7 +1,7 @@
 # Build speed
 
-These settings make builds faster and `target` smaller. They matter most when
-several sessions build at the same time, each in a worktree of its own.
+These settings make builds faster, and some of them make `target` smaller. They matter
+most when several sessions build at the same time, each in a worktree of its own.
 
 | setting | where | main gain |
 | --- | --- | --- |
@@ -47,9 +47,13 @@ longer shows the values of variables. To use a debugger, set the environment var
 CARGO_PROFILE_DEV_DEBUG=full cargo build
 ```
 
-In PowerShell, run `$env:CARGO_PROFILE_DEV_DEBUG = "full"` first. The first build with this
-variable compiles everything again. Cargo keeps the results of both kinds of build, so
-you can switch between them without compiling everything each time.
+In PowerShell, run `$env:CARGO_PROFILE_DEV_DEBUG = "full"` first. It applies until you
+close the terminal or run `Remove-Item Env:CARGO_PROFILE_DEV_DEBUG`. If your editor starts
+the build, set the variable in the editor's settings.
+
+The first build with this variable compiles everything again. Cargo keeps the results of
+both kinds of build, so you can switch between them without compiling everything each
+time.
 
 ## Unify the features in a workspace
 
@@ -115,7 +119,7 @@ line that says so.
 Some programs, such as games, are too slow in a development build unless Cargo optimizes
 their libraries. Such a project sets `opt-level` for all libraries in
 `[profile.dev.package."*"]`. The tests use the same setting, but most of them do not need
-it. Turn it off for the tests in the `Cargo.toml` of the workspace:
+it. In the `Cargo.toml` of the workspace, turn it off for the tests:
 
 ```toml
 [profile.dev.package."*"]
@@ -125,11 +129,12 @@ opt-level = 3
 opt-level = 0
 ```
 
-`cargo run` still optimizes the libraries. Cargo compiles the libraries once for the
-program and once for the tests, so `target` becomes larger if you build both.
+`cargo run` still optimizes the libraries. Cargo then compiles them once for the program
+and once for the tests. This saves time in a worktree where you only build the tests. If
+you build both, the first builds take longer in total, and `target` becomes larger.
 
-If some tests are then too slow, optimize the crate whose code they run, and measure
-them again:
+If some tests are then too slow, optimize the crate in which they spend their time, and
+measure them again. This can be a crate of the project or a library:
 
 ```toml
 [profile.test.package.slow_crate]
@@ -153,10 +158,15 @@ run-fast:
 ```
 
 - The first run compiles part of the library again, which can take many minutes.
-- Do not use the feature in a release, because the program then needs the dynamic library
-  next to it.
-- On Windows, Bevy also needs optimized libraries, as in the first example of the previous
-  section. Otherwise, the linker fails with the error "too many exported symbols".
+- Start the program with `cargo run`, which tells the system where the dynamic libraries
+  are.
+- Do not use the feature in a release, because the program then needs the dynamic
+  libraries of Bevy and of Rust's standard library to start.
+- Do not add a feature of the project that turns it on, because the shared recipes turn
+  on all features.
+- On Windows, Bevy also needs optimized libraries, which `[profile.dev.package."*"]` sets
+  in [the previous section](#optimize-less-for-the-tests). Otherwise, the linker fails
+  with the error "too many exported symbols".
 
 ## What to expect
 
