@@ -72,6 +72,9 @@ helper crate.
 - Run `just update-workspace-hack` after a change to the dependencies or their
   features, and after you add a crate. The first run creates the helper crate and
   `.config/hakari.toml`. Each run adds the helper crate to the crates that lack it.
+- Commit the `.gitattributes` file that the recipe adds to the folder of the helper crate.
+  Without it, git for Windows can give the crate's `Cargo.toml` Windows line endings, and
+  `cargo-hakari` then cannot update the file.
 - `just clippy`, which is part of `just check`, fails if the helper crate is out of date.
 - Phone apps, web pages and static Linux builds (`musl`) do not use the helper crate,
   because they would get the features and the libraries of the desktop programs.
