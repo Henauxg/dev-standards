@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Timer
 
-from repos import PYTHON, ROOT, RepoTest
+from repos import RepoTest
 
 SCRIPT = "skills/implementation-status/implementation_status.py"
 WORKFLOW: Mapping[str, str] = {".github/workflows/ci.yml": "on: push\n"}
@@ -524,14 +524,13 @@ class StatusTest(RepoTest):
         self.record().write_text(json.dumps({**plan, "ended": True}), encoding="utf-8")
         self.git(self.main, "switch", "-q", "-c", "feat/y")
         # The record goes between the look at the plan and the look at the file's time.
-        with (self.tools / "sitecustomize.py").open("a", encoding="utf-8") as python_start:
-            python_start.write(
-                "stat = Path.stat\n"
-                "def late(self, **options):\n"
-                "    if self.name == 'feat%2Fx.json':\n"
-                "        self.unlink(missing_ok=True)\n"
-                "    return stat(self, **options)\n"
-                "Path.stat = late\n"
+        with (self.tools / "stand_in.ts").open("a", encoding="utf-8") as preloaded:
+            preloaded.write(
+                "const stat = Deno.stat;\n"
+                "Object.defineProperty(Deno, 'stat', { value: async (path: string) => {\n"
+                "  if (path.endsWith('feat%2Fx.json')) await Deno.remove(path);\n"
+                "  return stat(path);\n"
+                "} });\n"
             )
         self.script(self.main, SCRIPT, "start", "Next")
 
@@ -576,7 +575,7 @@ class StatusTest(RepoTest):
         self.status("set", "merge", "done", "--commit", self.merged())
         self.git(self.main, "push", "-q")
         run = {"workflowName": "CI", "status": "completed", "conclusion": "success"}
-        late = [PYTHON, str(ROOT / SCRIPT), "set", "trial", "done", "went well"]
+        late = [*self.command(SCRIPT), "set", "trial", "done", "went well"]
         (self.tools / "gh.py").write_text(
             f"import subprocess\nsubprocess.run({late!r}, cwd={str(self.work)!r}, check=True, "
             "timeout=60)\n"

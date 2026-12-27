@@ -1,3 +1,4 @@
 {
+  "lock": "standards/deno.lock",
   "fmt": { "include": ["**/*.ts"], "lineWidth": 100 }
 }

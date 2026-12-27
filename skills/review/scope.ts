@@ -91,7 +91,7 @@ interface Scope {
   readonly unread: readonly string[];
 }
 
-async function find(target: string | undefined): Promise<Scope> {
+export async function find(target: string | undefined): Promise<Scope> {
   const root = resolved(await need(["git", "rev-parse", "--show-toplevel"]));
   return withCrates(await filesUnderReview(target, root), root);
 }
@@ -306,7 +306,7 @@ interface Package {
 }
 
 /** The packages in what `cargo metadata` printed. */
-function packages(metadata: string): Package[] {
+export function packages(metadata: string): Package[] {
   const about: unknown = JSON.parse(metadata);
   if (!isRecord(about) || !Array.isArray(about.packages)) {
     throw new Stop("cargo metadata listed no packages");
