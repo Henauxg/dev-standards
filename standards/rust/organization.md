@@ -56,10 +56,10 @@ This shows a file's purpose at a glance.
 ### Put code in another language in a file of its own
 
 Rust code sometimes passes on code in another language, such as a web view's
-JavaScript, a SQL script, a shell script or a shader. If that code is longer than
-five lines, put it in a file of its language. Put the file beside the Rust file
-that loads it, and name it after the Rust file. Add a suffix if the Rust file
-loads several.
+JavaScript, a SQL script, a shell script or a shader. If that code is longer
+than five lines, put it in a file of its language. Put the file beside the Rust
+file that loads it, and name it after the Rust file. Add a suffix if the Rust
+file loads several.
 
 Load the file with `include_str!` or, if possible, with a macro that checks the
 code as it reads it.
@@ -77,10 +77,10 @@ src/
 
 Exceptions:
 
-- A query in one of sqlx's macros, such as `query!`, stays in the Rust code, even
-  if it is long. The macro already
-  [checks it](implementation.md#check-queries-as-the-code-compiles), and the query
-  is easier to read next to its parameters.
+- A query in an sqlx macro that
+  [checks it as the code compiles](implementation.md#check-queries-as-the-code-compiles),
+  such as `query!`, stays in the Rust code, even if it is long. The query is
+  easier to read next to its parameters.
 - The input of a test may stay in the test, so that you can read both together.
 
 In its own file, the code gets its language's tools: highlighting and

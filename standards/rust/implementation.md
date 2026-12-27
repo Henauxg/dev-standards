@@ -324,9 +324,9 @@ there.
 Send each query to the database through a library that checks it as the code
 compiles. The library must check the SQL against the database's schema, and the
 types of the parameters and of the rows that the query returns. sqlx's `query!`,
-`query_as!`, `query_scalar!` and `query_file!` macros check it against a
-database, or against the query data that `cargo sqlx prepare` saves. Diesel's
-query builder checks it through Rust's types.
+`query_as!` and `query_scalar!` macros check it against a database, or against
+the query data that `cargo sqlx prepare` saves. Diesel's query builder checks it
+through Rust's types.
 
 Clippy bans sqlx's `query`, `query_as`, `query_scalar` and `QueryBuilder`. If SQL
 must be built as the program runs, add an `expect` attribute. Clippy does not
