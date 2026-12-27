@@ -269,6 +269,16 @@ test("a worktree that cannot go does not hide the merge", async (project) => {
   await assertWorktreeKept(project, await merge(project));
 });
 
+test("an untracked file that git status hides keeps the worktree", async (project) => {
+  await project.git(project.main, "config", "status.showUntrackedFiles", "no");
+  await write(project.work, { new: "x" });
+
+  const said = await merge(project);
+  assertIncludes(said, "the worktree has uncommitted files:\n?? new");
+  await assertWorktreeKept(project, said);
+  assert(exists(join(project.work, "new")));
+});
+
 test("a file written during the push keeps the worktree", async (project) => {
   await hook(project.remote, "post-receive", `echo x > '${posix(project.work, "late")}'`);
 
@@ -300,10 +310,13 @@ test("a branch that the first folder cannot leave stays", async (project) => {
 });
 
 test("a locked worktree whose folder is gone stops it", async (project) => {
+  await status(project, "start", "Better code");
   await project.git(project.main, "worktree", "lock", project.work);
   await Deno.rename(project.work, join(project.path, "moved"));
 
-  await refused(project);
+  assertIncludes(await refused(project), "is gone: bring it back, or run `git worktree unlock`");
+  const shown = await project.run(project.main, ...project.script(STATUS, "show", "feat/x"));
+  assertIncludes(shown, "| ⏳ | Merge ");
   await Deno.rename(join(project.path, "moved"), project.work);
   await assertUntouched(project);
 });

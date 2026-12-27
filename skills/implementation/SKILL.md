@@ -271,9 +271,9 @@ branch changes in the meantime, it starts again.
   several worktrees share a build folder, for example through `CARGO_TARGET_DIR`,
   keep that folder outside all of them.
 - Uncommitted files in the worktree or in a submodule normally stop the script before the
-  merge. After the merge, the script checks a worktree with submodules again. It keeps the
-  worktree and prints what it found in these cases:
-  - there are uncommitted files that git's settings hid before the merge;
+  merge. After the merge, the script checks the worktree again. It keeps the worktree and
+  prints what it found in these cases:
+  - there are uncommitted files that are new, or that git's settings hid before the merge;
   - a submodule has commits or stashes that are not on its remote, or that may not be
     there because git cannot read the remote.
 

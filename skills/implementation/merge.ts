@@ -10,7 +10,7 @@
  * (`--unfinished` merges all the same). The push comes first: refused, it leaves everything as it
  * was.
  *
- * If the worktree has submodules, it stays when its removal could lose work in it or in a submodule.
+ * The worktree stays when its removal could lose work in it or in a submodule.
  *
  * The message is the branch's own when it has a single commit. With several, give one with `-F`.
  */
@@ -147,7 +147,7 @@ async function record(branch: Branch, commit: Commit): Promise<string[]> {
 
 async function removeWorktree(folder: string): Promise<void> {
   const submodules = await submodulesOf(folder);
-  const work = submodules === null ? [] : await workIn(folder, submodules);
+  const work = await workIn(folder, submodules ?? { folders: [], repositories: [] });
   if (work.length > 0) {
     throw new Stop(
       `the worktree ${folder} stays, because its removal could lose work:\n${work.join("\n")}`,

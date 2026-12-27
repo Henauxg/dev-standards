@@ -914,7 +914,7 @@ async function shownOf(plan: Plan, main: string): Promise<Shown> {
   const rows: Row[] = [];
   for (const name of ["Implement", ...others]) rows.push(await stepRow(plan, place, name));
   const worktree = (await worktrees()).get(plan.branch);
-  if (place.merged === null && worktree !== undefined) {
+  if (place.merged === null && worktree !== undefined && existsSync(worktree)) {
     const files = (await uncommitted(worktree)).length;
     const note = `${files} uncommitted file${files > 1 ? "s" : ""}`;
     if (files > 0) rows.push({ state: "waiting", step: "Commit", note });

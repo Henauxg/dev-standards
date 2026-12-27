@@ -1,5 +1,8 @@
 /** What the skills' scripts share: how they run git and other programs, and how they stop. */
 
+import { existsSync } from "node:fs";
+import { normalize } from "node:path";
+
 const SECONDS = 60;
 
 /** A commit's whole hash. */
@@ -197,6 +200,12 @@ export async function firstWorktree(): Promise<string> {
 }
 
 export async function uncommitted(folder: string): Promise<readonly string[]> {
+  if (!existsSync(folder)) {
+    throw new Stop(
+      `the folder of the locked worktree ${normalize(folder)} is gone: bring it back, or run ` +
+        "`git worktree unlock` with this path if you no longer need it",
+    );
+  }
   const listed = await need(["git", "status", "--porcelain"], { cwd: folder });
   return listed === "" ? [] : listed.split("\n");
 }
