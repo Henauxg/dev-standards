@@ -54,8 +54,9 @@ implementation_status.py set merge waiting "waits for your answer"
   of a later review do not make it ask for an earlier one. If you change the code
   after a review for another reason, run that review again before you record a later
   one, because the script cannot tell such a change from the later review's fixes.
-- Run each check command with a separate `run`, so that the table shows the
-  results. Use `set checks done` only for a known failure (step 5), such as
+- Run the checks with `run`, so that the table shows the results. If the change needs
+  several commands, give them to `just` together, as in step 4. Use `set checks done`
+  only for a known failure (step 5), such as
   `implementation_status.py set checks done "1 known failure: <test>"`, to record
   checks that already passed without `run`, or to end a failure that you recorded by
   hand, once every check passes. `merge_loop.py` does not run the checks again on that
@@ -111,11 +112,22 @@ that other work depends on: a public API, a format or a protocol, what a user se
 a new dependency that `develop.md` tells you to ask about, or the way the code is
 divided into parts.
 
+Do not merge the default branch into the plan's branch during the work, unless the branch
+needs something from it. `merge_loop.py` does it just before the merge (step 6).
+
 If possible, try the change in the running program in addition to the tests.
 
 ## 4. Review
 
-When the plan is built and its checks pass, run these reviews:
+When the plan is built, run every check, including other tests that the change needs, such
+as interface tests. Use one command, the same that you will give to `--check` in step 6.
+For example, in a project that has the recipe `test-window`:
+
+```sh
+implementation_status.py run checks -- just check test-window
+```
+
+When everything passes, run these reviews:
 
 1. `/review`.
 2. `/review-standard`, if the change has Rust or Python code. Start it after you
@@ -137,7 +149,11 @@ misses.
    own opinion of the code or say where you expect a bug.
 2. **Check each finding** against the code. Fix the valid ones as described in the
    skill's fix mode, and add a test for each bug. For the others, write down why
-   you reject them. If a finding needs a decision, ask the user.
+   you reject them. If a finding needs a decision, ask the user. After the fixes, run
+   only the tests of the changed crates or modules and the interface tests of the
+   changed screens, even if the fix mode asks for more. Run them directly, without
+   `implementation_status.py run checks`, because the table would then show the checks
+   as done. Because the code changed, `merge_loop.py` runs every check before the merge.
 3. **Commit, record the pass, and send the fixes back** to the same agent, with your
    reasons for the findings you rejected. The agent checks the fixes and looks for new
    problems that they cause. If that agent is no longer available, start a new one and
@@ -163,9 +179,15 @@ Sort the problems that remain after the reviews:
 
 ## 5. Check the final state
 
-Update the branch with the default branch, then run every check on its last commit.
-Results from before the review fixes are not valid. With `auto`, or after the user
-agrees to the merge, `merge_loop.py` does both (step 6).
+`merge_loop.py` merges the default branch into the branch and runs the checks (step 6), so
+do not run them before you ask the user about the merge. If the code changed since every
+check passed, for example because of the review fixes, the script runs all of them. Until
+then, the table shows that the checks must run again. If only the default branch changed,
+the script runs the fewer checks that `docs/standards/just/README.md` describes.
+
+If you use `merge.py`, or if another person merges the branch, merge the default branch
+into the branch and run every check yourself before you ask.
+
 A failure is a known failure only if it also happens on the default branch.
 
 If a Rust test seems flaky, run
@@ -174,7 +196,8 @@ alone and alongside other tests, on this branch and on the default branch.
 
 ## 6. Merge or ask
 
-Without `auto`, stop here and ask the user whether to merge.
+Without `auto`, stop here and ask the user whether to merge. If the code changed since
+every check last ran, say that they run again before the merge.
 
 With `auto`, merge, push, and remove the branch and its worktree, but only if all
 these conditions are met:
@@ -182,11 +205,13 @@ these conditions are met:
 - every point of the plan is built;
 - the last pass of each review had no valid finding;
 - no problem that blocks the merge remains;
-- every check passes, except for known failures;
 - the project's rules allow this user to decide on the merge.
 
 If a condition is not met, tell the user which one, and ask as you would without
 `auto`.
+
+If all the conditions are met, run `merge_loop.py` as described below. If a check then
+fails, follow the steps for a script that stops. They also apply with `auto`.
 
 If a review is recorded as `failed`, say in the question what remains: each open finding,
 or the fix that was not reviewed. If the user accepts it, pass `--accept` with `review`,
@@ -214,12 +239,28 @@ branch changes in the meantime, it starts again.
   all sessions. The others wait, and print the branch and the process that they are
   waiting for. If that process hangs, tell the user. Do not stop a merge that you
   did not start.
-- If the project's command for running every check is not `just check`, pass it with
-  `--check`. If the branch has several commits, pass the commit message with
-  `-F <file>`.
-- If the script stops, nothing was merged. Fix the conflict or failure that it
-  reports, commit, and run it again. It then runs every check. If it stopped because
-  the default branch kept changing, tell the user.
+- `--check` gives the command that runs every check. Without it, the script runs
+  `just check`. If the project has other tests that this change needs, such as interface
+  tests, include them: `--check "just check test-window"`. The script does not use a
+  shell, so do not write `&&`.
+- If the branch has several commits, pass the commit message with `-F <file>`.
+- If the script stops, nothing was merged. If it stopped because the default branch kept
+  changing, tell the user. If it reports a conflict or a failed check:
+  1. Fix it in the branch's worktree, with a test if it is a bug, and commit. For a
+     conflict, merge the default branch into the branch there and resolve it.
+  2. Send the fix to the agent of each review that you ran, in the order of step 4, and
+     record each review again. The script stops if the code changed after a review.
+  3. Run the script again, with `-F` if the branch now has several commits. It then runs
+     every check.
+
+  If it stops for another reason, correct what its message names and run it again. If the
+  message is about commits or files in the main checkout that are not yours, do not change
+  them, and tell the user.
+
+  The user's agreement to the merge stays valid if the fix changes nothing that the user
+  decided or that a user of the program sees. Otherwise, ask again. If the same test,
+  lint or other check fails three times, stop and ask the user. In the report, say what
+  failed and how you fixed it.
 - `merge.py <branch>` merges without running any checks. Use it only for a branch with
   a known failure. `merge_loop.py` can merge such a branch only if you recorded the
   failure with `set checks done` and the code has not changed since. If the default

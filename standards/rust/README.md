@@ -18,7 +18,7 @@ file layout and on public enums are replaced, and our own rules are added
 | [implementation.md](implementation.md) | implementation concerns, concurrency, databases, macros, unsafe code, unstable features, tests |
 | [documentation.md](documentation.md) | doc comments and code comments |
 | [dependencies.md](dependencies.md) | when to ask before adding a crate, what to check, and the crates allowed without asking |
-| [build_speed.md](build_speed.md) | the linker, the debug info, and how to avoid compiling a library twice |
+| [build_speed.md](build_speed.md) | the linker, dynamic linking, the debug info, the optimization of the libraries, and how to avoid compiling a library twice |
 
 ## Goals
 
