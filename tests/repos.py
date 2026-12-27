@@ -38,6 +38,7 @@ class RepoTest(unittest.TestCase):
             "GIT_COMMITTER_NAME": "Test",
             "GIT_COMMITTER_EMAIL": "test@example.com",
             "PYTHONDONTWRITEBYTECODE": "1",
+            "TEST_PYTHON": PYTHON,
         }
 
     def run_in(self, folder: Path, *command: str, fails: bool | None = False) -> str:
@@ -60,7 +61,16 @@ class RepoTest(unittest.TestCase):
         return self.run_in(folder, "git", *args)
 
     def script(self, folder: Path, script: str, *args: str, fails: bool | None = False) -> str:
-        return self.run_in(folder, PYTHON, str(ROOT / script), *args, fails=fails)
+        return self.run_in(folder, *self.command(script), *args, fails=fails)
+
+    def command(self, script: str) -> list[str]:
+        """What runs the script: its TypeScript version if there is one."""
+        path = ROOT / script
+        if not path.with_suffix(".ts").exists():
+            return [PYTHON, str(path)]
+        stand_in = self.temp / "tools/stand_in.ts"
+        preload = ["--preload", str(stand_in)] if stand_in.exists() else []
+        return ["deno", "run", "-A", "--no-config", *preload, str(path.with_suffix(".ts"))]
 
     def repo(self, name: str) -> Path:
         folder = self.temp / name
@@ -81,6 +91,7 @@ class RepoTest(unittest.TestCase):
         self.tools = self.temp / "tools"
         self.tools.mkdir(exist_ok=True)
         shutil.copy(PROGRAMS / "sitecustomize.py", self.tools)
+        shutil.copy(PROGRAMS / "stand_in.ts", self.tools)
         (self.tools / f"{name}.py").write_text(code, encoding="utf-8")
         self.env["PYTHONPATH"] = str(self.tools)
 

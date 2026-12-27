@@ -1,0 +1,3 @@
+{
+  "fmt": { "include": ["**/*.ts"], "lineWidth": 100 }
+}
