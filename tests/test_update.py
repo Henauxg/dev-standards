@@ -324,13 +324,21 @@ class UpdateTest(RepoTest):
 
     def test_a_suggestion_is_declined_only_with_a_reason_in_a_valid_file(self) -> None:
         self.commit(self.source, {"standards/rust/cargo_config.toml": ""})
-        self.commit(self.folder, {"Cargo.toml": "[package]\n", DECLINED: 'cargo-settings = ""\n'})
+        self.commit(self.folder, {"Cargo.toml": "[package]\n"})
         self.update()
-        self.assertIn("Cargo does not read", self.update("--check"))
+        for reason in ('""', '" "', "true", '{ reason = "x" }'):
+            self.commit(self.folder, {DECLINED: f"cargo-settings = {reason}\n"})
+            self.assertIn("Cargo does not read", self.update("--check"), reason)
         self.commit(self.folder, {DECLINED: "cargo-settings = no\n"})
         said = self.update("--check")
         self.assertIn(f"{DECLINED} cannot be read", said)
         self.assertIn("Cargo does not read", said)
+
+        self.git(self.folder, "rm", "-q", "Cargo.toml")
+        self.commit(self.folder, {})
+        said = self.update("--check")
+        self.assertIn(f"{DECLINED} cannot be read", said, "nothing else to say")
+        self.assertNotIn("<reason>", said)
 
     def test_a_workspace_without_the_helper_crate_is_told(self) -> None:
         self.commit(self.source, {"standards/rust/workspace_hack.py": ""})

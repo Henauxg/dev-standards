@@ -281,7 +281,9 @@ def reminders(copied: Files, *, updated: bool) -> list[str]:
     declined, problem = set[str](), ""
     try:
         reasons = tomllib.loads(Path(DECLINED).read_text(encoding="utf-8-sig"))
-        declined = {name for name, reason in reasons.items() if reason}
+        declined = {
+            name for name, reason in reasons.items() if isinstance(reason, str) and reason.strip()
+        }
     except FileNotFoundError:
         pass
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
