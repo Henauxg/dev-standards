@@ -56,14 +56,14 @@ sql_dialect := "postgres"
 | `check-migrations` | Checks the format of the new migrations. Fails if a migration of the default branch was changed, renamed or deleted. |
 | `fmt-migrations` | Formats the new migrations with [sqlfluff](https://sqlfluff.com) |
 
-A migration is new if `origin`'s default branch does not have it. The recipes compare the files with the last commit that the branch and the default branch have in common, and include uncommitted files. They never write to a migration that the default branch has. A project can move the whole folder if the files stay the same.
+A migration is a file directly in one of these folders, with a name such as `0001_users.sql`. It is new if `origin`'s default branch does not have it. The recipes compare the files with the last commit that the branch and the default branch have in common, and include uncommitted files. They never write to a migration that the default branch has. A project can move the whole folder if the files stay the same.
 
 `fmt-check` runs `check-migrations`, and `fmt-rust` runs `fmt-migrations`. The recipes `check`, `check-merge` and `fmt` therefore include them. If the project replaces `fmt-check` or `fmt-rust`, add them to its dependencies.
 
 - **Install uv** as described in [Python code](#python-code). The recipes only need it if there is a new migration. They install the version of sqlfluff pinned in [uv.lock](../migrations/uv.lock) in the folder `.sql-tools`, which git ignores.
 - **In CI, fetch the whole history**, for example with `fetch-depth: 0` for `actions/checkout`. In a shallow clone, or without a default branch of `origin`, git cannot tell which migrations are new. The recipes then print one line, and do nothing.
 - **Recreate your local database** if `just fmt` changes a migration that you already applied to it.
-- **If sqlfluff cannot read a statement**, it does not format the file, and the check fails. Add the line `-- noqa: disable=all` at the top of the migration to leave it out.
+- **If sqlfluff cannot read a statement**, it does not format the file, and the check fails. Add the line `-- noqa: disable=all` at the top of the migration to leave it out. If the migration starts with `-- no-transaction`, add the line below that one, because sqlx only reads `-- no-transaction` at the start of the file.
 
 The [settings](../migrations/sqlfluff.cfg) only cover the layout. They align the types and the constraints of the columns, and leave long lines as they are.
 

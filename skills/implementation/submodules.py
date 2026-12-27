@@ -19,6 +19,8 @@ from commands import (  # ruff: ignore[module-import-not-at-top-of-file] the pat
 )
 
 SUBMODULE_MODE = "160000"
+# How many commits of a submodule to list.
+SHOWN = 10
 
 
 @dataclass(frozen=True)
@@ -78,10 +80,10 @@ def work_in(worktree: Path, submodules: Submodules) -> list[str]:
             name = "the worktree" if folder == worktree else folder.relative_to(worktree).as_posix()
             work.append(f"{name} has uncommitted files:\n{files}")
     for repository, name in submodules.repositories.items():
-        if count := local_commits(repository):
-            work.append(f"{name} has {count} commit(s) that its remote does not have")
-        if stashes := in_repository(repository, "stash", "list").splitlines():
-            work.append(f"{name} has {len(stashes)} stash(es)")
+        if commits := local_commits(repository):
+            shown = "\n".join(commits[:SHOWN])
+            more = f"\nand {len(commits) - SHOWN} more" if len(commits) > SHOWN else ""
+            work.append(f"{name} has commits that its remote does not have:\n{shown}{more}")
     return work
 
 
@@ -91,23 +93,23 @@ def in_repository(repository: Path, *args: str, stdin: str | None = None) -> str
     return need("git", *place, *args, cwd=repository, stdin=stdin)
 
 
-def local_commits(repository: Path) -> int:
-    """How many commits only this repository has, as far as its remotes show."""
+def local_commits(repository: Path) -> list[str]:
+    """The commits that only this repository has, as far as its remotes show, with the stashes."""
     shallow = repository / "shallow"
     # A shallow clone ends at commits that come from the remote.
     fetched = shallow.read_text(encoding="utf-8").split() if shallow.exists() else []
-    if count := commits_without(repository, fetched):
+    if commits := commits_without(repository, fetched):
         # A tag's commit can be on no branch. Only the remote says which tags it has.
         for remote in in_repository(repository, "remote").splitlines():
             listed = ask("git", f"--git-dir={repository}", "ls-remote", remote, cwd=repository)
             fetched += [line.split()[0] for line in (listed or "").splitlines()]
-        count = commits_without(repository, fetched)
-    return count
+        commits = commits_without(repository, fetched)
+    return commits
 
 
-def commits_without(repository: Path, fetched: list[str]) -> int:
-    # The stashes are counted apart.
-    refs = ("--exclude=refs/stash", "--all", "--not", "--remotes")
+def commits_without(repository: Path, fetched: list[str]) -> list[str]:
+    # `git submodule update` leaves a commit that is on no branch to the reflog.
+    refs = ("--all", "--reflog", "--not", "--remotes")
     known = "".join(f"^{commit}\n" for commit in fetched)
-    command = ("rev-list", "--count", "--ignore-missing", *refs, "--stdin")
-    return int(in_repository(repository, *command, stdin=known))
+    command = ("log", "--format=%h %s", "--ignore-missing", *refs, "--stdin")
+    return in_repository(repository, *command, stdin=known).splitlines()

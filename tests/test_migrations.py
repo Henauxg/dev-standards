@@ -128,6 +128,13 @@ class MigrationsTest(RepoTest):
         self.write({SECOND: FORMATTED})
         self.assertIn(f"{SECOND} was changed", self.check(fails=True))
 
+        third = "migrations/0003_titles.sql"
+        self.git(self.work, "restore", SECOND)
+        self.git(self.work, "mv", SECOND, third)
+        self.assertIn(f"{SECOND} was renamed to {third}", self.check(fails=True))
+        self.format()
+        self.assertEqual(self.text(third), NEW)
+
     def test_the_line_endings_of_the_checkout_do_not_matter(self) -> None:
         lf, crlf = OLD.encode(), OLD.replace("\n", "\r\n").encode()
         for name, stored in (("lf", lf), ("crlf", crlf)):
@@ -148,6 +155,36 @@ class MigrationsTest(RepoTest):
         self.git(self.work, "rm", "-q", "--cached", "-r", "db")
         self.assertIn("and changed", self.check("db", fails=True))
 
+    def test_a_change_in_the_second_of_the_checkout_is_seen(self) -> None:
+        self.git(self.work, "config", "core.trustctime", "false")
+        index = Path(self.git(self.work, "rev-parse", "--absolute-git-dir"), "index")
+        file, date = self.work / FIRST, 1_700_000_000
+        os.utime(file, (date, date))
+        self.git(self.work, "update-index", "--refresh")
+        os.utime(index, (date, date))
+        file.write_bytes(file.read_bytes().replace(b"users", b"games"))
+        os.utime(file, (date, date))
+        self.assertIn(f"{FIRST} was changed", self.check(fails=True))
+
+    def test_a_sparse_checkout_did_not_delete_its_migrations(self) -> None:
+        self.write({"db/0001_users.sql": FORMATTED})
+        self.git(self.work, "sparse-checkout", "set", "src")
+        self.assertFalse((self.work / FIRST).exists())
+        self.assertEqual(self.check("migrations", "db"), "")
+
+    def test_a_removed_file_that_was_no_migration_does_not_matter(self) -> None:
+        self.git(self.work, "mv", "schema.sql", SECOND)
+        self.assertIn(f"{SECOND} has two spaces", self.check(fails=True))
+        self.format()
+        self.assertEqual(self.text(SECOND), OLD.replace("  ", " "))
+
+    def test_a_new_name_in_another_case_is_a_new_name(self) -> None:
+        renamed = "migrations/0001_Users.sql"
+        self.git(self.work, "mv", FIRST, renamed)
+        self.assertIn(f"{FIRST} was renamed to {renamed}", self.check(fails=True))
+        self.format()
+        self.assertEqual(self.text(renamed), OLD)
+
     def test_a_folder_that_moved_keeps_its_merged_migrations(self) -> None:
         self.git(self.work, "mv", "migrations", "db")
         self.write({"db/0002_titles.sql": NEW})
@@ -161,6 +198,13 @@ class MigrationsTest(RepoTest):
         self.write({"db/0001_users.sql": FORMATTED})
         said = self.check("db", fails=True)
         self.assertIn(f"{FIRST} was moved to db/0001_users.sql and changed", said)
+
+    def test_a_migration_that_a_moved_folder_lacks_fails_the_check(self) -> None:
+        self.push_from_main({SECOND: NEW})
+        self.git(self.work, "merge", "-q", "origin/main")
+        self.git(self.work, "mv", "migrations", "db")
+        self.git(self.work, "rm", "-q", "-f", "db/0002_titles.sql")
+        self.assertIn(f"{SECOND} was deleted", self.check("db", fails=True))
 
     def test_several_folders_from_a_folder_of_the_repository(self) -> None:
         self.write({"app/one/0001_a.sql": NEW, "app/two/0001_b.sql": NEW, "app/x": ""})

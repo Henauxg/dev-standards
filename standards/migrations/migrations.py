@@ -18,11 +18,12 @@ import io
 import os
 import platform
 import posixpath
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import NewType
@@ -33,6 +34,8 @@ INSTALL_SECONDS = 600
 FORMAT_SECONDS = 600
 # What sqlfluff returns when it finds a mistake in the format.
 FOUND = 1
+# sqlx only reads the files with such a name.
+MIGRATION = re.compile(r"\d+_.*\.sql")
 
 Commit = NewType("Commit", str)
 # The hash of a file's content as git stores it.
@@ -119,66 +122,70 @@ def merge_base(main: str) -> Commit:
     return Commit(done.output.strip())
 
 
-def sql_files(commit: str) -> Files:
+def migrations_of(commit: str) -> Files:
     return files_from(git("ls-tree", "-r", "-z", "--full-tree", commit))
 
 
 def files_from(listed: str) -> Files:
-    """The SQL files that `git ls-tree` or `git ls-files -s` listed."""
+    """The migrations of any folder that `git ls-tree` or `git ls-files -s` listed."""
     files = {}
     for entry in listed.split("\0"):
         about, _, path = entry.partition("\t")
-        if path.endswith(".sql"):
+        if is_migration(path):
             # The hash is the longest word, but not at the same place in both lists.
             files[path] = Blob(max(about.split(), key=len))
     return files
 
 
-def files_now(folders: tuple[str, ...]) -> Files:
-    """The migrations in the folders as git would store them now, with the uncommitted ones.
+def migrations_now() -> Files:
+    """The migrations of any folder as git would store them now, with the uncommitted ones.
 
     They are added to a copy of the index, because git takes the line endings from the index too."""
-    listed = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *folders)
-    paths = {path for path in listed.split("\0") if is_in(path, folders)}
+    listed = git("ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
     index = Path(git("rev-parse", "--git-path", "index").strip())
     with tempfile.TemporaryDirectory() as folder:
         copy = Path(folder) / "index"
         if index.exists():
-            shutil.copyfile(index, copy)
+            # Keeps its date, from which git tells which files may have changed since.
+            shutil.copy2(index, copy)
         env = {"GIT_INDEX_FILE": str(copy)}
-        add = ("-c", "core.safecrlf=false", "update-index", "--add", "--remove", "-z", "--stdin")
-        git(*add, stdin="\0".join(paths), env=env)
-        files = files_from(git("ls-files", "-s", "-z", "--", *folders, env=env))
-    return {path: blob for path, blob in files.items() if is_in(path, folders)}
+        # A sparse checkout leaves files out, which are not deleted.
+        options = ("--add", "--remove", "--ignore-skip-worktree-entries", "-z", "--stdin")
+        paths = "\0".join({path for path in listed if is_migration(path)})
+        git("-c", "core.safecrlf=false", "update-index", *options, stdin=paths, env=env)
+        return files_from(git("ls-files", "-s", "-z", env=env))
 
 
-def is_in(path: str, folders: Iterable[str]) -> bool:
-    """Whether sqlx finds the file in one of the folders. It ignores their subfolders."""
-    return path.endswith(".sql") and str(PurePosixPath(path).parent) in folders
+def is_migration(path: str) -> bool:
+    """Whether sqlx would take the file for a migration, from its name."""
+    return MIGRATION.fullmatch(PurePosixPath(path).name) is not None
+
+
+def folder_of(path: str) -> str:
+    return str(PurePosixPath(path).parent)
 
 
 def sort_out(now: Files, base: Files, newer: Files, folders: tuple[str, ...]) -> Migrations:
-    """`base` has the files of the merge base, and `newer` those of the default branch."""
-    broken = {}
-    for path, blob in base.items():
-        if is_in(path, folders) and now.get(path) != blob:
-            broken[path] = "changed" if path in now else "deleted"
-    gone = {path: blob for path, blob in base.items() if not Path(path).exists()}
-    new = []
-    for path in sorted(now.keys() - base.keys()):
-        if path in newer:
-            # The branch was merged, and goes on without the merge's commit.
-            if now[path] != newer[path]:
-                broken[path] = "changed"
-        elif (old := origin_of(path, now[path], gone)) is None:
-            new.append(path)
-        elif PurePosixPath(old).name != PurePosixPath(path).name:
+    """`base` has the migrations of the merge base, and `newer` those of the default branch."""
+    merged = {**newer, **base}
+    gone = {path: blob for path, blob in merged.items() if path not in now}
+    given = sorted(path for path in now if folder_of(path) in folders)
+    origins = {path: origin_of(path, now[path], gone) for path in given if path not in merged}
+    moved = {old: path for path, old in origins.items() if old is not None}
+    broken = {path: "changed" for path in given if path in merged and now[path] != merged[path]}
+    for old, path in moved.items():
+        if PurePosixPath(old).name != PurePosixPath(path).name:
             broken[old] = f"renamed to {path}"
         elif now[path] != gone[old]:
             broken[old] = f"moved to {path} and changed"
-        elif is_in(old, folders):
+        elif folder_of(old) in folders:
             broken[old] = f"moved to {path}"
-    return Migrations(tuple(new), broken)
+    # A folder that has another name now is checked under its old name too. A branch that is behind
+    # never had the newer migrations.
+    checked = {*folders, *map(folder_of, moved)}
+    lost = {path for path in gone if path in base and folder_of(path) in checked}
+    broken |= dict.fromkeys(lost - moved.keys(), "deleted")
+    return Migrations(tuple(path for path, old in origins.items() if old is None), broken)
 
 
 def origin_of(path: str, blob: Blob, gone: Files) -> str | None:
@@ -243,11 +250,13 @@ def work(given: list[str], dialect: str, *, check: bool) -> None:
     folders = tuple(in_repository(folder, prefix) for folder in given)
     os.chdir(git("rev-parse", "--show-toplevel").strip())
     main = default_branch()
-    base, now = sql_files(merge_base(main)), files_now(folders)
+    base, now = migrations_of(merge_base(main)), migrations_now()
     for folder in folders:
-        if not any(is_in(path, [folder]) for path in (*now, *base)):
-            raise MigrationError(f"the folder {folder} has no migration")
-    migrations = sort_out(now, base, sql_files(main), folders)
+        if not any(folder_of(path) == folder for path in (*now, *base)):
+            raise MigrationError(
+                f"the folder {folder} has no migration, which is a file such as 0001_users.sql"
+            )
+    migrations = sort_out(now, base, migrations_of(main), folders)
     if check:
         needs_unchanged(migrations.broken, main)
     format_new(migrations.new, start, dialect, check=check)

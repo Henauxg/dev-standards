@@ -18,6 +18,7 @@ from commands import (
 )
 
 SCRIPT = "skills/implementation/merge.py"
+LOCAL = "commits that its remote does not have:\n"
 STATUS = "skills/implementation-status/implementation_status.py"
 
 
@@ -223,17 +224,38 @@ class MergeTest(RepoTest):
             self.git(folder, "submodule", "update", "-q")
 
         self.assert_kept(
-            "libs/outer has 1 commit(s) that its remote",
-            "libs/outer/inner has 1 commit(s) that its remote",
+            f"libs/outer has {LOCAL}",
+            f"libs/outer/inner has {LOCAL}",
         )
+
+    def test_a_worktree_with_a_submodules_commit_on_no_branch_stays(self) -> None:
+        outer = self.with_submodules()
+        self.git(outer, "checkout", "-q", "--detach")
+        for number in range(12):
+            self.commit(outer, {"text": f"{number}\n"}, f"Step {number}")
+        self.git(self.work, "submodule", "update", "-q")
+
+        said = self.assert_kept(f"libs/outer has {LOCAL}")
+        self.assertIn("Step 11\n", said)
+        self.assertIn("and 2 more", said)
+
+    def test_a_worktree_with_uncommitted_files_that_git_status_hides_stays(self) -> None:
+        outer = self.with_submodules()
+        self.commit(self.temp / "outer", {"text": "newer\n"})
+        self.git(outer, "fetch", "-q")
+        self.git(outer, "checkout", "-q", "--detach", "origin/main")
+        self.git(self.work, "config", "diff.ignoreSubmodules", "all")
+        self.git(self.work, "config", "status.showUntrackedFiles", "no")
+        (self.work / "new").write_text("x", encoding="utf-8")
+
+        self.assert_kept("the worktree has uncommitted files:\nM libs/outer\n?? new")
 
     def test_a_worktree_with_a_stash_in_a_submodule_stays(self) -> None:
         outer = self.with_submodules()
         (outer / "inner/text").write_text("two\n", encoding="utf-8")
         self.git(outer / "inner", "stash", "-q")
 
-        said = self.assert_kept("libs/outer/inner has 1 stash(es)")
-        self.assertNotIn("commit(s)", said)
+        self.assertRegex(self.assert_kept(), rf"libs/outer/inner has {LOCAL}(.+\n)?.+ WIP on")
 
     def test_a_worktree_with_commits_of_a_submodule_without_its_folder_stays(self) -> None:
         outer = self.with_submodules()
@@ -241,7 +263,7 @@ class MergeTest(RepoTest):
         self.git(self.work, "submodule", "deinit", "-q", "--force", "libs/outer")
 
         said = self.merge()
-        self.assertIn("inner has 1 commit(s) that its remote", said)
+        self.assertIn(f"inner has {LOCAL}", said)
         self.assertTrue(self.work.exists())
 
     def test_commits_that_the_remote_of_a_submodule_has_do_not_keep_the_worktree(self) -> None:
