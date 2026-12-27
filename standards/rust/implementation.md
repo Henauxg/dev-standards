@@ -285,13 +285,14 @@ store `env!("CARGO_MANIFEST_DIR")`, but no other path of the build.
 
 If another library must store such a path, use `env!("CARGO_MANIFEST_DIR")`
 somewhere in its code. `sccache` then keeps a separate copy of the library for
-each worktree. If the code does not use it yet, add this constant. It does not
-help for C and C++ code that a build script compiles:
+each worktree. If the code does not use it yet, add this constant:
 
 ```rust
 // This library stores a path, so sccache must not share it between worktrees.
 const _: &str = env!("CARGO_MANIFEST_DIR");
 ```
+
+This does not help for C and C++ code that a build script compiles.
 
 ### Do not run code before `main()`
 
@@ -385,8 +386,8 @@ the absolute path of the file:
 const _: &[u8] = include_bytes!("<absolute path of the file>");
 ```
 
-Otherwise, neither Cargo nor `sccache` knows that the crate depends on the file.
-They can then reuse a crate that was compiled with an older version of it.
+Otherwise, Cargo and `sccache` do not detect a change to the file. They can then
+reuse a crate that was compiled with another version of it.
 
 ## Unsafe code
 
