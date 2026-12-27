@@ -574,21 +574,19 @@ function into a regular one breaks its callers.
 Use an operator overload for its mathematical or logical purpose, never as a
 shorthand to make code shorter.
 
-### Mark library enums `#[non_exhaustive]`
+### Keep public enums exhaustive
 
-An enum that is part of a library's public API is marked
-`#[non_exhaustive]`, so a new variant does not break its callers.
-Between crates of this repository it is not needed, because one change fixes
-every `match` (Clippy lint [`exhaustive_enums`](https://rust-lang.github.io/rust-clippy/master/index.html#exhaustive_enums)).
+Keep public enums exhaustive, so that a new variant becomes a compile error in
+each caller that must handle it. In a published crate, adding a variant is then
+a breaking change, so release it as one.
 
-Exceptions, where the enum will not change:
+Mark an enum `#[non_exhaustive]` only if new variants are expected often and
+callers can always treat an unknown one in the same way, such as the kinds of an
+error.
 
-- it describes an existing ontology, `enum Color { Red, Green, Blue }`;
-- it has two states that could have been a `bool`,
-  `enum Visibility { Visible, Hidden }`.
-
-`#[non_exhaustive]` forces callers to add a wildcard arm (`_ => ...`) to their
-`match`, so their code keeps compiling when a variant is added.
+`#[non_exhaustive]` forces callers in other crates to add a wildcard arm
+(`_ => ...`) to their `match`, so their code keeps compiling when a variant is
+added.
 
 ### Mark library structs with public fields `#[non_exhaustive]`
 
