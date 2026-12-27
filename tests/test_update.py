@@ -4,6 +4,7 @@ import os
 from repos import RepoTest
 
 MANIFEST = "docs/standards/dev-standards.json"
+DECLINED = "docs/dev-standards-declined.toml"
 SETTINGS = "docs/standards/rust/rustfmt.toml"
 CLIPPY = "clippy:\n    cargo clippy -q -- -D warnings"
 
@@ -266,7 +267,8 @@ class UpdateTest(RepoTest):
         good += "    cargo clippy {{ clippy_lints }}\n"
         self.commit(self.folder, {"justfile": f"{start}{good}b:\n    cargo clippy -p b # →\n"})
         said = self.update("--check")
-        self.assertEqual(said.splitlines()[1:], ["  cargo clippy -p b # →"])
+        named = [line for line in said.splitlines() if "cargo clippy" in line]
+        self.assertEqual(named, ["  cargo clippy -p b # →"])
         self.assertNotIn("Import", said)
 
         self.commit(self.folder, {"justfile": start + good})
@@ -292,6 +294,43 @@ class UpdateTest(RepoTest):
 
         self.commit(self.folder, {".cargo/config.toml": line + "\n"})
         self.assertEqual(self.update("--check"), "")
+
+    def test_a_suggestion_that_the_project_declined_is_left_out(self) -> None:
+        self.commit(
+            self.source,
+            {"standards/rust/cargo_config.toml": "", "standards/just/python.just": ""},
+        )
+        self.commit(self.folder, {"Cargo.toml": "[package]\n", "own.py": "\n"})
+        said = self.update()
+        self.assertIn("Cargo does not read", said)
+        self.assertIn("Python code yet", said)
+        self.assertIn(f'{DECLINED}, with the reason:\n  python-recipes = "<reason>"\n', said)
+
+        self.commit(self.folder, {DECLINED: '\ufeffcargo-settings = "x"\nother-point = "y"\n'})
+        for said in (self.update("--check"), self.update()):
+            self.assertNotIn("Cargo", said)
+            self.assertNotIn("cargo-settings", said)
+            self.assertIn('  python-recipes = "<reason>"', said)
+
+        both = 'cargo-settings = "x"\npython-recipes = "y"\n'
+        self.commit(self.folder, {DECLINED: both})
+        self.assertEqual(self.update("--check"), "")
+
+    def test_the_line_on_the_rules_can_be_declined(self) -> None:
+        self.commit(self.source, {"standards/develop.md": "rules\n"})
+        self.assertIn('  shared-rules = "<reason>"', self.update())
+        self.commit(self.folder, {DECLINED: 'shared-rules = "x"\n'})
+        self.assertNotIn("Agents", self.update())
+
+    def test_a_suggestion_is_declined_only_with_a_reason_in_a_valid_file(self) -> None:
+        self.commit(self.source, {"standards/rust/cargo_config.toml": ""})
+        self.commit(self.folder, {"Cargo.toml": "[package]\n", DECLINED: 'cargo-settings = ""\n'})
+        self.update()
+        self.assertIn("Cargo does not read", self.update("--check"))
+        self.commit(self.folder, {DECLINED: "cargo-settings = no\n"})
+        said = self.update("--check")
+        self.assertIn(f"{DECLINED} cannot be read", said)
+        self.assertIn("Cargo does not read", said)
 
     def test_a_workspace_without_the_helper_crate_is_told(self) -> None:
         self.commit(self.source, {"standards/rust/workspace_hack.py": ""})

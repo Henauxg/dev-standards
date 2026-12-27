@@ -10,6 +10,10 @@ copy is staged, for the user to commit. `docs/standards/dev-standards.json` keep
 so that the next update finds what the project changed since, and removes what dev-standards
 dropped.
 
+It also suggests what the project's setup lacks, except what `docs/dev-standards-declined.toml`
+names. The project writes that file: each line is the name of a suggestion and the reason why the
+project does not follow it.
+
 It needs git, Python 3.11 or later, and no package. SPDX-License-Identifier: MIT
 """
 
@@ -28,6 +32,7 @@ from typing import NewType
 
 SOURCE = "https://github.com/Henauxg/dev-standards"
 MANIFEST = "docs/standards/dev-standards.json"
+DECLINED = "docs/dev-standards-declined.toml"
 FOLDERS: Mapping[str, str] = {"standards": "docs/standards", "skills": ".claude/skills"}
 LINKS = ".agents/skills"
 LINK_MODE = "120000"
@@ -263,6 +268,32 @@ def check(source: str) -> str:
     )
 
 
+def reminders(copied: Files, *, updated: bool) -> list[str]:
+    """What the project's setup lacks and the project did not decline, and how to decline it."""
+    found = {
+        "python-recipes": python_reminder(copied),
+        "clippy-lints": clippy_reminder(copied),
+        "cargo-settings": cargo_reminder(copied),
+        "workspace-hack": hack_reminder(copied),
+    }
+    if updated:
+        found = {"shared-rules": rules_reminder(), **found}
+    declined, problem = set[str](), ""
+    try:
+        reasons = tomllib.loads(Path(DECLINED).read_text(encoding="utf-8-sig"))
+        declined = {name for name, reason in reasons.items() if reason}
+    except FileNotFoundError:
+        pass
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        problem = f"{DECLINED} cannot be read: {error}"
+    said = {name: text for name, text in found.items() if text and name not in declined}
+    if not said:
+        return [problem]
+    lines = [f'  {name} = "<reason>"' for name in said]
+    how = f"If the user declines a suggestion, add its line to {DECLINED}, with the reason:"
+    return [problem, *said.values(), how, *lines]
+
+
 def python_reminder(copied: Files) -> str:
     """What to add for the project's own Python code to be checked, when its recipes are not."""
     if not Path(PYTHON_RECIPES).exists():
@@ -424,12 +455,11 @@ def main() -> int:
         if args.check:
             said = [check(args.source)]
         else:
-            said = [update(args.source, args.ref, force=args.force), rules_reminder()]
+            said = [update(args.source, args.ref, force=args.force)]
         # An older copy of this script, which does not say it, may have made the last update.
         manifest = read_manifest()
         copied = manifest.files if manifest is not None else {}
-        said += [python_reminder(copied), clippy_reminder(copied)]
-        said += [cargo_reminder(copied), hack_reminder(copied)]
+        said += reminders(copied, updated=not args.check)
     except UpdateError as error:
         print(f"dev-standards: {error}", file=sys.stderr)
         return 1
