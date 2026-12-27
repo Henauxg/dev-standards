@@ -18,9 +18,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.11"
       - run: rustup toolchain install stable --profile minimal --component clippy
       - run: rustup default stable
       - uses: taiki-e/install-action@v2
@@ -47,6 +44,6 @@ jobs:
         with:
           deno-version: v2.x
       - run: nix-build standards/python/tools.nix --arg pkgs 'import <nixpkgs> { }' --out-link nix-tools
-      - run: PYTHON_TOOLS="$PWD/nix-tools/bin" just check-python
+      - run: PYTHON_TOOLS="$PWD/nix-tools/bin" deno run -A tests/run.ts "Python code is checked"
       - run: nix-build standards/databases/tools.nix --arg pkgs 'import <nixpkgs> { }' --out-link nix-sql-tools
-      - run: SQL_TOOLS="$PWD/nix-sql-tools/bin" python3 tests/run.py test_migrations
+      - run: SQL_TOOLS="$PWD/nix-sql-tools/bin" deno run -A tests/run.ts migrations_test
