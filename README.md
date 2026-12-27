@@ -2,7 +2,7 @@
 
 This repository contains coding standards for Rust and Python, and seven Claude Code skills. Three of the skills review code, one reviews documentation, one implements an agreed plan, one shows the progress of that work, and one updates a project's copy of this repository.
 
-- [standards/rust/](standards/rust/README.md) explains how to organize, design, write and document Rust code, and when to ask before adding a dependency. Its `rustfmt.toml`, `clippy.toml` and `lints.txt` enforce the rules that tools can check.
+- [standards/rust/](standards/rust/README.md) explains how to organize, design, write and document Rust code, when to ask before adding a dependency, and how to make builds faster. Its `rustfmt.toml`, `clippy.toml` and `lints.txt` enforce the rules that tools can check.
 - [standards/python/](standards/python/README.md) lists ten strict rules for Python code. It includes the settings for `ruff` and `ty`, which check most of them.
 - [standards/develop.md](standards/develop.md) contains the rules that apply to every change in any language: which decisions belong to the user, how to write commits and comments, and how to keep tests off the user's desktop. The `implementation` skill describes the steps of a change.
 - [standards/writing.md](standards/writing.md) explains how to write documentation that is easy to understand.
@@ -31,13 +31,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
 
 1. Copy the standards and the skills into the project, as described in [Copy or update](#copy-or-update).
 2. Copy `docs/standards/rust/rustfmt.toml` to the workspace root. Later updates keep this copy up to date. Its settings require nightly rustfmt (`cargo +nightly fmt`), but the code itself builds on stable Rust.
-3. Tell Clippy where to find `clippy.toml`, in `.cargo/config.toml`:
-
-   ```toml
-   [env]
-   CLIPPY_CONF_DIR = { value = "docs/standards/rust", relative = true, force = true }
-   ```
-
+3. Import the shared recipes in the project's `justfile`, as described in [standards/just/](standards/just/README.md). These recipes run Clippy with the lints of the standard.
 4. Add this line at the top of the project's `AGENTS.md`. Claude Code automatically loads a file referenced with `@`, and other agents read the file because the line tells them to:
 
    ```md
@@ -46,7 +40,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
 
    Claude Code also needs a `CLAUDE.md` that contains the line `@AGENTS.md`.
    In `AGENTS.md`, give the path of the Rust standard, and of the Python standard if the project has Python code, so that agents and skills can find them. Otherwise, only add rules that are specific to the project.
-5. Import the shared recipes in the project's `justfile`, as described in [standards/just/](standards/just/README.md). These recipes run Clippy with the lints of the standard.
+5. Set up Cargo as described in [standards/rust/build_speed.md](standards/rust/build_speed.md#set-them-up). This makes builds faster, and tells Clippy where to find `clippy.toml`.
 
 ## Copy or update
 
@@ -74,11 +68,13 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 - The script reminds you to add the line to `AGENTS.md` (step 4 above) if it is missing.
 - If the project has Python code but its `justfile` does not import [python.just](standards/just/README.md#python-code), the script lists that code. `--check` does the same.
 - With or without `--check`, the script also tells you when a recipe of the project runs Clippy without the standard's lints.
+- In the same way, it tells you when a Rust project does not include the shared Cargo settings, and when a workspace of several crates has no `workspace_hack` or does not check it.
 - `docs/standards/dev-standards.json` records the version and the list of copied files.
 
 ## Work on this repository
 
 - `just check` checks the scripts with `ruff` and `ty`, then runs their tests in temporary git repositories. It needs [uv](https://docs.astral.sh/uv/), which installs both tools. CI runs it on Windows and Linux.
+- Install `cargo-hakari` too, with `cargo install cargo-hakari --locked`. Without it, the tests of `workspace_hack.py` are skipped.
 - `just update-python-tools` pins the newest `ruff` and `ty` that are at least a week old in `standards/python/uv.lock`. Then run `just check`, because a new version can report new problems or rename a rule.
 - `just fmt` formats the scripts.
 - `just test turn` runs only the tests with "turn" in their name.
@@ -88,7 +84,7 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 ## License
 
 - The `just` recipes are under the [MIT license](standards/just/LICENSE.txt).
-- The Rust standard is under [CC BY 4.0](standards/rust/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+- `standards/rust/workspace_hack.py` is under the MIT license. The rest of the Rust standard is under [CC BY 4.0](standards/rust/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - [standards/python/](standards/python/LICENSE.txt) and [standards/window_tests/](standards/window_tests/LICENSE.txt) are under the MIT license.
 - `standards/develop.md`, `standards/writing.md`, the skills and `standards/update.py` are under the MIT license. Each folder in `skills/` contains it as `LICENSE.txt`.
 

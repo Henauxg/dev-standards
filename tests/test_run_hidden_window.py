@@ -174,6 +174,14 @@ class RunHiddenWindowTest(RepoTest):
         self.assertIn("SHOW_WINDOW=1", said)
         self.assertFalse(Path(file).exists())
 
+    @on_windows
+    def test_cargo_starts_no_server_that_would_end_with_the_command(self) -> None:
+        code = "import os; print(repr(os.environ.get('RUSTC_WRAPPER')))"
+        self.env.pop("RUSTC_WRAPPER", None)
+        self.assertEqual(self.launch(PYTHON, "-c", code), "''")
+        self.env["RUSTC_WRAPPER"] = "mine"
+        self.assertEqual(self.launch(PYTHON, "-c", code), "'mine'")
+
     def test_a_missing_program_is_named(self) -> None:
         said = self.launch("no-such-program", fails=True)
         self.assertEqual(said, "run_hidden_window: cannot find no-such-program")

@@ -148,14 +148,15 @@ class JustTest(RepoTest):
         self.folder = self.repo("project")
         shutil.copytree(ROOT / "standards", self.folder / "docs/standards")
         self.commit(self.folder, {"justfile": IMPORT, "sub/file": ""})
+        self.env["RUSTC_WRAPPER"] = ""
 
-    def would_run(self, *recipe: str) -> list[str]:
+    def would_run(self, *recipe: str, wrapper: str = "sccache") -> list[str]:
         """The commands of a recipe, which just prints as errors."""
         done = subprocess.run(
             ["just", "--dry-run", *recipe],
             check=False,
             cwd=self.folder,
-            env=self.env,
+            env={**self.env, "RUSTC_WRAPPER": wrapper},
             capture_output=True,
             encoding="utf-8",
             timeout=60,
@@ -170,6 +171,54 @@ class JustTest(RepoTest):
     def test_a_merge_checks_all_but_the_docs_and_the_tests(self) -> None:
         commands = [" ".join(line.split()[:2]) for line in self.would_run("check-merge")]
         self.assertEqual(commands, ["cargo +nightly", "cargo clippy"])
+
+    def test_only_a_project_with_the_helper_crate_checks_it(self) -> None:
+        command = "docs/standards/rust/workspace_hack.py --check"
+        for recipe in ("check", "check-merge"):
+            self.assertNotIn(command, "\n".join(self.would_run(recipe)))
+        self.commit(self.folder, {".config/hakari.toml": ""})
+        for recipe in ("check", "check-merge"):
+            self.assertIn(command, "\n".join(self.would_run(recipe)))
+
+    def test_the_recipes_use_sccache_where_it_is_installed(self) -> None:
+        show = "\nshow:\n    @{{ python }} show.py\n"
+        code = "import os\n\nprint(repr(os.environ['RUSTC_WRAPPER']))\n"
+        self.commit(self.folder, {"justfile": IMPORT + show, "show.py": code})
+        folders = self.env["PATH"].split(os.pathsep)
+        without = [one for one in folders if shutil.which("sccache", path=one) is None]
+        self.env["PATH"] = os.pathsep.join(without)
+        del self.env["RUSTC_WRAPPER"]
+        just = shutil.which("just") or "just"
+        self.assertEqual(self.run_in(self.folder, just, "show"), "''")
+
+        tools = self.temp / "tools"
+        tools.mkdir()
+        # Windows finds the first, and other systems the second.
+        (tools / "sccache.cmd").write_text("", encoding="utf-8")
+        (tools / "sccache").write_text("#!/bin/sh\n", encoding="utf-8")
+        (tools / "sccache").chmod(0o755)
+        self.env["PATH"] = os.pathsep.join([str(tools), *without])
+        self.assertIn("sccache", self.run_in(self.folder, just, "show"))
+
+        for chosen in ("", "mine"):
+            self.env["RUSTC_WRAPPER"] = chosen
+            self.assertEqual(self.run_in(self.folder, just, "show"), repr(chosen))
+
+    def test_a_build_goes_on_when_the_server_of_sccache_ends(self) -> None:
+        name = "SCCACHE_IGNORE_SERVER_IO_ERROR"
+        self.env.pop(name, None)
+        self.assertEqual(self.run_in(self.folder, "just", "--evaluate", name), "1")
+
+    def test_a_build_without_sccache_says_so_once(self) -> None:
+        said = "sccache is not installed"
+        for wrapper, count in (("", 1), ("sccache", 0)):
+            for recipe, times in (
+                (["check"], count),
+                (["test-crate", "tiny"], count),
+                (["fmt"], 0),
+            ):
+                commands = "\n".join(self.would_run(*recipe, wrapper=wrapper))
+                self.assertEqual(commands.count(said), times, recipe)
 
     def test_one_crates_tests(self) -> None:
         self.assertEqual(
