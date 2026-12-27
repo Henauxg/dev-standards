@@ -34,6 +34,9 @@ INSTALL_SECONDS = 600
 FORMAT_SECONDS = 600
 # What sqlfluff returns when it finds a mistake in the format.
 FOUND = 1
+CHECK_HELP = (
+    "change nothing, and fail if a new migration is not formatted or a merged one has changed"
+)
 # sqlx only reads the files with such a name.
 MIGRATION = re.compile(r"\d+_.*\.sql")
 
@@ -246,7 +249,7 @@ def sqlfluff(start: Path) -> Path:
 
 
 def format_new(new: tuple[str, ...], start: Path, dialect: str, *, check: bool) -> None:
-    """Formats these migrations, or fails if their format is another one."""
+    """Formats these migrations. With `check`, it only fails if one is not formatted."""
     if not new:
         return
     settings = ("--config", str(HERE / "sqlfluff.cfg"), "--ignore-local-config")
@@ -257,14 +260,18 @@ def format_new(new: tuple[str, ...], start: Path, dialect: str, *, check: bool) 
     if done.code == 0:
         return
     said = (done.output + done.errors).strip()
+    advice = "Run `just fmt` to format these migrations."
     if "unparsable" in said:
         said += (
-            "\nIf sqlfluff cannot read a valid statement, add the line `-- noqa: disable=all` at "
-            "the top of the file, or below `-- no-transaction`."
+            "\nCheck that `sql_dialect` in the justfile names the project's database. If it does "
+            "and the statement is valid, add the line `-- noqa: disable=all` at the top of the "
+            "file, or below `-- no-transaction`."
         )
+        advice = "Then run `just fmt`."
     if check and done.code == FOUND:
-        raise MigrationError(f"{said}\nRun `just fmt` to format these migrations.")
-    raise MigrationError(f"{said}\nsqlfluff cannot format every migration.")
+        raise MigrationError(f"{said}\n{advice}")
+    action = "checked" if check else "formatted"
+    raise MigrationError(f"{said}\nsqlfluff failed, so at least one migration is not {action}.")
 
 
 def needs_unchanged(broken: Mapping[str, str], main: str) -> None:
@@ -272,8 +279,9 @@ def needs_unchanged(broken: Mapping[str, str], main: str) -> None:
         lines = "\n".join(f"  {path} was {what}" for path, what in sorted(broken.items()))
         raise MigrationError(
             f"{main} already has these migrations, so they must not change:\n{lines}\n"
-            "A database that has them would stop the program. Restore each one with "
-            f"`git restore --source={main} -- <file>`, and write a new migration instead."
+            "If a database already has one of them, sqlx can stop the program when it starts. "
+            f"Restore each one with `git restore --source={main} -- <file>`. If it was renamed or "
+            "moved, also delete the new file. Then write a new migration for your change."
         )
 
 
@@ -311,7 +319,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Formats and checks the sqlx migrations.")
     parser.add_argument("folders", nargs="+", type=Path, metavar="folder")
     parser.add_argument("--dialect", default="sqlite", help="the database, as sqlfluff names it")
-    parser.add_argument("--check", action="store_true", help="change nothing, and fail instead")
+    parser.add_argument("--check", action="store_true", help=CHECK_HELP)
     args = parser.parse_args()
     try:
         work(args.folders, args.dialect, check=args.check)

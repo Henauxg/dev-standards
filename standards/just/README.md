@@ -40,14 +40,14 @@ CI runs the remaining tests after the push. If this is not enough for a project,
 
 ## sqlx migrations
 
-sqlx stores a checksum of each migration that it applies. If the file changes later, even in a comment, the program stops at its start. A migration can therefore change on its branch, but never after its merge into the default branch.
+A migration can change on its branch, but [never after its merge](../rust/implementation.md#never-change-a-merged-migration) into the default branch. These recipes check that, and format the new migrations.
 
 If the project has sqlx migrations, give their folders in its `justfile`, separated by spaces:
 
 ```just
 migrations := "migrations crates/app/migrations"
 
-# The default is "sqlite". `sqlfluff dialects` lists the others.
+# The default is "sqlite". `uvx sqlfluff dialects` lists the others.
 sql_dialect := "postgres"
 ```
 
@@ -56,14 +56,14 @@ sql_dialect := "postgres"
 | `check-migrations` | Checks the format of the new migrations. Fails if a migration of the default branch was changed, renamed or deleted. |
 | `fmt-migrations` | Formats the new migrations with [sqlfluff](https://sqlfluff.com) |
 
-A migration is a file directly in one of these folders, with a name such as `0001_users.sql`. It is new if `origin`'s default branch does not have it. The recipes compare the files with the last commit that the branch and the default branch have in common, and include uncommitted files. They never write to a migration that the default branch has. A project can move the whole folder if the files stay the same.
+A migration is a file directly in one of these folders, with a name such as `0001_users.sql`. It is new if `origin`'s default branch does not have it. The recipes compare the files, including uncommitted ones, with that branch as of the last fetch. A migration that was added there after your branch started does not count as deleted. The recipes never write to a migration that the default branch has. A project can move the whole folder if the files stay the same and `migrations` gives the new folder.
 
-`fmt-check` runs `check-migrations`, and `fmt-rust` runs `fmt-migrations`. The recipes `check`, `check-merge` and `fmt` therefore include them. If the project replaces `fmt-check` or `fmt-rust`, add them to its dependencies.
+`fmt-check` runs `check-migrations`, and `fmt-rust` runs `fmt-migrations`. The recipes `check`, `check-merge` and `fmt` therefore include them. If the project defines its own `fmt-check`, add `check-migrations` to the dependencies of that recipe. If it defines its own `fmt-rust`, add `fmt-migrations`.
 
 - **Install uv** as described in [Python code](#python-code). The recipes only need it if there is a new migration. They install the version of sqlfluff pinned in [uv.lock](../migrations/uv.lock) in the folder `.sql-tools`, which git ignores.
 - **In CI, fetch the whole history**, for example with `fetch-depth: 0` for `actions/checkout`. In a shallow clone, or without a default branch of `origin`, git cannot tell which migrations are new. The recipes then print one line, and do nothing.
 - **Recreate your local database** if `just fmt` changes a migration that you already applied to it.
-- **If sqlfluff cannot read a statement**, it does not format the file, and the check fails. Add the line `-- noqa: disable=all` at the top of the migration to leave it out. If the migration starts with `-- no-transaction`, add the line below that one, because sqlx only reads `-- no-transaction` at the start of the file.
+- **If sqlfluff cannot read a statement**, it does not format the file, and both `just check` and `just fmt` fail. `just fmt` then does not format the Rust code either. First check that `sql_dialect` names the project's database. If the statement is valid, add the line `-- noqa: disable=all` at the top of the migration to leave it out. If the migration starts with `-- no-transaction`, add the line below that one, because sqlx only reads `-- no-transaction` at the start of the file.
 
 The [settings](../migrations/sqlfluff.cfg) only cover the layout. They align the types and the constraints of the columns, and leave long lines as they are.
 

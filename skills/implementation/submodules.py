@@ -30,7 +30,7 @@ class Submodules:
 
     # Each folder that has files checked out.
     folders: tuple[Path, ...]
-    # The name of each repository. It can remain after its folder is gone.
+    # Each repository with its name. A repository can remain after the submodule's folder is gone.
     repositories: Mapping[Path, str]
 
 
@@ -81,10 +81,11 @@ def repositories_in(modules: Path) -> Iterator[Path]:
 
 
 def work_in(worktree: Path, submodules: Submodules) -> list[str]:
-    """What the removal of the worktree would lose, a line for each kind of work."""
+    """What the removal of the worktree could lose, as one text for each problem found."""
     work = []
     for folder in (worktree, *submodules.folders):
-        # Each submodule has its own turn, so its parent only reports a commit it does not record.
+        # The loop checks each submodule's own files. For the parent, git then only reports a
+        # submodule that is not at the commit that the parent records.
         options = ("--untracked-files=normal", "--ignore-submodules=dirty")
         if files := need("git", "status", "--porcelain", *options, cwd=folder):
             name = "the worktree" if folder == worktree else folder.relative_to(worktree).as_posix()

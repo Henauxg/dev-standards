@@ -316,8 +316,9 @@ fail, instead of a request in production.
 A migration can change on its branch. Once the default branch has it, do not
 change, rename or delete the file. Write a new migration instead.
 
-sqlx stores a checksum of each migration that it applies, and returns an error
-when the program starts if the file has changed, even in a comment.
+sqlx stores a checksum of each migration that it applies. When the program
+starts, sqlx returns an error if the file has changed, even in a comment, or if a
+migration that it applied is missing.
 
 If the project uses sqlx, give the folders of its migrations to the shared
 recipes, as described in [sqlx migrations](../just/README.md#sqlx-migrations).

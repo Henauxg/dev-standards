@@ -80,7 +80,7 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 
 ## Work on this repository
 
-- `just check` checks the scripts with `ruff` and `ty`, then runs their tests in temporary git repositories. It needs [uv](https://docs.astral.sh/uv/), which installs both tools, and `sqlfluff` for the tests. CI runs it on Windows and Linux.
+- `just check` checks the scripts with `ruff` and `ty`, then runs their tests in temporary git repositories. It needs [uv](https://docs.astral.sh/uv/), which installs `ruff`, `ty` and, for the tests, `sqlfluff`. CI runs it on Windows and Linux.
 - Install `cargo-hakari` too, with `cargo install cargo-hakari --locked`. Without it, the tests of `workspace_hack.py` are skipped.
 - `just update-python-tools` pins the newest `ruff`, `ty` and `sqlfluff` that are at least a week old in `standards/python/uv.lock` and `standards/migrations/uv.lock`. Then run `just check`, because a new version can report new problems or rename a rule.
 - `just fmt` formats the scripts.

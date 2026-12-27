@@ -326,6 +326,7 @@ class SqlfluffTest(RepoTest):
             said = self.run_on(text, *args, fails=None)
             self.assertIn("unparsable", said)
             self.assertIn("add the line `-- noqa: disable=all`", said)
+            self.assertNotIn("Run `just fmt`", said)
             self.run_on(f"-- noqa: disable=all\n{text}", *args)
 
     def test_the_users_own_settings_are_not_read(self) -> None:
