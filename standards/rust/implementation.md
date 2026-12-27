@@ -311,6 +311,19 @@ A query is code in a language the Rust compiler does not read. If a library
 checks it as the code compiles, a typo or a change to the schema makes the build
 fail, instead of a request in production.
 
+### Never change a merged migration
+
+A migration can change on its branch. Once the default branch has it, do not
+change, rename or delete the file. Write a new migration instead.
+
+sqlx stores a checksum of each migration that it applies. When the program
+starts, sqlx returns an error if the file has changed, even in a comment, or if a
+migration that it applied is missing.
+
+If the project uses sqlx, give the folders of its migrations to the shared
+recipes, as described in [sqlx migrations](../databases/sqlx.md).
+`just check` then finds these changes, and `just fmt` formats the new migrations.
+
 ## Macros
 
 ### Prefer plain Rust to macros

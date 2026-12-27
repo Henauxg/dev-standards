@@ -181,6 +181,24 @@ class JustTest(RepoTest):
         for recipe in ("check", "check-merge"):
             self.assertIn(command, "\n".join(self.would_run(recipe)))
 
+    def test_only_a_project_with_migrations_checks_and_formats_them(self) -> None:
+        script = "docs/standards/databases/migrations.py"
+        recipes = {"check": " --check", "check-merge": " --check", "fmt": ""}
+        for recipe in recipes:
+            self.assertNotIn(script, "\n".join(self.would_run(recipe)))
+
+        own = '\nmigrations := "db/one db/two"\nsql_dialect := "postgres"\n'
+        for more in ("", "\nfmt: fmt-rust\n\ncheck-merge: fmt-check clippy\n"):
+            self.commit(self.folder, {"justfile": IMPORT + own + more})
+            for recipe, option in recipes.items():
+                command = f"{script}{option} --dialect postgres db/one db/two"
+                self.assertIn(command, "\n".join(self.would_run(recipe)))
+
+    def test_the_recipe_runs_the_script_of_the_migrations(self) -> None:
+        own = '\nmigrations := "migrations"\n'
+        self.commit(self.folder, {"justfile": IMPORT + own, "migrations/0001_a.sql": "SELECT 1;\n"})
+        self.assertIn("are not formatted", self.run_in(self.folder, "just", "fmt-migrations"))
+
     def test_the_recipes_use_sccache_where_it_is_installed(self) -> None:
         show = "\nshow:\n    @{{ python }} show.py\n"
         code = "import os\n\nprint(repr(os.environ['RUSTC_WRAPPER']))\n"

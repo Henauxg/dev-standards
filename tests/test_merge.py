@@ -1,5 +1,8 @@
 import os
+import shutil
+import stat
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from unittest import mock
 
@@ -15,7 +18,14 @@ from commands import (
 )
 
 SCRIPT = "skills/implementation/merge.py"
+LOCAL = "commits that its remote does not have:\n"
 STATUS = "skills/implementation-status/implementation_status.py"
+
+
+def delete_read_only(delete: Callable[[str], object], path: str, _: object) -> None:
+    """Git makes its files read-only, and Windows does not delete those."""
+    Path(path).chmod(stat.S_IWRITE)
+    delete(path)
 
 
 class MergeTest(RepoTest):
@@ -155,6 +165,145 @@ class MergeTest(RepoTest):
         self.assertIn("Left to do by hand", said)
         self.assertEqual(self.on_remote(), "Better code\nchange")
         self.assertTrue(self.work.exists())
+
+    def with_submodules(self) -> Path:
+        """Gives the branch a submodule in `libs/outer`, which has one in `inner`. Returns the
+        folder of the first."""
+        # Git clones no submodule from a folder without this.
+        settings = self.temp / "gitconfig"
+        settings.write_text('[protocol "file"]\n\tallow = always\n', encoding="utf-8")
+        self.env["GIT_CONFIG_GLOBAL"] = str(settings)
+        for name in ("inner", "outer"):
+            self.commit(self.repo(name), {"text": "one\n", ".gitignore": "built\n"})
+        self.git(self.temp / "outer", "submodule", "add", "-q", "../inner", "inner")
+        self.git(self.temp / "outer", "commit", "-q", "-m", "inner")
+        source = (self.temp / "outer").as_posix()
+        self.git(self.work, "submodule", "add", "-q", source, "libs/outer")
+        self.git(self.work, "submodule", "update", "-q", "--init", "--recursive")
+        self.git(self.work, "commit", "-q", "--amend", "--no-edit")
+        return self.work / "libs/outer"
+
+    def assert_kept(self, *reasons: str) -> str:
+        said = self.merge()
+        self.assertIn("and pushed it", said)
+        for reason in ("stays, because its removal could lose work", *reasons):
+            self.assertIn(reason, said)
+        self.assertTrue((self.work / "libs/outer/text").exists())
+        self.assertIn("feat/x", self.git(self.main, "branch"))
+        return said
+
+    def test_a_worktree_with_submodules_leaves(self) -> None:
+        outer = self.with_submodules()
+        for folder in (outer, outer / "inner"):
+            (folder / "built").write_text("x", encoding="utf-8")
+
+        self.assertIn("Removed the branch and its worktree", self.merge())
+        self.assertFalse(self.work.exists())
+        self.assertEqual(self.git(self.main, "branch", "--format=%(refname:short)"), "main")
+        self.assertEqual(self.git(self.main, "worktree", "list").count("\n"), 0)
+
+    def test_a_worktree_with_uncommitted_files_in_a_submodule_stays(self) -> None:
+        outer = self.with_submodules()
+        # So that git does not report these files before the merge.
+        self.git(self.work, "config", "diff.ignoreSubmodules", "all")
+        (outer / "text").write_text("two\n", encoding="utf-8")
+        (outer / "inner/new").write_text("x", encoding="utf-8")
+
+        self.assert_kept(
+            "libs/outer has uncommitted files:\nM text",
+            "libs/outer/inner has uncommitted files:\n?? new",
+        )
+
+    def test_a_worktree_with_a_submodules_only_copy_of_a_commit_stays(self) -> None:
+        outer = self.with_submodules()
+        for folder in (outer, outer / "inner"):
+            before = self.git(folder, "rev-parse", "HEAD")
+            self.commit(folder, {"text": "two\n"})
+            self.git(folder, "branch", "mine")
+            self.git(folder, "checkout", "-q", "--detach", before)
+            self.git(folder, "submodule", "update", "-q")
+
+        self.assert_kept(
+            f"libs/outer has {LOCAL}",
+            f"libs/outer/inner has {LOCAL}",
+        )
+
+    def test_a_worktree_with_a_submodules_commit_on_no_branch_stays(self) -> None:
+        outer = self.with_submodules()
+        self.git(outer, "checkout", "-q", "--detach")
+        for number in range(12):
+            self.commit(outer, {"text": f"{number}\n"}, f"Step {number}")
+        self.git(self.work, "submodule", "update", "-q")
+
+        said = self.assert_kept(f"libs/outer has {LOCAL}")
+        self.assertIn("Step 11\n", said)
+        self.assertIn("and 2 more", said)
+
+    def test_a_worktree_with_uncommitted_files_that_git_status_hides_stays(self) -> None:
+        outer = self.with_submodules()
+        self.commit(self.temp / "outer", {"text": "newer\n"})
+        self.git(outer, "fetch", "-q")
+        self.git(outer, "checkout", "-q", "--detach", "origin/main")
+        self.git(self.work, "config", "diff.ignoreSubmodules", "all")
+        self.git(self.work, "config", "status.showUntrackedFiles", "no")
+        (self.work / "new").write_text("x", encoding="utf-8")
+
+        self.assert_kept("the worktree has uncommitted files:\nM libs/outer\n?? new")
+
+    def test_a_worktree_with_a_stash_in_a_submodule_stays(self) -> None:
+        outer = self.with_submodules()
+        (outer / "inner/text").write_text("two\n", encoding="utf-8")
+        self.git(outer / "inner", "stash", "-q")
+
+        self.assertRegex(self.assert_kept(), rf"libs/outer/inner has {LOCAL}(.+\n)?.+ WIP on")
+
+    def test_a_worktree_with_commits_of_a_submodule_without_its_folder_stays(self) -> None:
+        outer = self.with_submodules()
+        self.commit(outer / "inner", {"text": "two\n"})
+        self.git(self.work, "submodule", "deinit", "-q", "--force", "libs/outer")
+
+        said = self.merge()
+        self.assertIn(f"inner has {LOCAL}", said)
+        self.assertTrue(self.work.exists())
+
+    def test_commits_that_the_remote_of_a_submodule_has_do_not_keep_the_worktree(self) -> None:
+        outer = self.with_submodules()
+        source = self.temp / "outer"
+        self.git(source, "switch", "-q", "--detach")
+        self.commit(source, {"text": "released\n"})
+        self.git(source, "tag", "-a", "v1", "-m", "v1")
+        self.git(source, "switch", "-q", "main")
+        self.git(outer, "fetch", "-q", "--tags")
+        self.git(outer, "checkout", "-q", "v1")
+        self.commit(self.work, {}, "Use the release")
+        text = self.temp / "message"
+        text.write_text("Better code\n", encoding="utf-8")
+
+        self.assertIn("Removed the branch and its worktree", self.merge("-F", str(text)))
+
+    def test_a_remote_that_git_cannot_read_leaves_a_doubt(self) -> None:
+        outer = self.with_submodules()
+        self.git(outer, "checkout", "-q", "--detach")
+        self.commit(outer, {"text": "two\n"}, "Mine")
+        self.git(self.work, "submodule", "update", "-q")
+        self.git(outer, "remote", "set-url", "origin", str(self.temp / "gone"))
+
+        said = self.assert_kept("libs/outer has commits that its remote may not have:\n")
+        self.assertIn("git cannot read the remote of libs/outer", said)
+
+    def test_a_shallow_submodule_does_not_keep_the_worktree(self) -> None:
+        outer = self.with_submodules()
+        self.commit(self.temp / "outer", {"text": "newer\n"})
+        self.git(self.work, "submodule", "deinit", "-q", "--force", "libs/outer")
+        repository = Path(self.git(self.work, "rev-parse", "--absolute-git-dir"), "modules")
+        shutil.rmtree(repository, onerror=delete_read_only)
+        source = f"file://{'/' if os.name == 'nt' else ''}{(self.temp / 'outer').as_posix()}"
+        self.git(self.temp / "outer", "config", "uploadpack.allowAnySHA1InWant", "true")
+        self.git(self.work, "config", "submodule.libs/outer.url", source)
+        self.git(self.work, "submodule", "update", "-q", "--init", "--depth", "1")
+        self.assertEqual(self.git(outer, "rev-parse", "--is-shallow-repository"), "true")
+
+        self.assertIn("Removed the branch and its worktree", self.merge())
 
     def test_a_worktree_with_a_large_build_folder_has_time_to_go(self) -> None:
         self.addCleanup(os.chdir, Path.cwd())
