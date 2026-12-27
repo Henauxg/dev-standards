@@ -8,11 +8,10 @@ license: MIT, in LICENSE.txt
 
 This skill compares the settings, recipes and instructions of a project with the
 standards in `docs/standards/`. It finds advice that the project never applied, even if
-that advice is old. `/update-dev-standards` does not do this, because it only looks at what
-changed between two versions.
+that advice is old. `/update-dev-standards` looks only at what changed between two versions,
+and at the few points that `update.py` detects.
 
-The review does not change the project. The user chooses the points to apply, and
-`/implementation` applies them.
+The review does not change the project.
 
 ## Arguments
 
@@ -32,18 +31,20 @@ review. If the user names another branch, review that one.
 git worktree add --detach ../<project>-setup origin/main
 ```
 
-In this worktree, run `python3 docs/standards/update.py --check` (`python` on Windows). It
+If the project has no `docs/standards/`, say so, give the link to the
+[instructions](https://github.com/Henauxg/dev-standards#use-it-in-a-project), remove the
+worktree and stop.
+
+In the worktree, run `python3 docs/standards/update.py --check` (`python` on Windows). It
 does not change any file.
 
-- If the project has no `docs/standards/`, say so, give the link to the
-  [instructions](https://github.com/Henauxg/dev-standards#use-it-in-a-project), and stop.
 - If a newer version exists, ask the user whether to update first. Recommend it, because
-  the review cannot find advice that the copy does not contain. If the user agrees, run
-  `/update-dev-standards` with this request, because it would otherwise apply the script's
-  suggestions before the user chooses: "Copy the new version and adapt what it breaks. Do
-  not apply the script's suggestions about the setup. List them in the report." Then
-  prepare the review again. If the user prefers to continue without the update, say in the
-  report which version you compared with.
+  the review cannot find advice that the copy does not contain.
+  - If the user agrees, run `/update-dev-standards` with this request: "Copy the new version
+    and adapt what it breaks. Do not apply the script's suggestions about the setup."
+    Without this request, it applies them before the user chooses. Then remove the worktree
+    and start this step again.
+  - Otherwise, say in the report which version you compared with.
 - If the script fails, for example without a network connection, continue with the
   project's copy. Say in the report that you could not look for a newer version. The script
   then prints no suggestions either.
@@ -55,15 +56,15 @@ project declined, with the reasons.
 
 ## 2. Read the standards and the setup
 
-For each topic, read the pages completely, then the project's files. The paths of the
-pages start in `docs/standards/`.
+For each topic, read the pages in the table, or only the section if the table names one.
+Then read the project's files. The paths of the pages are relative to `docs/standards/`.
 
 | Topic | Pages | In the project |
 | --- | --- | --- |
 | `build-speed` | `rust/build_speed.md`, `rust/cargo_config.toml` | `.cargo/config.toml`, the profiles in `Cargo.toml`, `.config/hakari.toml`, the recipes that build |
 | `just` | `just/README.md`, `just/*.just`, and `android.md` if the project builds an APK | the `justfile` and the files it imports |
-| `lints` | `just/README.md` ("Adapt them"), `rust/lints.txt`, `rust/clippy.toml`, `rust/rustfmt.toml`, what `rust/implementation.md` says about fuzz targets and `rust/documentation.md` about `missing_docs` | `[workspace.lints]` and `[lints]`, `clippy.toml`, `rustfmt.toml`, `#![allow(...)]` at the top of the crates |
-| `ci` | `just/README.md` ("Rules for every recipe"), `window_tests/README.md`, and `android.md` if the project builds an APK | the CI workflows, compared with what `just check` runs |
+| `lints` | `just/README.md` ("Adapt them"), `rust/organization.md` ("Format with rustfmt"), `rust/implementation.md` ("Fuzz targets follow the test rules"), `rust/documentation.md` ("Document every public item of library code"), `rust/lints.txt`, `rust/clippy.toml`, `rust/rustfmt.toml` | `[workspace.lints]` and `[lints]`, `clippy.toml`, `rustfmt.toml`, `#![allow(...)]` at the top of the crates |
+| `ci` | `just/README.md` ("Python code", "Rules for every recipe"), `rust/build_speed.md` ("Set them up"), `window_tests/README.md`, and `android.md` if the project builds an APK | the CI workflows, compared with what `just check` runs |
 | `agents` | `develop.md` | `AGENTS.md`, `CLAUDE.md` |
 | `python` | `python/README.md`, `just/README.md` ("Python code") | the settings of `ruff` and `ty`, the recipes, the Nix shell |
 | `window-tests` | `window_tests/README.md`, `develop.md` ("The user's desktop") | the recipes and test runners that open windows |
@@ -97,7 +98,8 @@ project that do the same as a shared one that was added later.
 
 ## 3. Compare
 
-List each piece of advice of these pages that is about the setup, and give it one state:
+List each piece of advice in these pages that is about the setup. Each one is a point of the
+report. Give it one state:
 
 - **applied**: the project follows it;
 - **missing**: the project does not follow it, or follows only a part of it;
@@ -112,15 +114,13 @@ command can show the value in use quickly, run it.
 
 Do not review the code itself. Use `/review-standard` for that.
 
-If a point depends on the computer instead of the project, such as installing `sccache`,
-list it separately. Do not install anything.
-
 ## 4. Measure if the gain is unclear
 
 Measure a missing point only if the result can change your recommendation. The page often
 already says when a setting helps.
 
-- Work in a temporary worktree, with its own `target`. Remove it afterwards.
+- Measure in the worktree of step 1, with its own `target`. Undo each change after you
+  measure it.
 - Change one setting at a time. Run the same command before and after the change, and
   start both runs from the same state, such as an empty `target`.
 - Do not measure while another build runs on the computer. Turn off the compiler cache
@@ -138,16 +138,19 @@ Show one table. List the missing points first, starting with the most valuable o
 | 2 | build-speed | Use `workspace_hack` | declined | "One crate would have to compile the whole engine." | | |
 
 - Say whether a gain was measured. If it was, give both values and the command.
+- For a declined point, give the reason in the column "Now".
 - If many points are applied or not relevant, group them in one row for each topic.
 - Below the table, give your recommendation for each missing point: apply it or decline
   it, with the reason. Also describe any drawback, such as a full build in each worktree.
+- Then list the points that depend on the computer instead of the project, such as
+  installing `sccache`. Do not install anything.
 
 If nothing is missing, say so, and still list the pages that you compared.
 
 ## 6. Let the user choose
 
-Ask the user which points to apply and which ones to decline. A point without an answer
-is neither: leave the project as it is, and the next review shows the point again.
+Ask the user which points to apply and which ones to decline. If the user does not answer
+about a point, do not apply it and do not record it. The next review then shows it again.
 
 The points to apply are an agreed plan. Follow the `implementation` skill to build it.
 Record the declined points in the same branch, in `docs/dev-standards-declined.toml`. If the
@@ -158,11 +161,14 @@ user only declines points, this record is the whole plan.
 workspace-hack = "One crate would have to compile the whole engine."
 ```
 
-- For a suggestion of `update.py`, use its name: `shared-rules`, `python-recipes`,
-  `clippy-lints`, `cargo-settings` or `workspace-hack`. The script then stops printing it.
-  Do this only if the reason applies to the whole suggestion. For example, `clippy-lints`
-  covers every Clippy command of the project, including those added later.
-- For any other point, choose a short name in the same form.
+- For a suggestion of `update.py`, use the name that the script prints, such as
+  `cargo-settings`. For the line in `AGENTS.md`, the name is `shared-rules`. The script then
+  stops printing the suggestion.
+- If the reason applies only to a part of the suggestion, use another name. The script then
+  continues to print the suggestion. For example, `clippy-lints` covers every Clippy command
+  of the project, including those added later.
+- For any other point, choose a name in the same form that identifies the advice, such as
+  `tests-without-optimization`.
 - Write the user's reason. If the user agreed with your recommendation, write the reason
   that you gave there.
 - When the project applies a declined point later, delete its line.

@@ -10,9 +10,9 @@ copy is staged, for the user to commit. `docs/standards/dev-standards.json` keep
 so that the next update finds what the project changed since, and removes what dev-standards
 dropped.
 
-It also suggests what the project's setup lacks, except what `docs/dev-standards-declined.toml`
-names. The project writes that file: each line is the name of a suggestion and the reason why the
-project does not follow it. A line without a reason has no effect.
+It also prints suggestions for a few things that the project's setup lacks.
+`docs/dev-standards-declined.toml` lists the suggestions that the user declined, one per line, as a
+name and a reason. The script does not print those. A line without a reason has no effect.
 
 It needs git, Python 3.11 or later, and no package. SPDX-License-Identifier: MIT
 """
@@ -293,7 +293,7 @@ def reminders(copied: Files, *, updated: bool) -> list[str]:
     if not said:
         return [problem]
     lines = [f'  {name} = "<reason>"' for name in said]
-    how = f"If the user declines a suggestion, add its line below to {DECLINED}, with the reason:"
+    how = f"If the user declines a suggestion, add its line to {DECLINED}, with the reason:"
     return [problem, *said.values(), how, *lines]
 
 

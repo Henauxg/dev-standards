@@ -1,6 +1,6 @@
 # How to develop
 
-These rules apply to every change in every project. The project's `AGENTS.md` adds its own rules, which take precedence if they conflict with these. If `docs/dev-standards-declined.toml` exists, it lists advice of these standards that the project does not follow, with the reasons. Do not apply that advice.
+These rules apply to every change in every project. The project's `AGENTS.md` adds its own rules, which take precedence if they conflict with these. Do not apply the advice that `docs/dev-standards-declined.toml` lists, if the project has this file.
 
 ## Changes
 

@@ -13,8 +13,8 @@ most when several sessions build at the same time, each in a worktree of its own
 | [Link a large library dynamically](#link-a-large-library-dynamically) | a program with a very large library, such as Bevy | faster rebuilds of the program after a small change |
 
 [update.py](../update.py), which copies these standards into a project, says which of the
-first three the project still lacks. `/review-setup build-speed` compares the project with
-the whole page.
+first three the project still lacks, unless the project declined them.
+`/review-setup build-speed` compares the project with the whole page.
 
 ## Set them up
 
