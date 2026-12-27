@@ -119,8 +119,9 @@ line that says so.
   compiled it first. To avoid this in the project's crates, follow
   [this rule](implementation.md#do-not-store-a-path-of-the-build-in-a-program). If a
   library that you cannot change has this problem, add
-  `export SCCACHE_BASEDIRS_GIT_ROOT := "false"` to the `justfile`. Each worktree then
-  compiles many libraries again.
+  `export SCCACHE_BASEDIRS_GIT_ROOT := "false"` to the `justfile`. Then run
+  `cargo clean -p <library>` in each worktree where the library is wrong, because Cargo
+  does not notice the new setting. Each new worktree then compiles many libraries again.
 
 ## Optimize less for the tests
 
@@ -184,8 +185,8 @@ takes seconds instead of minutes, because Cargo reuses the libraries.
 
 With `sccache`, a new worktree takes most of its Rust libraries from the cache. How much
 time this saves depends on the project, because `sccache` does not speed up linking, the
-crates of the project itself, or some C and C++ libraries. The first build that fills the cache is slower than a build without
-`sccache`.
+crates of the project itself, or some C and C++ libraries. The first build that fills
+the cache is slower than a build without `sccache`.
 
 The helper crate can make a program slightly larger, because the program gets features
 that only other programs need.

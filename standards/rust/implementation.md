@@ -257,8 +257,9 @@ templating syntax of our own.
 ### Do not store a path of the build in a program
 
 Do not keep a path of the source folder or of `target` in a library or a
-program, for example with `env!("CARGO_MANIFEST_DIR")`, `env!("OUT_DIR")` or a
-variable that a build script sets. The path is wrong when the program runs on
+program. Such a path can come from `env!("CARGO_MANIFEST_DIR")`,
+`env!("OUT_DIR")`, a variable that a build script or `.cargo/config.toml` sets,
+or a macro. The path is wrong when the program runs on
 another computer. It can also be wrong in another worktree, because
 [`sccache`](build_speed.md#reuse-the-compiled-libraries-in-every-worktree) can
 reuse a library that was compiled elsewhere.
@@ -271,7 +272,8 @@ reuse a library that was compiled elsewhere.
 - If a procedural macro of the project reads a file, add an `include_bytes!` of
   this file to the code that the macro generates. The compiler then knows about
   the file, and compiles the crate again after a change.
-- Tests can use `env!("CARGO_MANIFEST_DIR")` to find their files.
+- Tests can use such paths, for example `env!("CARGO_MANIFEST_DIR")`,
+  `env!("CARGO_TARGET_TMPDIR")` or `env!("CARGO_BIN_EXE_<name>")`.
 
 ```rust
 // Good: the program contains the text.
@@ -282,7 +284,8 @@ let help = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/help.
 ```
 
 If a library must store such a path, add this line to its code. Each worktree
-then compiles its own copy:
+then compiles its own copy. This does not cover C and C++ code that a build
+script compiles:
 
 ```rust
 const _: &str = env!("CARGO_MANIFEST_DIR");
