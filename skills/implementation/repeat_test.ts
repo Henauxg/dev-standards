@@ -18,7 +18,7 @@ import { basename, dirname, normalize } from "node:path";
 import { parseArgs } from "node:util";
 
 import { ask, decode, isMissing, mainBranch, messageOf, need, Stop } from "../shared/commands.ts";
-import { onSignals } from "./signals.ts";
+import { onSignals } from "../shared/signals.ts";
 
 const USAGE = `usage: repeat_test.ts <crate> <test> [--times N] [--main] [-- <cargo's arguments>]
 

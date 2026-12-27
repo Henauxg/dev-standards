@@ -35,7 +35,7 @@ import {
   uncommitted,
   worktrees,
 } from "../shared/commands.ts";
-import { onSignals } from "./signals.ts";
+import { onSignals } from "../shared/signals.ts";
 import { submodulesOf, workIn } from "./submodules.ts";
 
 const USAGE = `usage: merge.ts <branch> [-F <file>] [--unfinished]

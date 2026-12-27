@@ -59,7 +59,7 @@ import {
   worktrees,
 } from "../shared/commands.ts";
 import { merge, messageFor, ready, warnIfGone } from "./merge.ts";
-import { onSignals } from "./signals.ts";
+import { onSignals } from "../shared/signals.ts";
 
 const ACCEPTABLE = REVIEWS.map((name) => name.toLowerCase().replaceAll(" ", "-"));
 const USAGE = `usage: merge_loop.ts <branch> [-F <file>] [--check <command>] [--accept <review>]
@@ -233,12 +233,10 @@ async function takeTurn(branch: Branch): Promise<Deno.FsFile> {
     const file = await lock(join(folder, "merge.lock"), "Merging without a turn");
     if (file !== null) {
       // At once, because until then another merge reads the name of the holder before this one.
-      file.truncateSync(0);
       Deno.writeTextFileSync(holderFile, `${branch}, process ${Deno.pid}`);
       return file;
     }
-    // An older copy of this script writes its name in the lock file, and leaves that readable.
-    const holder = await nameIn(join(folder, "merge.lock")) || await nameIn(holderFile);
+    const holder = await nameIn(holderFile);
     // Empty for the moment while the name is written.
     if (holder !== "" && holder !== said) {
       console.log(`Waiting for the merge of ${holder}`);

@@ -33,7 +33,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { crc32 } from "node:zlib";
 
-import { onSignals } from "../implementation/signals.ts";
+import { onSignals } from "../shared/signals.ts";
 import {
   ask,
   type Branch,
