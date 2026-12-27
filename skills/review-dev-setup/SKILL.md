@@ -63,9 +63,10 @@ Then read the project's files. The paths of the pages are relative to `docs/stan
 | `build-speed` | `rust/build_speed.md`, `rust/cargo_config.toml` | `.cargo/config.toml`, the profiles in `Cargo.toml`, `.config/hakari.toml`, the recipes that build |
 | `just` | `just/README.md`, `just/*.just`, and `android.md` if the project builds an APK | the `justfile` and the files it imports |
 | `lints` | `just/README.md` ("Adapt them"), `rust/organization.md` ("Format with rustfmt"), `rust/implementation.md` ("Fuzz targets follow the test rules"), `rust/documentation.md` ("Document every public item of library code"), `rust/lints.txt`, `rust/clippy.toml`, `rust/rustfmt.toml` | `[workspace.lints]` and `[lints]`, `clippy.toml`, `rustfmt.toml`, `#![allow(...)]` at the top of the crates, the recipes that run Clippy |
-| `ci` | `just/README.md` ("Python code", "Rules for every recipe"), `rust/build_speed.md` ("Set them up"), `window_tests/README.md`, and `android.md` if the project builds an APK | the CI workflows, compared with what `just check` runs |
+| `ci` | `just/README.md` ("Python code", "TypeScript code", "Rules for every recipe"), `rust/build_speed.md` ("Set them up"), `window_tests/README.md`, and `android.md` if the project builds an APK | the CI workflows, compared with what `just check` runs |
 | `agents` | `develop.md` | `AGENTS.md`, `CLAUDE.md` |
 | `python` | `python/README.md`, `just/README.md` ("Python code") | the settings of `ruff` and `ty`, the recipes, the Nix shell |
+| `typescript` | `typescript/README.md`, `just/README.md` ("TypeScript code") | `deno.json` or `deno.jsonc`, `deno.lock`, the recipes that run Deno or Node, scripts, programs and tests in JavaScript |
 | `window-tests` | `window_tests/README.md`, `develop.md` ("The user's desktop") | the recipes and test runners that open windows |
 | `leftovers` | the pages of the other topics | the files of the other topics, the scripts, and every mention of a file, a skill or a recipe of dev-standards |
 

@@ -264,8 +264,8 @@ With `fix`, repeat these steps:
    3. Check that the test passes.
 
    If no test can reproduce the bug (timing, the UI), say how you checked the fix. If
-   a security finding has two possible fixes, choose the safer one. Rust and Python
-   fixes follow their coding standard (`/review-standard` says where to find it).
+   a security finding has two possible fixes, choose the safer one. Fixes
+   follow the coding standard of their language (`/review-standard` says where to find it).
 4. **Verify:** build, and run the tests of the changed crates and of the crates that
    depend on them. Format your changes as described in `/review-standard`. If
    something broke, fix it before the next pass.
