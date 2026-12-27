@@ -1,6 +1,6 @@
 ---
-name: review-setup
-description: Compare a project's whole setup with the current dev-standards, on one topic or on all of them - build speed, just recipes, lints, CI, AGENTS.md, Python tools, window tests, and leftovers from older versions of the standards. Measures a setting when its gain is unclear, then shows what is applied, missing, not relevant or declined, and changes nothing until the user chooses. Use when asked whether a project follows the current standards in its setup, to evaluate its setup again, or why its builds are slower than they could be. For code, use the review-standard skill. To copy a new version of the standards, use the update-dev-standards skill.
+name: review-dev-setup
+description: Compare a project's whole setup with the current dev-standards, on one topic or on all of them - build speed, just recipes, lints, CI, AGENTS.md, Python tools, window tests, and leftovers, which are parts of the setup that the shared files replaced or renamed. Measures a setting when its gain is unclear, then shows what is applied, missing, not relevant or declined, and changes nothing until the user chooses. Use when asked whether a project follows the current standards in its setup, to evaluate its setup again, or why its builds are slower than they could be. For code, use the review-standard skill. To copy a new version of the standards, use the update-dev-standards skill.
 license: MIT, in LICENSE.txt
 ---
 
@@ -15,7 +15,7 @@ The review does not change the project.
 
 ## Arguments
 
-`/review-setup [topic]`
+`/review-dev-setup [topic]`
 
 - `topic`: one or more topics of step 2, by name or in the user's own words. If it is
   missing, review all of them.
@@ -68,7 +68,7 @@ Then read the project's files. The paths of the pages are relative to `docs/stan
 | `agents` | `develop.md` | `AGENTS.md`, `CLAUDE.md` |
 | `python` | `python/README.md`, `just/README.md` ("Python code") | the settings of `ruff` and `ty`, the recipes, the Nix shell |
 | `window-tests` | `window_tests/README.md`, `develop.md` ("The user's desktop") | the recipes and test runners that open windows |
-| `migrations` | the history of the copies (see below) | every file |
+| `leftovers` | the pages of the other topics | the files of the other topics, the scripts, and every mention of `docs/standards/`, `.claude/skills/` or a skill |
 
 For `agents`, check that:
 
@@ -78,23 +78,16 @@ For `agents`, check that:
 - the project's own rules do not repeat the shared rules. A rule that differs from a shared
   one takes precedence, so report it only if it looks outdated.
 
-For `migrations`, look for what the project still has from older versions. This lists the
-files that an update renamed or deleted:
+For `leftovers`, look for what the project can delete or must correct, because the standards
+changed after the project was set up:
 
-```sh
-git log --diff-filter=DR --name-status --format=%h -- docs/standards .claude/skills
-```
+- a setting, a recipe or a script of the project that does the same as a shared one. For
+  example, the project sets the linker in `.cargo/config.toml`, and the shared Cargo settings
+  now set it too;
+- a mention of a file, a skill or a recipe of dev-standards that no longer exists. For
+  example, `AGENTS.md` names a skill that was renamed.
 
-`git log -p --format=%h -- docs/standards/just` shows the recipes and variables that were
-renamed or removed. This lists the headings that were removed or changed:
-
-```sh
-git log -p --format=%h -- 'docs/standards/*.md' | grep -E '^-#+ '
-```
-
-Search the project, outside the copies, for the old names of files, skills,
-recipes, variables and headings. Also look for settings, scripts and recipes of the
-project that do the same as a shared one that was added later.
+Each leftover is a missing point of the report. The work is to delete it or to correct it.
 
 ## 3. Compare
 

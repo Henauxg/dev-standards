@@ -15,7 +15,7 @@ This repository contains coding standards for Rust and Python, and eight Claude 
   - `review-standard` checks Rust and Python code against the standards. With `fix`, it also corrects the code.
   - `review-architecture` reviews the design of a crate and proposes a plan. It discusses the plan with you before changing anything.
   - `review-documentation` checks that documentation matches the code and follows `writing.md`. With `fix`, it also corrects the pages.
-  - `review-setup` compares a project's settings, recipes and instructions with the current standards. It shows what is missing, and you choose what to apply.
+  - `review-dev-setup` compares a project's settings, recipes and instructions with the current standards. It shows what is missing, and you choose what to apply.
   - `implementation` builds a plan that you agreed to. It starts new agents to review the result with `review`, `review-standard` and `review-documentation`, fixes the problems they find, and asks you before merging. With `auto`, it merges and pushes without asking if no decision is left for you.
   - `implementation-status` shows a table with the status of each step. It first records the steps that the session forgot to record. The table uses these records and the current state of git and CI. It shows the plans of the current session, or every plan under way with `all`. `implementation` shows this table at the end of each run.
   - `update-dev-standards` starts an agent that updates a project's copy of this repository. The agent copies the new version, adapts the project to it, runs the checks, then merges and pushes. It asks you only if a decision is left for you.
@@ -71,7 +71,7 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 - With or without `--check`, the script also tells you when a recipe of the project runs Clippy without the standard's lints.
 - In the same way, it tells you when a Rust project does not include the shared Cargo settings, and when a workspace of several crates has no `workspace_hack` or does not check it.
 - If one of these suggestions does not fit the project, add a line such as `workspace-hack = "<reason>"` to `docs/dev-standards-declined.toml`. The script prints the name to use. After you add the line, it no longer prints the suggestion.
-- The script detects only a few missing points. `/review-setup` compares the whole setup with the standards.
+- The script detects only a few missing points. `/review-dev-setup` compares the whole setup with the standards.
 - `docs/standards/dev-standards.json` records the version and the list of copied files.
 
 ## Work on this repository

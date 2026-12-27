@@ -14,7 +14,7 @@ most when several sessions build at the same time, each in a worktree of its own
 
 [update.py](../update.py), which copies these standards into a project, says which of the
 first three the project still lacks, unless the project declined them.
-`/review-setup build-speed` compares the project with the whole page.
+`/review-dev-setup build-speed` compares the project with the whole page.
 
 ## Set them up
 
