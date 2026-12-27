@@ -1,9 +1,10 @@
 # Dev standards
 
-This repository contains coding standards for Rust and Python, and seven Claude Code skills. Three of the skills review code, one reviews documentation, one implements an agreed plan, one shows the progress of that work, and one updates a project's copy of this repository.
+This repository contains coding standards for Rust, Python, JavaScript and TypeScript, and seven Claude Code skills. Three of the skills review code, one reviews documentation, one implements an agreed plan, one shows the progress of that work, and one updates a project's copy of this repository.
 
 - [standards/rust/](standards/rust/README.md) explains how to organize, design, write and document Rust code, when to ask before adding a dependency, and how to make builds faster. Its `rustfmt.toml`, `clippy.toml` and `lints.txt` enforce the rules that tools can check.
 - [standards/python/](standards/python/README.md) lists ten strict rules for Python code. It includes the settings for `ruff` and `ty`, which check most of them.
+- [standards/javascript/](standards/javascript/README.md) lists seven rules for scripts, programs and tests in JavaScript or TypeScript. The first rule is to use Deno instead of Node.
 - [standards/develop.md](standards/develop.md) contains the rules that apply to every change in any language: which decisions belong to the user, how to write commits and comments, and how to keep tests off the user's desktop. The `implementation` skill describes the steps of a change.
 - [standards/writing.md](standards/writing.md) explains how to write documentation that is easy to understand.
 - [standards/just/](standards/just/README.md) contains the `just` recipes that projects share, such as `just check`, and the rules for writing project recipes.
@@ -12,7 +13,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
 - [standards/window_tests/](standards/window_tests/README.md) explains how to test windows without disturbing the user. Its `run_hidden_window.py` hides the windows, for now only on Windows.
 - [skills/](skills/) contains the skills:
   - `review` looks for bugs and security holes. With `fix`, it also fixes them and adds a test for each one.
-  - `review-standard` checks Rust and Python code against the standards. With `fix`, it also corrects the code.
+  - `review-standard` checks Rust, Python, JavaScript and TypeScript code against the standards. With `fix`, it also corrects the code.
   - `review-architecture` reviews the design of a crate and proposes a plan. It discusses the plan with you before changing anything.
   - `review-documentation` checks that documentation matches the code and follows `writing.md`. With `fix`, it also corrects the pages.
   - `implementation` builds a plan that you agreed to. It starts new agents to review the result with `review`, `review-standard` and `review-documentation`, fixes the problems they find, and asks you before merging. With `auto`, it merges and pushes without asking if no decision is left for you.
@@ -39,7 +40,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
    ```
 
    Claude Code also needs a `CLAUDE.md` that contains the line `@AGENTS.md`.
-   In `AGENTS.md`, give the path of the Rust standard, and of the Python standard if the project has Python code, so that agents and skills can find them. Otherwise, only add rules that are specific to the project.
+   In `AGENTS.md`, give the path of the Rust standard, and of the Python and JavaScript standards if the project has such code, so that agents and skills can find them. Otherwise, only add rules that are specific to the project.
 5. Set up Cargo as described in [standards/rust/build_speed.md](standards/rust/build_speed.md#set-them-up). This makes builds faster, and tells Clippy where to find `clippy.toml`.
 
 ## Copy or update
@@ -74,6 +75,7 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 ## Work on this repository
 
 - `just check` checks the scripts with `ruff` and `ty`, then runs their tests in temporary git repositories. It needs [uv](https://docs.astral.sh/uv/), which installs both tools. CI runs it on Windows and Linux.
+- Install [Deno](https://deno.com) 2.9 or later too. Without it, a test of `javascript.just` is skipped.
 - Install `cargo-hakari` too, with `cargo install cargo-hakari --locked`. Without it, the tests of `workspace_hack.py` are skipped.
 - `just update-python-tools` pins the newest `ruff` and `ty` that are at least a week old in `standards/python/uv.lock`. Then run `just check`, because a new version can report new problems or rename a rule.
 - `just fmt` formats the scripts.
@@ -85,7 +87,7 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 
 - The `just` recipes are under the [MIT license](standards/just/LICENSE.txt).
 - `standards/rust/workspace_hack.py` is under the MIT license. The rest of the Rust standard is under [CC BY 4.0](standards/rust/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-- [standards/python/](standards/python/LICENSE.txt) and [standards/window_tests/](standards/window_tests/LICENSE.txt) are under the MIT license.
+- [standards/python/](standards/python/LICENSE.txt), [standards/javascript/](standards/javascript/LICENSE.txt) and [standards/window_tests/](standards/window_tests/LICENSE.txt) are under the MIT license.
 - `standards/develop.md`, `standards/writing.md`, the skills and `standards/update.py` are under the MIT license. Each folder in `skills/` contains it as `LICENSE.txt`.
 
 Each license file is in the folder that it applies to, so it is included when you copy the folder.

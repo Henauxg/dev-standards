@@ -1,6 +1,6 @@
 # Just recipes
 
-All projects use [just](https://just.systems) to run their commands, with the same recipe names, so that people and agents can use the same commands in every project. `rust.just` contains the shared recipes for Rust, and `python.just` those for Python.
+All projects use [just](https://just.systems) to run their commands, with the same recipe names, so that people and agents can use the same commands in every project. `rust.just` contains the shared recipes for Rust, `python.just` those for Python, and `javascript.just` those for JavaScript and TypeScript.
 
 ## Use them
 
@@ -80,6 +80,34 @@ watch_file docs/standards/python/tools.nix docs/standards/python/uv.lock
 - **Use custom ruff settings:** create a file that starts with `extend = "docs/standards/python/ruff.toml"`, and set `ruff_settings := "ruff.toml"`. An editor that detects this file also reports problems in the files copied from this repository. The recipe excludes them.
 
 `python.just` does not contain any `set` line. If the project does not import `rust.just`, add `set allow-duplicate-variables` and a `windows-shell` setting to its `justfile`.
+
+## JavaScript and TypeScript code
+
+If the project has scripts, programs or tests in JavaScript or TypeScript, import `javascript.just`, and add its recipes to the shared ones:
+
+```just
+import 'docs/standards/just/javascript.just'
+
+# Runs every check.
+check: check-js check-rust
+
+# Formats the code.
+fmt: fmt-rust fmt-js
+
+# Checks a finished branch again once it holds the newer default branch.
+check-merge: check-js fmt-check clippy
+```
+
+| Recipe | What it does |
+| --- | --- |
+| `check-js` | Checks the formatting, the lint rules, the types and the lock file with Deno |
+| `fmt-js` | Formats the code |
+
+Install [Deno](https://docs.deno.com/runtime/) 2.9 or later on each computer and in CI. On Windows, run `winget install DenoLand.Deno`. Deno contains all the tools, so the recipes install nothing.
+
+The recipes read a `deno.json` or `deno.jsonc` at the project's root, and fail without one. The [JavaScript standard](../javascript/README.md#3-format-lint-and-check-with-deno) shows what to write in it.
+
+`javascript.just` does not contain any `set` line. If the project does not import `rust.just`, add a `windows-shell` setting to its `justfile`.
 
 ## Adapt them
 
