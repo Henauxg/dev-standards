@@ -1,6 +1,6 @@
 ---
 name: review-dev-setup
-description: Compare a project's whole setup with the current dev-standards, on one topic or on all of them - build speed, just recipes, lints, CI, AGENTS.md, Python tools, window tests, and leftovers, which are parts of the setup that the shared files replaced or renamed. Measures a setting when its gain is unclear, then shows what is applied, missing, not relevant or declined, and changes nothing until the user chooses. Use when asked whether a project follows the current standards in its setup, to evaluate its setup again, or why its builds are slower than they could be. For code, use the review-standard skill. To copy a new version of the standards, use the update-dev-standards skill.
+description: Compare a project's whole setup with the current dev-standards, on one topic or on all of them - build speed, just recipes, lints, CI, AGENTS.md, Python tools, window tests, and leftovers, such as a recipe that a shared one replaces or a mention of a skill that was renamed. Measures a setting when its gain is unclear, then shows what is applied, missing, not relevant or declined, and changes nothing until the user chooses. Use when asked whether a project follows the current standards in its setup, to evaluate its setup again, or why its builds are slower than they could be. For code, use the review-standard skill. To copy a new version of the standards, use the update-dev-standards skill.
 license: MIT, in LICENSE.txt
 ---
 
@@ -68,7 +68,7 @@ Then read the project's files. The paths of the pages are relative to `docs/stan
 | `agents` | `develop.md` | `AGENTS.md`, `CLAUDE.md` |
 | `python` | `python/README.md`, `just/README.md` ("Python code") | the settings of `ruff` and `ty`, the recipes, the Nix shell |
 | `window-tests` | `window_tests/README.md`, `develop.md` ("The user's desktop") | the recipes and test runners that open windows |
-| `leftovers` | the pages of the other topics | the files of the other topics, the scripts, and every mention of `docs/standards/`, `.claude/skills/` or a skill |
+| `leftovers` | the pages of the other topics | the files of the other topics, the scripts, and every mention of a file, a skill or a recipe of dev-standards |
 
 For `agents`, check that:
 
@@ -82,12 +82,13 @@ For `leftovers`, look for what the project can delete or must correct, because t
 changed after the project was set up:
 
 - a setting, a recipe or a script of the project that does the same as a shared one. For
-  example, the project sets the linker in `.cargo/config.toml`, and the shared Cargo settings
-  now set it too;
-- a mention of a file, a skill or a recipe of dev-standards that no longer exists. For
-  example, `AGENTS.md` names a skill that was renamed.
+  example, the project has its own script that hides the windows of the tests, and
+  `run_hidden_window.py` now does this;
+- a mention of a file, a heading, a skill, a recipe or a variable of dev-standards that no
+  longer exists. For example, `AGENTS.md` names a skill that was renamed.
 
-Each leftover is a missing point of the report. The work is to delete it or to correct it.
+In the report, write each leftover as an action, such as "Delete `scripts/hide_windows.py`",
+with the state "missing".
 
 ## 3. Compare
 
