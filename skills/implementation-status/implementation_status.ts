@@ -1140,9 +1140,6 @@ async function planBranch(named?: string): Promise<Branch> {
 
 /** Runs the command of a step until its end or Ctrl+C. */
 async function runHere(step: string, [name, ...args]: readonly string[]): Promise<number> {
-  // A command runs on the code of this folder, so `run` takes no other branch.
-  const branch = await planBranch();
-  if (name === undefined) throw new Stop("name the command after --");
   const stop = new AbortController();
   let exitCode = 0;
   await onSignals(["SIGINT"], (code) => {
@@ -1152,6 +1149,10 @@ async function runHere(step: string, [name, ...args]: readonly string[]): Promis
     stop.abort(new Stop("stopped by Ctrl+C: nothing was recorded"));
   });
   try {
+    // A command runs on the code of this folder, so `run` takes no other branch.
+    const branch = await planBranch();
+    if (name === undefined) throw new Stop("name the command after --");
+    stop.signal.throwIfAborted();
     return await runStep(branch, step, [name, ...args], { signal: stop.signal }) ?? 0;
   } catch (error) {
     if (error !== stop.signal.reason) throw error;

@@ -8,7 +8,7 @@ import time
 import unittest
 from pathlib import Path
 
-from repos import PROGRAMS, PYTHON, ROOT, RepoTest, crate, needs_cargo
+from repos import PROGRAMS, RepoTest, crate, needs_cargo
 
 SCRIPT = "skills/implementation/merge_loop.py"
 STATUS = "skills/implementation-status/implementation_status.py"
@@ -338,17 +338,15 @@ class MergeLoopTest(RepoTest):
         self.built({"code": "new\n"})
         self.just({"check": ["import os, signal\nos.kill(LOOP, signal.SIGHUP)\ntime.sleep(1)"]})
         code = (
-            "import os, pathlib, runpy, signal, sys\n"
+            "import os, pathlib, signal, sys\n"
             "signal.signal(signal.SIGHUP, signal.SIG_IGN)\n"
             "wanted = pathlib.Path(sys.argv[1])\n"
             "turns = wanted.read_text(encoding='utf-8').replace('LOOP', str(os.getpid()))\n"
             "wanted.write_text(turns, encoding='utf-8')\n"
-            "sys.argv = sys.argv[2:]\n"
-            "sys.path.insert(0, os.path.dirname(sys.argv[0]))\n"
-            "runpy.run_path(sys.argv[0], run_name='__main__')\n"
+            "os.execvp(sys.argv[2], sys.argv[2:])\n"
         )
-        wanted, script = str(self.tools / "wanted.json"), str(ROOT / SCRIPT)
-        self.run_in(self.main, sys.executable, "-c", code, wanted, script, "feat/x")
+        wanted, script = str(self.tools / "wanted.json"), self.command(SCRIPT)
+        self.run_in(self.main, sys.executable, "-c", code, wanted, *script, "feat/x")
 
         self.assertIn("Better code", self.on_remote())
 
@@ -359,7 +357,7 @@ class MergeLoopTest(RepoTest):
         note = f"import os\nopen({str(pid_file)!r}, 'w').write(str(os.getpid()))\n"
         self.just({"check": [note + "time.sleep(100)"]})
         running = subprocess.Popen(
-            [sys.executable, str(ROOT / SCRIPT), "feat/x"],
+            [*self.command(SCRIPT), "feat/x"],
             cwd=self.main,
             env=self.env,
             stdout=subprocess.DEVNULL,
@@ -375,6 +373,38 @@ class MergeLoopTest(RepoTest):
         self.assertEqual(running.wait(60), 128 + signal.SIGTERM)
         with self.assertRaises(ProcessLookupError):
             os.kill(int(pid_file.read_text(encoding="utf-8")), 0)
+        self.assert_not_merged()
+
+    @unittest.skipIf(os.name == "nt", "Windows has no SIGTERM to catch")
+    def test_ended_from_outside_it_ends_the_push(self) -> None:
+        self.built({"code": "new\n"})
+        self.just({"check": ["pass"]})
+        began, goes_on = self.temp / "began", self.temp / "goes_on"
+        hook = self.main / ".git/hooks/pre-push"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text(
+            f"#!/bin/sh\ntouch '{began}'\nuntil [ -e '{goes_on}' ]; do sleep 0.05; done\n",
+            encoding="utf-8",
+        )
+        hook.chmod(0o755)
+        running = subprocess.Popen(
+            [*self.command(SCRIPT), "feat/x"],
+            cwd=self.main,
+            env=self.env,
+            stdout=subprocess.DEVNULL,
+        )
+        self.addCleanup(running.kill)
+        deadline = time.monotonic() + 60
+        while not began.exists():
+            self.assertIsNone(running.poll(), "the loop ended before its push began")
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.05)
+        running.send_signal(signal.SIGTERM)
+
+        self.assertEqual(running.wait(60), 128 + signal.SIGTERM)
+        goes_on.touch()
+        # Time for a push that nobody ended.
+        time.sleep(2)
         self.assert_not_merged()
 
 
@@ -415,7 +445,7 @@ class TurnTest(RepoTest):
 
     def begin(self, branch: str, name: str, folder: Path | None = None) -> subprocess.Popen[bytes]:
         """Starts a merge, which writes what it says in the file of that name."""
-        command = [PYTHON, str(ROOT / SCRIPT), branch, "--check", self.check]
+        command = [*self.command(SCRIPT), branch, "--check", self.check]
         with (self.temp / name).open("w", encoding="utf-8") as output:
             running = subprocess.Popen(
                 command,
@@ -465,7 +495,7 @@ class TurnTest(RepoTest):
         # The second one checks once, on the default branch that holds the first.
         self.assertEqual(self.said("tools/began").split(), ["feat-x", "feat-y"])
         self.assertEqual(self.said("second").count("Waiting"), 1)
-        holder = self.said("main/.git/implement-status/merge.lock")
+        holder = self.said("main/.git/implement-status/merge.holder")
         self.assertRegex(holder, r"^feat/y, process \d+$")
 
     def test_a_merge_that_is_killed_frees_the_turn(self) -> None:

@@ -39,6 +39,20 @@ export function decode(bytes: Uint8Array): string {
   return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 }
 
+/** The programs that did not end yet. */
+const running = new Set<Deno.ChildProcess>();
+
+/** Ends them when the script is ended, so that a push does not go on without it. */
+function endRunning(): void {
+  for (const child of running) {
+    try {
+      child.kill();
+    } catch {
+      // It has just ended.
+    }
+  }
+}
+
 async function run([name, ...args]: Command, options: Options): Promise<Ran> {
   const { cwd, stdin, seconds = SECONDS } = options;
   // Deno gives the same error for a folder that is missing as for a program that is.
@@ -59,9 +73,17 @@ async function run([name, ...args]: Command, options: Options): Promise<Ran> {
     if (isMissing(error)) return { kind: "not installed" };
     throw error;
   }
-  const ended = child.output();
-  if (stdin !== undefined) await write(child.stdin, stdin);
-  const done = await ended;
+  // The same listener again changes nothing.
+  addEventListener("unload", endRunning);
+  running.add(child);
+  let done: Deno.CommandOutput;
+  try {
+    const ended = child.output();
+    if (stdin !== undefined) await write(child.stdin, stdin);
+    done = await ended;
+  } finally {
+    running.delete(child);
+  }
   if (limit.aborted && !done.success) return { kind: "too slow", seconds };
   return {
     kind: "ended",
