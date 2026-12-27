@@ -210,7 +210,7 @@ class MigrationsTest(RepoTest):
 
     def test_folders_that_share_a_file_can_move_together(self) -> None:
         files = {f"db/{one}/0002_titles.sql": NEW for one in ("one", "two", "unused")}
-        files |= {"db/one/0001_a.sql": OLD, "db/two/0001_a.sql": NEW}
+        files |= {"db/one/0001_a.sql": OLD, "db/two/0001_a.sql": NEW, "db/unused/0001_a.sql": ""}
         self.push_from_main(files)
         self.git(self.work, "merge", "-q", "origin/main")
         # In the order of their names, each old file would get the wrong new one.
