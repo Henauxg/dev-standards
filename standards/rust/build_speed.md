@@ -1,7 +1,7 @@
 # Build speed
 
-These settings make builds faster and `target` smaller. They matter most when
-several sessions build at the same time, each in a worktree of its own.
+These settings make builds faster, and some of them make `target` smaller. They matter
+most when several sessions build at the same time, each in a worktree of its own.
 
 | setting | where | main gain |
 | --- | --- | --- |
@@ -9,9 +9,12 @@ several sessions build at the same time, each in a worktree of its own.
 | Reduce the debug info | every project | a smaller `target` |
 | [Unify the features](#unify-the-features-in-a-workspace) | a workspace of several crates | faster builds of one crate after a build of the whole workspace |
 | [Install `sccache`](#reuse-the-compiled-libraries-in-every-worktree) | every computer with several worktrees | a faster first build of a new worktree |
+| [Do not optimize the libraries for the tests](#optimize-less-for-the-tests) | a project that optimizes its libraries in development builds | a faster first build of the tests |
+| [Link a large library dynamically](#link-a-large-library-dynamically) | a program with a very large library, such as Bevy | faster rebuilds of the program after a small change |
 
 [update.py](../update.py), which copies these standards into a project, says which of the
-first three the project still lacks.
+first three the project still lacks, unless the project declined them.
+`/review-dev-setup build-speed` compares the project with the whole page.
 
 ## Set them up
 
@@ -38,13 +41,20 @@ change when no other session is building, because several full builds at once sl
 other down.
 
 With the reduced debug info, a backtrace still shows files and lines, but a debugger no
-longer shows the values of variables. To use a debugger, set `debug = true` in
-`.cargo/config.toml` for as long as you need it:
+longer shows the values of variables. To use a debugger, set the environment variable
+`CARGO_PROFILE_DEV_DEBUG` to `full` for the build:
 
-```toml
-[profile.dev]
-debug = true
+```sh
+CARGO_PROFILE_DEV_DEBUG=full cargo build
 ```
+
+In PowerShell, run `$env:CARGO_PROFILE_DEV_DEBUG = "full"` first. It applies until you
+close the terminal or run `Remove-Item Env:CARGO_PROFILE_DEV_DEBUG`. If your editor starts
+the build, set the variable in the editor's settings.
+
+The first build with this variable compiles everything again. Cargo keeps the results of
+both kinds of build, so you can switch between them without compiling everything each
+time.
 
 ## Unify the features in a workspace
 
@@ -104,6 +114,60 @@ line that says so.
 - On Windows, it can cache macro crates only if the project sets its linker, as
   `cargo_config.toml` does. Otherwise, Cargo compiles the macro crates again in each
   worktree, and many libraries that use them.
+
+## Optimize less for the tests
+
+Some programs, such as games, are too slow in a development build unless Cargo optimizes
+their libraries. Such a project sets `opt-level` for all libraries in
+`[profile.dev.package."*"]`. The tests use the same setting, but most of them do not need
+it. In the `Cargo.toml` of the workspace, turn it off for the tests:
+
+```toml
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.test.package."*"]
+opt-level = 0
+```
+
+`cargo run` still optimizes the libraries. The setting for the tests saves time in a
+worktree where you only build the tests. If you build both, Cargo compiles the libraries
+twice, so the first builds take longer in total, and `target` becomes larger.
+
+If some tests are then too slow, optimize the crate in which they spend their time, and
+measure them again. This can be a crate of the project or a library:
+
+```toml
+[profile.test.package.slow_crate]
+opt-level = 2
+```
+
+Use level 2 or 3. At a lower level, a crate uses generic code that its libraries already
+compiled, for example the collections of the standard library. This code is slow if the
+libraries are not optimized.
+
+## Link a large library dynamically
+
+After a small change to a program, Cargo spends most of the time on linking if the
+program has a very large library. Some libraries have a feature that links them
+dynamically. Bevy's is `dynamic_linking`. Add a second recipe for it to the `justfile`:
+
+```just
+# Runs the game, with faster rebuilds after a change.
+run-fast:
+    cargo run --features bevy/dynamic_linking
+```
+
+- The first run compiles part of the library again, which can take many minutes.
+- Start the program with `cargo run`, which tells the system where the dynamic libraries
+  are.
+- Do not use the feature in a release, because the program then needs the dynamic
+  libraries of Bevy and of Rust's standard library to start.
+- Do not add a feature to the project that turns on `dynamic_linking`. The shared recipes
+  turn on all features, so the tests would then link dynamically.
+- On Windows, Bevy also needs optimized libraries, which `[profile.dev.package."*"]` sets
+  in [the previous section](#optimize-less-for-the-tests). Otherwise, the linker fails
+  with the error "too many exported symbols".
 
 ## What to expect
 

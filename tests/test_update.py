@@ -4,6 +4,7 @@ import os
 from repos import RepoTest
 
 MANIFEST = "docs/standards/dev-standards.json"
+DECLINED = "docs/dev-standards-declined.toml"
 SETTINGS = "docs/standards/rust/rustfmt.toml"
 CLIPPY = "clippy:\n    cargo clippy -q -- -D warnings"
 
@@ -19,7 +20,7 @@ class UpdateTest(RepoTest):
         self.folder = self.repo("project")
         self.commit(self.folder, {".claude/skills/own/SKILL.md": "own\n", "docs/other.md": "o\n"})
 
-    def update(self, *args: str, fails: bool = False) -> str:
+    def update(self, *args: str, fails: bool | None = False) -> str:
         source = ("--source", str(self.source))
         return self.script(self.folder, "standards/update.py", *source, *args, fails=fails)
 
@@ -105,7 +106,7 @@ class UpdateTest(RepoTest):
         self.assertNotIn("AGENTS.md", self.update("--force"))
         self.commit(self.source, {"standards/develop.md": "rules\n"})
         self.assertIn("read @docs/standards/develop.md", self.update("--force"))
-        self.assertIn("read @docs/standards/develop.md", self.update("--force"))
+        self.assertIn("read @docs/standards/develop.md", self.update("--check"))
 
         for name in ("AGENTS.md", "CLAUDE.md"):
             with self.subTest(name):
@@ -259,6 +260,7 @@ class UpdateTest(RepoTest):
         said = self.update()
         self.assertIn("  cargo clippy -q -- -D warnings", said)
         self.assertIn("Import docs/standards/just/rust.just first", said)
+        self.assertIn('  clippy-lints-clippy = "<reason>"', said)
 
         start = "import 'docs/standards/just/rust.just'\n"
         start += "all-shared := '-- -D warnings ' + clippy_lints\n"
@@ -266,11 +268,36 @@ class UpdateTest(RepoTest):
         good += "    cargo clippy {{ clippy_lints }}\n"
         self.commit(self.folder, {"justfile": f"{start}{good}b:\n    cargo clippy -p b # →\n"})
         said = self.update("--check")
-        self.assertEqual(said.splitlines()[1:], ["  cargo clippy -p b # →"])
+        named = [line for line in said.splitlines() if "cargo clippy" in line]
+        self.assertEqual(named, ["  cargo clippy -p b # →"])
         self.assertNotIn("Import", said)
 
         self.commit(self.folder, {"justfile": start + good})
         self.assertEqual(self.update("--check"), "")
+
+    def test_the_clippy_command_of_one_recipe_can_be_declined(self) -> None:
+        self.commit(self.source, {"standards/rust/lints.txt": ""})
+        self.update()
+        recipes = (
+            "@fuzz *args: a\n    cargo clippy -p f\n[unix]\nb:\n    cd b\n\n    cargo clippy -p b\n"
+        )
+        self.commit(self.folder, {"justfile": recipes, DECLINED: 'clippy-lints-fuzz = "x"\n'})
+
+        said = self.update("--check")
+        self.assertIn("`b` runs Clippy", said)
+        self.assertIn('  clippy-lints-b = "<reason>"', said)
+        self.assertNotIn("fuzz", said)
+        self.assertNotIn("-p f", said)
+
+    def test_the_suggestions_need_no_network(self) -> None:
+        self.commit(self.source, {"standards/rust/cargo_config.toml": ""})
+        self.copied()
+        self.commit(self.folder, {"Cargo.toml": "[package]\n"})
+        self.source.rename(self.temp / "gone")
+
+        said = self.update("--check", fails=None)
+        self.assertIn('  cargo-settings = "<reason>"', said)
+        self.assertIn("dev-standards: ", said)
 
     def test_a_project_that_lacks_the_settings_of_cargo_is_told(self) -> None:
         self.commit(self.source, {"standards/rust/cargo_config.toml": ""})
@@ -292,6 +319,51 @@ class UpdateTest(RepoTest):
 
         self.commit(self.folder, {".cargo/config.toml": line + "\n"})
         self.assertEqual(self.update("--check"), "")
+
+    def test_a_suggestion_that_the_project_declined_is_left_out(self) -> None:
+        self.commit(
+            self.source,
+            {"standards/rust/cargo_config.toml": "", "standards/just/python.just": ""},
+        )
+        self.commit(self.folder, {"Cargo.toml": "[package]\n", "own.py": "\n"})
+        said = self.update()
+        self.assertIn("Cargo does not read", said)
+        self.assertIn("Python code yet", said)
+        self.assertIn(f'{DECLINED}, with the reason:\n  python-recipes = "<reason>"\n', said)
+
+        self.commit(self.folder, {DECLINED: '\ufeffcargo-settings = "x"\nother-point = "y"\n'})
+        for said in (self.update("--check"), self.update()):
+            self.assertNotIn("Cargo", said)
+            self.assertNotIn("cargo-settings", said)
+            self.assertIn('  python-recipes = "<reason>"', said)
+
+        both = 'cargo-settings = "x"\npython-recipes = "y"\n'
+        self.commit(self.folder, {DECLINED: both})
+        self.assertEqual(self.update("--check"), "")
+
+    def test_the_line_on_the_rules_can_be_declined(self) -> None:
+        self.commit(self.source, {"standards/develop.md": "rules\n"})
+        self.assertIn('  shared-rules = "<reason>"', self.update())
+        self.commit(self.folder, {DECLINED: 'shared-rules = "x"\n'})
+        self.assertNotIn("Agents", self.update())
+
+    def test_a_suggestion_is_declined_only_with_a_reason_in_a_valid_file(self) -> None:
+        self.commit(self.source, {"standards/rust/cargo_config.toml": ""})
+        self.commit(self.folder, {"Cargo.toml": "[package]\n"})
+        self.update()
+        for reason in ('""', '" "', "true", '{ reason = "x" }'):
+            self.commit(self.folder, {DECLINED: f"cargo-settings = {reason}\n"})
+            self.assertIn("Cargo does not read", self.update("--check"), reason)
+        self.commit(self.folder, {DECLINED: "cargo-settings = no\n"})
+        said = self.update("--check")
+        self.assertIn(f"{DECLINED} cannot be read", said)
+        self.assertIn("Cargo does not read", said)
+
+        self.git(self.folder, "rm", "-q", "Cargo.toml")
+        self.commit(self.folder, {})
+        said = self.update("--check")
+        self.assertIn(f"{DECLINED} cannot be read", said, "nothing else to say")
+        self.assertNotIn("<reason>", said)
 
     def test_a_workspace_without_the_helper_crate_is_told(self) -> None:
         self.commit(self.source, {"standards/rust/workspace_hack.py": ""})
