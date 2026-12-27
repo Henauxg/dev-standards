@@ -81,7 +81,8 @@ To use the helper crate:
 
 - Install Deno 2.9 or later, and `cargo-hakari` with
   `cargo install cargo-hakari --locked`, on each computer and in CI. `just clippy` and the
-  recipe below need both. They are part of the [shared recipes](../just/README.md).
+  recipe below need both. These two recipes are part of the
+  [shared recipes](../just/README.md).
 - Run `just update-workspace-hack` after a change to the dependencies or their
   features, and after you add a crate. The first run creates the helper crate and
   `.config/hakari.toml`. Each run adds the helper crate to the crates that lack it.
