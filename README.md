@@ -1,6 +1,6 @@
 # Dev standards
 
-This repository contains coding standards for Rust and Python, and seven Claude Code skills. Three of the skills review code, one reviews documentation, one implements an agreed plan, one shows the progress of that work, and one updates a project's copy of this repository.
+This repository contains coding standards for Rust and Python, and eight Claude Code skills. Three of the skills review code, one reviews documentation, one reviews a project's setup, one implements an agreed plan, one shows the progress of that work, and one updates a project's copy of this repository.
 
 - [standards/rust/](standards/rust/README.md) explains how to organize, design, write and document Rust code, when to ask before adding a dependency, and how to make builds faster. Its `rustfmt.toml`, `clippy.toml` and `lints.txt` enforce the rules that tools can check.
 - [standards/python/](standards/python/README.md) lists ten strict rules for Python code. It includes the settings for `ruff` and `ty`, which check most of them.
@@ -16,6 +16,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
   - `review-standard` checks Rust and Python code against the standards. With `fix`, it also corrects the code.
   - `review-architecture` reviews the design of a crate and proposes a plan. It discusses the plan with you before changing anything.
   - `review-documentation` checks that documentation matches the code and follows `writing.md`. With `fix`, it also corrects the pages.
+  - `review-dev-setup` compares a project's settings, recipes and instructions with the current standards. It shows what is missing, and you choose what to apply.
   - `implementation` builds a plan that you agreed to. It starts new agents to review the result with `review`, `review-standard` and `review-documentation`, fixes the problems they find, and asks you before merging. With `auto`, it merges and pushes without asking if no decision is left for you.
   - `implementation-status` shows a table with the status of each step. It first records the steps that the session forgot to record. The table uses these records and the current state of git and CI. It shows the plans of the current session, or every plan under way with `all`. `implementation` shows this table at the end of each run.
   - `update-dev-standards` starts an agent that updates a project's copy of this repository. The agent copies the new version, adapts the project to it, runs the checks, then merges and pushes. It asks you only if a decision is left for you.
@@ -66,11 +67,15 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 - In Claude Code, `/update-dev-standards` does the whole update: it runs the script, adapts the project, runs the checks, merges and pushes.
 - `/implementation-status` also runs this check, so each run of `/implementation` tells you when an update is available.
 - An update replaces all the copied files and deletes those that were removed from this repository. If the project has modified its copy, the script stops. Make such changes in this repository first.
-- The script reminds you to add the line to `AGENTS.md` (step 4 above) if it is missing.
-- If the project has Python code but its `justfile` does not import [python.just](standards/just/README.md#python-code), the script lists that code. `--check` does the same.
-- With or without `--check`, the script also tells you when a recipe of the project runs Clippy without the standard's lints.
-- In the same way, it tells you when a Rust project does not include the shared Cargo settings, and when a workspace of several crates has no `workspace_hack` or does not check it.
-- It also tells you when the project has migrations with the file names of sqlx, and no recipe checks them.
+- With or without `--check`, the script also prints a suggestion in these cases:
+  - neither `AGENTS.md` nor `CLAUDE.md` contains the line of step 4 above;
+  - the project has Python code, but its `justfile` does not import [python.just](standards/just/README.md#python-code);
+  - a recipe of the project runs Clippy without the standard's lints;
+  - a Rust project does not include the shared Cargo settings;
+  - a workspace of several crates has no `workspace_hack`, or does not check it;
+  - a folder named `migrations` has files with the names that sqlx uses, and the project's `justfile` does not set [`migrations`](standards/just/README.md#sqlx-migrations).
+- If one of these suggestions does not fit the project, add a line such as `workspace-hack = "<reason>"` to `docs/dev-standards-declined.toml`. The script prints the name to use. After you add the line, it no longer prints the suggestion.
+- The script detects only a few missing points. `/review-dev-setup` compares the whole setup with the standards.
 - `docs/standards/dev-standards.json` records the version and the list of copied files.
 
 ## Work on this repository

@@ -10,6 +10,10 @@ copy is staged, for the user to commit. `docs/standards/dev-standards.json` keep
 so that the next update finds what the project changed since, and removes what dev-standards
 dropped.
 
+It also prints suggestions for a few things that the project's setup lacks.
+`docs/dev-standards-declined.toml` lists the suggestions that the user declined, one per line, as a
+name and a reason. The script does not print those. A line without a reason has no effect.
+
 It needs git, Python 3.11 or later, and no package. SPDX-License-Identifier: MIT
 """
 
@@ -28,6 +32,7 @@ from typing import NewType
 
 SOURCE = "https://github.com/Henauxg/dev-standards"
 MANIFEST = "docs/standards/dev-standards.json"
+DECLINED = "docs/dev-standards-declined.toml"
 FOLDERS: Mapping[str, str] = {"standards": "docs/standards", "skills": ".claude/skills"}
 LINKS = ".agents/skills"
 LINK_MODE = "120000"
@@ -264,6 +269,35 @@ def check(source: str) -> str:
     )
 
 
+def reminders(copied: Files) -> list[str]:
+    """What the project's setup lacks and the project did not decline, and how to decline it."""
+    found = {
+        "shared-rules": rules_reminder(),
+        "python-recipes": python_reminder(copied),
+        **clippy_reminders(copied),
+        "cargo-settings": cargo_reminder(copied),
+        "workspace-hack": hack_reminder(copied),
+        "sqlx-migrations": migrations_reminder(copied),
+    }
+    reasons: Mapping[str, object] = {}
+    problem = ""
+    try:
+        reasons = tomllib.loads(Path(DECLINED).read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        pass
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        problem = f"{DECLINED} cannot be read: {error}"
+    declined = {
+        name for name, reason in reasons.items() if isinstance(reason, str) and reason.strip()
+    }
+    said = {name: text for name, text in found.items() if text and name not in declined}
+    if not said:
+        return [problem]
+    lines = [f'  {name} = "<reason>"' for name in said]
+    how = f"If the user declines a suggestion, add its line to {DECLINED}, with the reason:"
+    return [problem, *said.values(), how, *lines]
+
+
 def python_reminder(copied: Files) -> str:
     """What to add for the project's own Python code to be checked, when its recipes are not."""
     if not Path(PYTHON_RECIPES).exists():
@@ -279,25 +313,34 @@ def python_reminder(copied: Files) -> str:
     )
 
 
-def clippy_reminder(copied: Files) -> str:
-    """What to add for the project's own Clippy commands to have the standard's lints."""
+def clippy_reminders(copied: Files) -> Mapping[str, str]:
+    """What to add for the project's own Clippy commands to have the standard's lints, by the name
+    of the suggestion. Each recipe has its own suggestion, so that the project can decline it alone.
+    """
     recipes = own_recipes(copied)
     if not Path(CLIPPY_LINTS).exists():
-        return ""
+        return dict[str, str]()
     # A variable may hold the lints, with what else its commands share.
     named = re.findall(r"^([\w-]+)\s*:=.*\bclippy_lints\b", recipes, re.MULTILINE)
     has_lints = re.compile(rf"{{{{.*\b({'|'.join(['clippy_lints', *named])})\b")
-    lines = [line.strip() for line in recipes.splitlines() if "cargo clippy" in line]
-    lacking = [line for line in lines if not line.startswith("#") and not has_lints.search(line)]
-    if not lacking:
-        return ""
+    lacking: dict[str, list[str]] = {}
+    recipe = ""
+    for line in recipes.splitlines():
+        # A recipe starts with its name, and its commands are indented.
+        if start := re.match(r"@?([\w-]+)", line):
+            recipe = start[1]
+        command = line.strip()
+        runs_clippy = "cargo clippy" in command and not command.startswith("#")
+        if runs_clippy and not has_lints.search(command):
+            lacking.setdefault(recipe, []).append(f"  {command}")
     imported = re.search(r"^import\b.*rust\.just", recipes, re.MULTILINE) is not None
     first = "" if imported else f" Import {RUST_RECIPES} first, which defines them."
-    return (
-        "These commands of the project's recipes run without the standard's lints. Add "
-        f"`{{{{ clippy_lints }}}}` after the `-- -D warnings` of each.{first}\n"
-        + "\n".join(f"  {line}" for line in lacking)
-    )
+    return {
+        f"clippy-lints-{recipe}": f"`{recipe}` runs Clippy without the standard's "
+        f"lints. Add `{{{{ clippy_lints }}}}` after the `-- -D warnings` of each command "
+        f"below.{first}\n" + "\n".join(commands)
+        for recipe, commands in lacking.items()
+    }
 
 
 def cargo_reminder(copied: Files) -> str:
@@ -428,6 +471,12 @@ def rules_reminder() -> str:
     )
 
 
+def say(lines: Iterable[str]) -> None:
+    for line in lines:
+        if line:
+            print(line)
+
+
 def main() -> int:
     # A Windows console's own encoding may lack what a justfile holds.
     if isinstance(sys.stdout, io.TextIOWrapper):
@@ -442,20 +491,17 @@ def main() -> int:
     args = parser.parse_args()
     try:
         os.chdir(git("rev-parse", "--show-toplevel").strip())
-        if args.check:
-            said = [check(args.source)]
-        else:
-            said = [update(args.source, args.ref, force=args.force), rules_reminder()]
+        if not args.check:
+            say([update(args.source, args.ref, force=args.force)])
         # An older copy of this script, which does not say it, may have made the last update.
         manifest = read_manifest()
-        copied = manifest.files if manifest is not None else {}
-        said += [python_reminder(copied), clippy_reminder(copied)]
-        said += [cargo_reminder(copied), hack_reminder(copied), migrations_reminder(copied)]
+        say(reminders(manifest.files if manifest is not None else {}))
+        if args.check:
+            # Last, because only this needs the network.
+            say([check(args.source)])
     except UpdateError as error:
         print(f"dev-standards: {error}", file=sys.stderr)
         return 1
-    if lines := [one for one in said if one]:
-        print("\n".join(lines))
     return 0
 
 
