@@ -203,15 +203,26 @@ def moved_from(added: list[str], now: Files, gone: Files, base: Files) -> Mappin
     def is_renamed(old: str, path: str) -> bool:
         return gone[old] == now[path]
 
+    def in_common(old: str, path: str) -> int:
+        return len(files_beside(old, gone) & files_beside(path, now))
+
     moved: dict[str, str] = {}
     # Two folders can have the same file, so each file has one match, the surest first.
     for matches in (is_moved, is_moved_and_changed, is_renamed):
         for path in added:
             if path not in moved.values():
-                left = (old for old in gone if old not in moved and matches(old, path))
-                if (old := next(left, None)) is not None:
-                    moved[old] = path
+                left = [old for old in gone if old not in moved and matches(old, path)]
+                if left:
+                    moved[max(left, key=lambda old: in_common(old, path))] = path
     return moved
+
+
+def files_beside(path: str, files: Files) -> frozenset[tuple[str, Blob]]:
+    """The names and contents of the files in the same folder, with the file itself."""
+    folder = folder_of(path)
+    return frozenset(
+        (PurePosixPath(one).name, blob) for one, blob in files.items() if folder_of(one) == folder
+    )
 
 
 def has_same_name(one: str, other: str) -> bool:

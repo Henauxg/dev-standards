@@ -221,6 +221,17 @@ class MigrationsTest(RepoTest):
         self.assertEqual(self.check("sql/one", "sql/two"), "")
         self.assertEqual(self.asked(), [])
 
+    def test_a_folder_that_moved_is_not_taken_for_a_removed_one(self) -> None:
+        files = {f"db/{one}/0002_titles.sql": NEW for one in ("one", "two")}
+        self.push_from_main({**files, "db/one/0001_a.sql": OLD, "db/two/0001_a.sql": NEW})
+        self.git(self.work, "merge", "-q", "origin/main")
+        for removed, moved in (("one", "two"), ("two", "one")):
+            with self.subTest(removed=removed):
+                self.git(self.work, "rm", "-q", "-r", f"db/{removed}")
+                self.git(self.work, "mv", f"db/{moved}", "sql")
+                self.assertEqual(self.check("sql"), "")
+                self.git(self.work, "reset", "-q", "--hard")
+
     def test_a_newer_migration_with_the_same_name_in_another_folder_does_not_matter(self) -> None:
         self.push_from_main({SECOND: OLD})
         self.write({"db/0002_titles.sql": NEW})
