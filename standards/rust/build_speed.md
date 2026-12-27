@@ -116,14 +116,11 @@ line that says so.
   `cargo_config.toml` does. Otherwise, Cargo compiles the macro crates again in each
   worktree, and many libraries that use them.
 - In rare cases, a library from the cache contains a path or a file of the worktree that
-  compiled it first. This happens if the library stores a path in `target`, if a build
-  script or `.cargo/config.toml` gives it a path of the project, or if its macros read
-  files or paths themselves.
-  - For a crate of the project, add the line `const _: &str = env!("CARGO_MANIFEST_DIR");`
-    to its code. Each worktree then compiles it.
-  - For a library that you cannot change, add
-    `export SCCACHE_BASEDIRS_GIT_ROOT := "false"` to the `justfile`. Each worktree then
-    compiles many libraries again.
+  compiled it first. To avoid this in the project's crates, follow
+  [this rule](implementation.md#do-not-store-a-path-of-the-build-in-a-program). If a
+  library that you cannot change has this problem, add
+  `export SCCACHE_BASEDIRS_GIT_ROOT := "false"` to the `justfile`. Each worktree then
+  compiles many libraries again.
 
 ## Optimize less for the tests
 

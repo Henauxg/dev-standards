@@ -254,6 +254,40 @@ Use `format!()` or `write!()`:
 They allocate less than `+`, and standard format strings are better than a
 templating syntax of our own.
 
+### Do not store a path of the build in a program
+
+Do not keep a path of the source folder or of `target` in a library or a
+program, for example with `env!("CARGO_MANIFEST_DIR")`, `env!("OUT_DIR")` or a
+variable that a build script sets. The path is wrong when the program runs on
+another computer. It can also be wrong in another worktree, because
+[`sccache`](build_speed.md#reuse-the-compiled-libraries-in-every-worktree) can
+reuse a library that was compiled elsewhere.
+
+- To use a file of the project, put its content in the program with
+  `include_str!`, `include_bytes!` or `include!`. The path in these macros can
+  use `env!`, because only the content is stored.
+- To open a file while the program runs, take its path as an argument or from
+  the configuration.
+- If a procedural macro of the project reads a file, add an `include_bytes!` of
+  this file to the code that the macro generates. The compiler then knows about
+  the file, and compiles the crate again after a change.
+- Tests can use `env!("CARGO_MANIFEST_DIR")` to find their files.
+
+```rust
+// Good: the program contains the text.
+const HELP: &str = include_str!("../assets/help.txt");
+
+// Bad: the program looks for the file in the folder where it was compiled.
+let help = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/help.txt"))?;
+```
+
+If a library must store such a path, add this line to its code. Each worktree
+then compiles its own copy:
+
+```rust
+const _: &str = env!("CARGO_MANIFEST_DIR");
+```
+
 ### Do not run code before `main()`
 
 Do not make code run before `main()`, for example with the
