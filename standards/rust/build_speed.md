@@ -163,7 +163,7 @@ run-fast:
 - Do not use the feature in a release, because the program then needs the dynamic
   libraries of Bevy and of Rust's standard library to start.
 - Do not add a feature to the project that turns on `dynamic_linking`. The shared recipes
-  turn on all features, so every check would then link dynamically.
+  turn on all features, so the tests would then link dynamically.
 - On Windows, Bevy also needs optimized libraries, which `[profile.dev.package."*"]` sets
   in [the previous section](#optimize-less-for-the-tests). Otherwise, the linker fails
   with the error "too many exported symbols".
