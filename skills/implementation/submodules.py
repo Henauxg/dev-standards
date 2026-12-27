@@ -111,5 +111,5 @@ def commits_without(repository: Path, fetched: list[str]) -> list[str]:
     # `git submodule update` leaves a commit that is on no branch to the reflog.
     refs = ("--all", "--reflog", "--not", "--remotes")
     known = "".join(f"^{commit}\n" for commit in fetched)
-    command = ("log", "--format=%h %s", "--ignore-missing", *refs, "--stdin")
+    command = ("log", "--topo-order", "--format=%h %s", "--ignore-missing", *refs, "--stdin")
     return in_repository(repository, *command, stdin=known).splitlines()
