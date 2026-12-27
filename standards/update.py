@@ -346,7 +346,7 @@ def clippy_reminders(copied: Files) -> Mapping[str, str]:
 def cargo_reminder(copied: Files) -> str:
     """What to add for Cargo to read the shared settings, in a project with Rust code."""
     settings = Path(".cargo/config.toml")
-    if not Path(CARGO_SETTINGS).exists() or not own_crates(copied) or includes(settings):
+    if not Path(CARGO_SETTINGS).exists() or not has_crate(copied) or includes(settings):
         return ""
     return (
         "Cargo does not read the shared settings yet. Add this line at the top of "
@@ -371,16 +371,9 @@ def includes(settings: Path) -> bool:
 
 
 def hack_reminder(copied: Files) -> str:
-    """What a workspace of several crates lacks to compile each library once."""
-    if not Path(HACK_SCRIPT).exists():
+    """What a project with the crate workspace_hack lacks to check it."""
+    if not Path(HACK_SCRIPT).exists() or not Path(HACK_SETTINGS).exists():
         return ""
-    if not Path(HACK_SETTINGS).exists():
-        if "workspace" not in toml(Path("Cargo.toml")) or len(own_crates(copied)) <= 1:
-            return ""
-        return (
-            "Cargo can compile a library again for each crate of this workspace. Run "
-            "`just update-workspace-hack` to avoid it, as docs/standards/rust/build_speed.md says."
-        )
     recipes = own_recipes(copied)
     if re.search(r"^@?clippy(?![\w-])(?!\s*:=).*:", recipes, re.MULTILINE) is None:
         return ""
@@ -414,34 +407,10 @@ def migrations_reminder(copied: Files) -> str:
     )
 
 
-def own_crates(copied: Files) -> list[str]:
-    """The manifests of the project's own crates, without those that the workspace excludes."""
+def has_crate(copied: Files) -> bool:
+    """Whether the project has a Rust crate of its own."""
     names = git("ls-files", "-z", "--", "Cargo.toml", "*/Cargo.toml").split("\0")
-    match toml(Path("Cargo.toml")).get("workspace"):
-        case {"exclude": list(folders)}:
-            excluded = [Path(str(folder)) for folder in folders]
-        case _:
-            excluded = []
-    crates = []
-    for name in names:
-        path = Path(name)
-        if not name or name in copied or any(path.is_relative_to(one) for one in excluded):
-            continue
-        about = toml(path)
-        # A crate with a workspace of its own, such as a fuzz crate, is not in the main one.
-        if "package" in about and ("workspace" not in about or name == "Cargo.toml"):
-            crates.append(name)
-    return crates
-
-
-def toml(path: Path) -> Mapping[str, object]:
-    """What a TOML file holds, or nothing when it is missing or cannot be read. A reminder is not
-    worth stopping the update.
-    """
-    try:
-        return tomllib.loads(path.read_text(encoding="utf-8-sig"))
-    except (FileNotFoundError, UnicodeDecodeError, tomllib.TOMLDecodeError):
-        return {}
+    return any(name and name not in copied for name in names)
 
 
 def own_recipes(copied: Files) -> str:

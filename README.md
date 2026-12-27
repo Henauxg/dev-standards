@@ -73,9 +73,9 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
   - the project has Python code, but its `justfile` does not import [python.just](standards/just/README.md#python-code);
   - a recipe of the project runs Clippy without the standard's lints;
   - a Rust project does not include the shared Cargo settings;
-  - a workspace of several crates has no `workspace_hack`, or does not check it;
+  - a project has the crate [`workspace_hack`](standards/rust/build_speed.md#unify-the-features-in-a-workspace), but its own `clippy` recipe does not check it;
   - a folder named `migrations` has files with the names that sqlx uses, and the project's `justfile` does not set [`migrations`](standards/databases/sqlx.md#set-them-up).
-- If one of these suggestions does not fit the project, add a line such as `workspace-hack = "<reason>"` to `docs/dev-standards-declined.toml`. The script prints the name to use. After you add the line, it no longer prints the suggestion.
+- If one of these suggestions does not fit the project, add a line such as `cargo-settings = "<reason>"` to `docs/dev-standards-declined.toml`. The script prints the name to use. After you add the line, it no longer prints the suggestion.
 - The script detects only a few missing points. `/review-dev-setup` compares the whole setup with the standards.
 - `docs/standards/dev-standards.json` records the version and the list of copied files.
 
