@@ -59,3 +59,12 @@ Names that come from outside the program, such as titles, file names and paths, 
 - If a name does not fit, cut it and end it with "…". On desktop, show the whole name in a tooltip.
 - On mobile, choose how the user sees the whole name, depending on the screen. For example, show it after a long press or where the user opens the item, or let it wrap.
 - Test the layout with a long name that has no spaces, because such a name is the most likely to overflow its control.
+
+## Make names that the user typed look different
+
+Users give names to devices, folders and other things. Such a name can be any word, so a reader can mistake it for a part of the sentence: in "Home then sees your files", nothing says that "Home" is a computer.
+
+- In a sentence, show the name in a style that the text of the program does not use, such as a small box with an icon. The icon shows what the name belongs to, for example a computer or a phone.
+- Say what the thing is if the screen does not show it yet: "Home, a media manager".
+- If the reader does not need the name, write what the thing is instead, such as "this computer".
+- A name that stands alone, such as the title in a list, does not need the style.
