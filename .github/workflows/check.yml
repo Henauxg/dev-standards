@@ -28,7 +28,7 @@ jobs:
           tool: just,uv,cargo-hakari
       - run: just check
 
-  # The ruff and ty that a project's Nix shell gets.
+  # The ruff, ty and sqlfluff that a project's Nix shell gets.
   nix:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -42,3 +42,5 @@ jobs:
           tool: just
       - run: nix-build standards/python/tools.nix --arg pkgs 'import <nixpkgs> { }' --out-link nix-tools
       - run: PYTHON_TOOLS="$PWD/nix-tools/bin" just check-python
+      - run: nix-build standards/migrations/tools.nix --arg pkgs 'import <nixpkgs> { }' --out-link nix-sql-tools
+      - run: SQL_TOOLS="$PWD/nix-sql-tools/bin" python3 tests/run.py test_migrations

@@ -7,6 +7,7 @@ This repository contains coding standards for Rust and Python, and seven Claude 
 - [standards/develop.md](standards/develop.md) contains the rules that apply to every change in any language: which decisions belong to the user, how to write commits and comments, and how to keep tests off the user's desktop. The `implementation` skill describes the steps of a change.
 - [standards/writing.md](standards/writing.md) explains how to write documentation that is easy to understand.
 - [standards/just/](standards/just/README.md) contains the `just` recipes that projects share, such as `just check`, and the rules for writing project recipes.
+- [standards/migrations/](standards/just/README.md#sqlx-migrations) contains the script and the settings that format new sqlx migrations and check that the merged ones do not change. The page on the recipes describes it.
 - [standards/android.md](standards/android.md) explains when to build an APK, and how several projects can share the emulators and adb on one computer.
 - [standards/ui_guidelines.md](standards/ui_guidelines.md) contains the rules for graphical interfaces: mockups, icons, reactions to the user, progress, animations, dialogs and long names.
 - [standards/window_tests/](standards/window_tests/README.md) explains how to test windows without disturbing the user. Its `run_hidden_window.py` hides the windows, for now only on Windows.
@@ -69,13 +70,14 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 - If the project has Python code but its `justfile` does not import [python.just](standards/just/README.md#python-code), the script lists that code. `--check` does the same.
 - With or without `--check`, the script also tells you when a recipe of the project runs Clippy without the standard's lints.
 - In the same way, it tells you when a Rust project does not include the shared Cargo settings, and when a workspace of several crates has no `workspace_hack` or does not check it.
+- It also tells you when the project has migrations with the file names of sqlx, and no recipe checks them.
 - `docs/standards/dev-standards.json` records the version and the list of copied files.
 
 ## Work on this repository
 
-- `just check` checks the scripts with `ruff` and `ty`, then runs their tests in temporary git repositories. It needs [uv](https://docs.astral.sh/uv/), which installs both tools. CI runs it on Windows and Linux.
+- `just check` checks the scripts with `ruff` and `ty`, then runs their tests in temporary git repositories. It needs [uv](https://docs.astral.sh/uv/), which installs both tools, and `sqlfluff` for the tests. CI runs it on Windows and Linux.
 - Install `cargo-hakari` too, with `cargo install cargo-hakari --locked`. Without it, the tests of `workspace_hack.py` are skipped.
-- `just update-python-tools` pins the newest `ruff` and `ty` that are at least a week old in `standards/python/uv.lock`. Then run `just check`, because a new version can report new problems or rename a rule.
+- `just update-python-tools` pins the newest `ruff`, `ty` and `sqlfluff` that are at least a week old in `standards/python/uv.lock` and `standards/migrations/uv.lock`. Then run `just check`, because a new version can report new problems or rename a rule.
 - `just fmt` formats the scripts.
 - `just test turn` runs only the tests with "turn" in their name.
 - `python3 tests/run.py` runs all the tests without just. It skips the tests that need a missing tool, and lists them.
@@ -85,7 +87,7 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 
 - The `just` recipes are under the [MIT license](standards/just/LICENSE.txt).
 - `standards/rust/workspace_hack.py` is under the MIT license. The rest of the Rust standard is under [CC BY 4.0](standards/rust/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-- [standards/python/](standards/python/LICENSE.txt) and [standards/window_tests/](standards/window_tests/LICENSE.txt) are under the MIT license.
+- [standards/python/](standards/python/LICENSE.txt), [standards/migrations/](standards/migrations/LICENSE.txt) and [standards/window_tests/](standards/window_tests/LICENSE.txt) are under the MIT license.
 - `standards/develop.md`, `standards/writing.md`, the skills and `standards/update.py` are under the MIT license. Each folder in `skills/` contains it as `LICENSE.txt`.
 
 Each license file is in the folder that it applies to, so it is included when you copy the folder.

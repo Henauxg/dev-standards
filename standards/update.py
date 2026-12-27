@@ -41,6 +41,7 @@ CLIPPY_LINTS = "docs/standards/rust/lints.txt"
 CARGO_SETTINGS = "docs/standards/rust/cargo_config.toml"
 HACK_SCRIPT = "docs/standards/rust/workspace_hack.py"
 HACK_SETTINGS = ".config/hakari.toml"
+MIGRATIONS_SCRIPT = "docs/standards/migrations/migrations.py"
 HACK_CHECK = "check-workspace-hack"
 SECONDS = 60
 FETCH_SECONDS = 600
@@ -348,6 +349,26 @@ def hack_reminder(copied: Files) -> str:
     )
 
 
+def migrations_reminder(copied: Files) -> str:
+    """What to add for the project's sqlx migrations to be checked."""
+    if not Path(MIGRATIONS_SCRIPT).exists():
+        return ""
+    if re.search(r"^(export\s+)?migrations\s*:=", own_recipes(copied), re.MULTILINE):
+        return ""
+    # Diesel has a folder for each migration instead of a file.
+    named = re.compile(r"(?:(.+)/)?\d+_[^/]*\.sql")
+    tracked = git("ls-files", "-z", "--", "*.sql").split("\0")
+    found = [match[1] or "." for path in tracked if (match := named.fullmatch(path))]
+    folders = sorted({one for one in found if "migrations" in one.split("/")})
+    if not folders:
+        return ""
+    return (
+        "No recipe checks this project's migrations yet. If sqlx applies them, import "
+        f"{RUST_RECIPES} in the justfile, and add this line:\n"
+        f'migrations := "{" ".join(folders)}"'
+    )
+
+
 def own_crates(copied: Files) -> list[str]:
     """The manifests of the project's own crates, without those that the workspace excludes."""
     names = git("ls-files", "-z", "--", "Cargo.toml", "*/Cargo.toml").split("\0")
@@ -429,7 +450,7 @@ def main() -> int:
         manifest = read_manifest()
         copied = manifest.files if manifest is not None else {}
         said += [python_reminder(copied), clippy_reminder(copied)]
-        said += [cargo_reminder(copied), hack_reminder(copied)]
+        said += [cargo_reminder(copied), hack_reminder(copied), migrations_reminder(copied)]
     except UpdateError as error:
         print(f"dev-standards: {error}", file=sys.stderr)
         return 1

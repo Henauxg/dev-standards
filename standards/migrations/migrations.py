@@ -1,0 +1,278 @@
+"""Formats the new sqlx migrations, and checks that the merged ones never change.
+
+    python migrations.py [--dialect sqlite] <folder>...            formats the new migrations
+    python migrations.py --check [--dialect sqlite] <folder>...    checks their format
+
+The check also fails if a merged migration was changed, renamed or deleted.
+
+sqlx stores a checksum of each migration that it applies, and stops when the file changed, even in a
+comment. A migration is merged when origin's default branch has it. This script never writes to it.
+
+uv installs sqlfluff when there is a new migration, unless `SQL_TOOLS` names the folder that has it.
+
+It needs git, Python 3.11 or later, and no package. SPDX-License-Identifier: MIT
+"""
+
+import argparse
+import io
+import os
+import platform
+import posixpath
+import shutil
+import subprocess
+import sys
+import tempfile
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from pathlib import Path, PurePosixPath
+from typing import NewType
+
+HERE = Path(__file__).resolve().parent
+SECONDS = 60
+INSTALL_SECONDS = 600
+FORMAT_SECONDS = 600
+# What sqlfluff returns when it finds a mistake in the format.
+FOUND = 1
+
+Commit = NewType("Commit", str)
+# The hash of a file's content as git stores it.
+Blob = NewType("Blob", str)
+Files = Mapping[str, Blob]
+
+
+class MigrationError(Exception):
+    """A reason to stop, for the user."""
+
+
+class SkipError(Exception):
+    """Why git cannot tell which migrations are merged."""
+
+
+@dataclass(frozen=True)
+class Done:
+    code: int
+    output: str
+    errors: str
+
+
+@dataclass(frozen=True)
+class Migrations:
+    new: tuple[str, ...]
+    # What happened to each merged one that is not as it was, by its path on the default branch.
+    broken: Mapping[str, str]
+
+
+def run(
+    *command: str,
+    stdin: str | None = None,
+    env: Mapping[str, str] | None = None,
+    timeout: float = SECONDS,
+) -> Done:
+    try:
+        done = subprocess.run(
+            command,
+            check=False,
+            # As bytes: in text mode, Windows changes the line endings.
+            input=None if stdin is None else stdin.encode(),
+            capture_output=True,
+            timeout=timeout,
+            env={**os.environ, **(env or {})},
+        )
+    except FileNotFoundError as error:
+        raise MigrationError(f"{command[0]} is not installed") from error
+    except subprocess.TimeoutExpired as error:
+        raise MigrationError(f"{command[0]} did not end in {timeout:.0f} seconds") from error
+    return Done(
+        done.returncode, done.stdout.decode(errors="replace"), done.stderr.decode(errors="replace")
+    )
+
+
+def git(*args: str, stdin: str | None = None, env: Mapping[str, str] | None = None) -> str:
+    done = run("git", "--literal-pathspecs", *args, stdin=stdin, env=env)
+    if done.code != 0:
+        raise MigrationError(done.errors.strip() or f"git {args[0]} failed")
+    return done.output
+
+
+def commit_of(name: str) -> Commit | None:
+    done = run("git", "rev-parse", "--verify", "-q", f"{name}^{{commit}}")
+    return Commit(done.output.strip()) if done.code == 0 else None
+
+
+def default_branch() -> str:
+    head = run("git", "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD").output.strip()
+    for name in (head, "origin/main", "origin/master"):
+        if name and commit_of(name) is not None:
+            return name
+    raise SkipError(
+        "origin has no default branch in this clone. If it has a remote `origin`, run "
+        "`git fetch origin`, then `git remote set-head origin --auto`"
+    )
+
+
+def merge_base(main: str) -> Commit:
+    if git("rev-parse", "--is-shallow-repository").strip() == "true":
+        raise SkipError("this clone is shallow. Run `git fetch --unshallow`")
+    done = run("git", "merge-base", "HEAD", main)
+    if done.code != 0:
+        raise SkipError(f"HEAD and {main} have no commit in common")
+    return Commit(done.output.strip())
+
+
+def sql_files(commit: str) -> Files:
+    return files_from(git("ls-tree", "-r", "-z", "--full-tree", commit))
+
+
+def files_from(listed: str) -> Files:
+    """The SQL files that `git ls-tree` or `git ls-files -s` listed."""
+    files = {}
+    for entry in listed.split("\0"):
+        about, _, path = entry.partition("\t")
+        if path.endswith(".sql"):
+            # The hash is the longest word, but not at the same place in both lists.
+            files[path] = Blob(max(about.split(), key=len))
+    return files
+
+
+def files_now(folders: tuple[str, ...]) -> Files:
+    """The migrations in the folders as git would store them now, with the uncommitted ones.
+
+    They are added to a copy of the index, because git takes the line endings from the index too."""
+    listed = git("ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *folders)
+    paths = {path for path in listed.split("\0") if is_in(path, folders)}
+    index = Path(git("rev-parse", "--git-path", "index").strip())
+    with tempfile.TemporaryDirectory() as folder:
+        copy = Path(folder) / "index"
+        if index.exists():
+            shutil.copyfile(index, copy)
+        env = {"GIT_INDEX_FILE": str(copy)}
+        add = ("-c", "core.safecrlf=false", "update-index", "--add", "--remove", "-z", "--stdin")
+        git(*add, stdin="\0".join(paths), env=env)
+        files = files_from(git("ls-files", "-s", "-z", "--", *folders, env=env))
+    return {path: blob for path, blob in files.items() if is_in(path, folders)}
+
+
+def is_in(path: str, folders: Iterable[str]) -> bool:
+    """Whether sqlx finds the file in one of the folders. It ignores their subfolders."""
+    return path.endswith(".sql") and str(PurePosixPath(path).parent) in folders
+
+
+def sort_out(now: Files, base: Files, newer: Files, folders: tuple[str, ...]) -> Migrations:
+    """`base` has the files of the merge base, and `newer` those of the default branch."""
+    broken = {}
+    for path, blob in base.items():
+        if is_in(path, folders) and now.get(path) != blob:
+            broken[path] = "changed" if path in now else "deleted"
+    gone = {path: blob for path, blob in base.items() if not Path(path).exists()}
+    new = []
+    for path in sorted(now.keys() - base.keys()):
+        if path in newer:
+            # The branch was merged, and goes on without the merge's commit.
+            if now[path] != newer[path]:
+                broken[path] = "changed"
+        elif (old := origin_of(path, now[path], gone)) is None:
+            new.append(path)
+        elif PurePosixPath(old).name != PurePosixPath(path).name:
+            broken[old] = f"renamed to {path}"
+        elif now[path] != gone[old]:
+            broken[old] = f"moved to {path} and changed"
+        elif is_in(old, folders):
+            broken[old] = f"moved to {path}"
+    return Migrations(tuple(new), broken)
+
+
+def origin_of(path: str, blob: Blob, gone: Files) -> str | None:
+    """The merged migration that this file was before, if a folder or a file has a new name."""
+    named = [old for old in gone if PurePosixPath(old).name == PurePosixPath(path).name]
+    same = [old for old, content in gone.items() if content == blob]
+    both = [old for old in named if old in same]
+    return next(iter([*both, *named, *same]), None)
+
+
+def sqlfluff(start: Path) -> str:
+    """The path of the pinned sqlfluff, installed for this checkout."""
+    if given := os.environ.get("SQL_TOOLS", ""):
+        return str(start / given / "sqlfluff")
+    # Windows cannot use an environment that WSL made in the same checkout.
+    place = start / ".sql-tools" / platform.system().lower()
+    sync = ("uv", "sync", "-q", "--frozen", "--project", str(HERE))
+    done = run(*sync, env={"UV_PROJECT_ENVIRONMENT": str(place)}, timeout=INSTALL_SECONDS)
+    if done.code != 0:
+        raise MigrationError(f"uv cannot install sqlfluff:\n{done.errors.strip()}")
+    return str(place / ("Scripts" if os.name == "nt" else "bin") / "sqlfluff")
+
+
+def format_new(new: tuple[str, ...], start: Path, dialect: str, *, check: bool) -> None:
+    """Formats these migrations, or fails if their format is another one."""
+    if not new:
+        return
+    settings = ("--config", str(HERE / "sqlfluff.cfg"), "--ignore-local-config")
+    output = ("--disregard-sqlfluffignores", "--disable-progress-bar", "--nocolor")
+    command = (sqlfluff(start), "lint" if check else "fix", *settings, *output)
+    env = {"PYTHONUTF8": "1"}
+    done = run(*command, "--dialect", dialect, *new, env=env, timeout=FORMAT_SECONDS)
+    if done.code == 0:
+        return
+    said = (done.output + done.errors).strip()
+    if check and done.code == FOUND:
+        raise MigrationError(f"{said}\nRun `just fmt` to format these migrations.")
+    raise MigrationError(f"{said}\nsqlfluff cannot format every migration.")
+
+
+def needs_unchanged(broken: Mapping[str, str], main: str) -> None:
+    if broken:
+        lines = "\n".join(f"  {path} was {what}" for path, what in sorted(broken.items()))
+        raise MigrationError(
+            f"{main} already has these migrations, so they must not change:\n{lines}\n"
+            "A database that has them would stop the program. Restore each one with "
+            f"`git restore --source={main} -- <file>`, and write a new migration instead."
+        )
+
+
+def in_repository(folder: str, prefix: str) -> str:
+    """The folder's path from the root of the repository, as git writes it."""
+    path = posixpath.normpath(posixpath.join(prefix, Path(folder).as_posix()))
+    if path.startswith("../") or path == ".." or Path(path).is_absolute():
+        raise MigrationError(f"the folder {folder} is not in this repository")
+    return path
+
+
+def work(given: list[str], dialect: str, *, check: bool) -> None:
+    start = Path.cwd()
+    prefix = git("rev-parse", "--show-prefix").strip()
+    folders = tuple(in_repository(folder, prefix) for folder in given)
+    os.chdir(git("rev-parse", "--show-toplevel").strip())
+    main = default_branch()
+    base, now = sql_files(merge_base(main)), files_now(folders)
+    for folder in folders:
+        if not any(is_in(path, [folder]) for path in (*now, *base)):
+            raise MigrationError(f"the folder {folder} has no migration")
+    migrations = sort_out(now, base, sql_files(main), folders)
+    if check:
+        needs_unchanged(migrations.broken, main)
+    format_new(migrations.new, start, dialect, check=check)
+
+
+def main() -> int:
+    # A Windows console's own encoding may lack what a migration holds.
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(encoding="utf-8")
+    parser = argparse.ArgumentParser(description="Formats and checks the sqlx migrations.")
+    parser.add_argument("folders", nargs="+", metavar="folder")
+    parser.add_argument("--dialect", default="sqlite", help="the database, as sqlfluff names it")
+    parser.add_argument("--check", action="store_true", help="change nothing, and fail instead")
+    args = parser.parse_args()
+    try:
+        work(args.folders, args.dialect, check=args.check)
+    except SkipError as reason:
+        done = "checked" if args.check else "formatted"
+        print(f"The migrations are not {done}, because {reason}.")
+    except MigrationError as error:
+        print(f"migrations: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

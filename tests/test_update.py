@@ -318,6 +318,19 @@ class UpdateTest(RepoTest):
         self.commit(self.folder, {".config/hakari.toml": ""})
         self.assertEqual(self.update("--check"), "")
 
+    def test_migrations_that_no_recipe_checks_are_named(self) -> None:
+        self.commit(self.source, {"standards/migrations/migrations.py": ""})
+        self.copied()
+        diesel = {"migrations/2026-01-02-030405_users/up.sql": "", "data/1_users.sql": ""}
+        self.commit(self.folder, diesel)
+        self.assertNotIn("migrations", self.update())
+
+        paths = ("migrations/0001_users.sql", "crates/app/migrations/2_titles.up.sql")
+        self.commit(self.folder, dict.fromkeys(paths, ""))
+        self.assertIn('migrations := "crates/app/migrations migrations"', self.update("--check"))
+        self.commit(self.folder, {"justfile": 'migrations := "migrations"\n'})
+        self.assertNotIn("migrations", self.update())
+
     def test_an_own_clippy_recipe_that_skips_the_helper_crate_is_named(self) -> None:
         self.commit(self.source, {"standards/rust/workspace_hack.py": ""})
         self.update()

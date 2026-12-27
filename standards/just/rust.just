@@ -17,6 +17,14 @@ clippy_lints := prepend("-D clippy::", read(source_directory() / "../rust/lints.
 
 python := if os() == "windows" { "python" } else { "python3" }
 
+# The folders of the project's sqlx migrations, such as `migrations`. Without one, no recipe looks for them.
+migrations := ""
+
+# The database of the migrations, as sqlfluff names it, such as `postgres`.
+sql_dialect := "sqlite"
+
+migrations_script := "docs/standards/migrations/migrations.py"
+
 hack_script := "docs/standards/rust/workspace_hack.py"
 
 # Cargo takes the compiled libraries from sccache where it is installed. An empty RUSTC_WRAPPER turns it off.
@@ -36,12 +44,20 @@ check-rust: fmt-check clippy docs test
 fmt: fmt-rust
 
 # Formats the Rust code.
-fmt-rust:
+fmt-rust: fmt-migrations
     {{ cargo_fmt }} --all
 
 # Checks the format of the code.
-fmt-check:
+fmt-check: check-migrations
     {{ cargo_fmt }} --all -- --check
+
+# Formats the sqlx migrations that the default branch does not have yet, in a project that has some.
+fmt-migrations:
+    {{ if migrations == "" { "" } else { python + " " + migrations_script + " --dialect " + sql_dialect + " " + migrations } }}
+
+# Checks the format of the new sqlx migrations, and that the merged ones did not change.
+check-migrations:
+    {{ if migrations == "" { "" } else { python + " " + migrations_script + " --check --dialect " + sql_dialect + " " + migrations } }}
 
 # Cargo before 1.100 ignores `build.warnings`, and says nothing.
 [private]
