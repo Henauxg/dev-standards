@@ -118,6 +118,33 @@ class WorkspaceHackTest(RepoTest):
             text = (self.folder / path).read_bytes()
             self.assertEqual(text.count(b"\n"), text.count(b"\r\n"), path)
 
+    def test_git_for_windows_keeps_the_line_endings_of_the_helper_crate(self) -> None:
+        self.hack()
+        self.commit(self.folder, {})
+        self.git(self.folder, "config", "core.autocrlf", "true")
+        path = "crates/workspace_hack/Cargo.toml"
+        (self.folder / path).unlink()
+        self.git(self.folder, "checkout", "--", path)
+        self.assertNotIn(b"\r", (self.folder / path).read_bytes())
+        self.hack("--check")
+
+    def test_a_helper_crate_with_windows_line_endings_is_repaired(self) -> None:
+        self.hack()
+        file = self.folder / "crates/workspace_hack/Cargo.toml"
+        attributes = file.with_name(".gitattributes")
+        attributes.unlink(missing_ok=True)
+        before = file.read_bytes()
+        file.write_bytes(before.replace(b"\n", b"\r\n"))
+
+        said = self.hack("--check", fails=True)
+        self.assertIn("crates/workspace_hack/Cargo.toml has Windows line endings", said)
+        self.assertIn("just update-workspace-hack", said)
+
+        self.hack()
+        self.assertEqual(file.read_bytes(), before)
+        self.assertTrue(attributes.exists())
+        self.hack("--check")
+
     def test_some_systems_build_without_it(self) -> None:
         self.hack()
         for system, count in (
