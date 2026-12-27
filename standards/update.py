@@ -12,7 +12,7 @@ dropped.
 
 It also suggests what the project's setup lacks, except what `docs/dev-standards-declined.toml`
 names. The project writes that file: each line is the name of a suggestion and the reason why the
-project does not follow it.
+project does not follow it. A line without a reason has no effect.
 
 It needs git, Python 3.11 or later, and no package. SPDX-License-Identifier: MIT
 """
@@ -278,21 +278,22 @@ def reminders(copied: Files, *, updated: bool) -> list[str]:
     }
     if updated:
         found = {"shared-rules": rules_reminder(), **found}
-    declined, problem = set[str](), ""
+    reasons: Mapping[str, object] = {}
+    problem = ""
     try:
         reasons = tomllib.loads(Path(DECLINED).read_text(encoding="utf-8-sig"))
-        declined = {
-            name for name, reason in reasons.items() if isinstance(reason, str) and reason.strip()
-        }
     except FileNotFoundError:
         pass
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
         problem = f"{DECLINED} cannot be read: {error}"
+    declined = {
+        name for name, reason in reasons.items() if isinstance(reason, str) and reason.strip()
+    }
     said = {name: text for name, text in found.items() if text and name not in declined}
     if not said:
         return [problem]
     lines = [f'  {name} = "<reason>"' for name in said]
-    how = f"If the user declines a suggestion, add its line to {DECLINED}, with the reason:"
+    how = f"If the user declines a suggestion, add its line below to {DECLINED}, with the reason:"
     return [problem, *said.values(), how, *lines]
 
 
