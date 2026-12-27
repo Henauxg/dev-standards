@@ -2,6 +2,8 @@
 
 These ten rules apply to all Python code. `just check-python` runs the tools, and `/review-standard` checks what the tools cannot. The table shows how each rule is checked.
 
+Write new scripts in TypeScript instead, unless they need a library that exists only for Python. [develop.md](../develop.md#commands) gives the whole rule.
+
 | Rule | Checked by |
 | --- | --- |
 | [1. Enable every rule of ruff and ty](#1-enable-every-rule-of-ruff-and-ty) | tools; review for the reasons, and for ignores that cover more than one line |
@@ -96,6 +98,6 @@ Declare `bool` parameters as keyword-only, after `*`, so that calls are readable
 
 ## 10. Write scripts without dependencies
 
-A script uses only the standard library, so that it runs without installing anything. Its tests use `unittest`. An application may use packages, including `pytest`, if their versions are pinned.
+A script uses only the standard library, so that it runs without installing anything. Its tests use `unittest`. If a script needs a library that exists only for Python, pin the library's version. An application may use packages, including `pytest`, if their versions are pinned.
 
 `ruff` and `ty` are development tools. [uv.lock](uv.lock) pins their versions and hashes, and `just check-python` installs them with uv. A project's Nix shell can get the same versions from [tools.nix](tools.nix), as [the page on the recipes](../just/README.md#python-code) says.

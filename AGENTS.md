@@ -8,5 +8,5 @@ Before anything else, read @standards/develop.md and follow it.
 
 - This repository contains the original files. Edit the skills in `skills/` (there is no `.claude/skills/` here) and the standards in `standards/`.
 - Every project copies these files, so each change must work for all projects, on Windows, Linux and macOS.
-- The scripts may only require git and Python 3.11, without any package. They follow [standards/python/](standards/python/README.md).
+- Write the scripts of this repository in Python. This is an exception to the rule of `develop.md` on new scripts. They may only require git and Python 3.11, without any package. They follow [standards/python/](standards/python/README.md).
 - Before committing, run `just fmt`.
