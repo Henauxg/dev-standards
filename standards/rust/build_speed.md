@@ -103,7 +103,8 @@ and other people do not need it. If it is not used, the recipes that compile pri
 line that says so.
 
 - To install it, run `winget install Mozilla.sccache` on Windows, or
-  `cargo install sccache --locked`.
+  `cargo install sccache --locked`. Use version 0.22 or later. An older version compiles
+  many libraries again in each worktree.
 - To turn it off, set the environment variable `RUSTC_WRAPPER` to an empty value. To use
   another program in place of `sccache`, set `RUSTC_WRAPPER` to its name. The recipes
   ignore `build.rustc-wrapper` in Cargo's settings.
@@ -172,9 +173,13 @@ run-fast:
 ## What to expect
 
 In a large workspace, the shared settings and the helper crate together can halve the
-time of a full build and the size of `target`. With `sccache`, the first build of a new
-worktree can take less than half of the remaining time. After a full build, a build of
-one crate takes seconds instead of minutes, because Cargo reuses the libraries.
+time of a full build and the size of `target`. After a full build, a build of one crate
+takes seconds instead of minutes, because Cargo reuses the libraries.
+
+With `sccache`, a new worktree compiles almost none of its libraries. How much time this
+saves depends on the project, because `sccache` does not speed up linking or the crates of
+the project itself. The first build that fills the cache is slower than a build without
+`sccache`.
 
 The helper crate can make a program slightly larger, because the program gets features
 that only other programs need.
