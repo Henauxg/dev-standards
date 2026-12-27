@@ -280,8 +280,10 @@ def needs_unchanged(broken: Mapping[str, str], main: str) -> None:
         raise MigrationError(
             f"{main} already has these migrations, so they must not change:\n{lines}\n"
             "If a database already has one of them, sqlx can stop the program when it starts. "
-            f"Restore each one with `git restore --source={main} -- <file>`. If it was renamed or "
-            "moved, also delete the new file. Then write a new migration for your change."
+            "If only one file was renamed or moved, move it back with `git mv`. If a file was "
+            f"changed or deleted, restore it with `git restore --source={main} -- <file>`. If you "
+            "moved the whole folder, then move the restored file into the new folder, over the "
+            "changed one. Write a new migration for your change."
         )
 
 
