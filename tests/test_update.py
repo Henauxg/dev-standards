@@ -106,7 +106,7 @@ class UpdateTest(RepoTest):
         self.assertNotIn("AGENTS.md", self.update("--force"))
         self.commit(self.source, {"standards/develop.md": "rules\n"})
         self.assertIn("read @docs/standards/develop.md", self.update("--force"))
-        self.assertIn("read @docs/standards/develop.md", self.update("--force"))
+        self.assertIn("read @docs/standards/develop.md", self.update("--check"))
 
         for name in ("AGENTS.md", "CLAUDE.md"):
             with self.subTest(name):

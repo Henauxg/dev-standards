@@ -66,10 +66,10 @@ python3 docs/standards/update.py --check  # says whether main has a newer versio
 - In Claude Code, `/update-dev-standards` does the whole update: it runs the script, adapts the project, runs the checks, merges and pushes.
 - `/implementation-status` also runs this check, so each run of `/implementation` tells you when an update is available.
 - An update replaces all the copied files and deletes those that were removed from this repository. If the project has modified its copy, the script stops. Make such changes in this repository first.
-- The script reminds you to add the line to `AGENTS.md` (step 4 above) if it is missing.
-- If the project has Python code but its `justfile` does not import [python.just](standards/just/README.md#python-code), the script lists that code. `--check` does the same.
-- With or without `--check`, the script also tells you when a recipe of the project runs Clippy without the standard's lints.
-- In the same way, it tells you when a Rust project does not include the shared Cargo settings, and when a workspace of several crates has no `workspace_hack` or does not check it.
+- With or without `--check`, the script reminds you to add the line to `AGENTS.md` (step 4 above) if it is missing.
+- If the project has Python code but its `justfile` does not import [python.just](standards/just/README.md#python-code), the script lists that code.
+- It tells you when a recipe of the project runs Clippy without the standard's lints.
+- It also tells you when a Rust project does not include the shared Cargo settings, and when a workspace of several crates has no `workspace_hack` or does not check it.
 - If one of these suggestions does not fit the project, add a line such as `workspace-hack = "<reason>"` to `docs/dev-standards-declined.toml`. The script prints the name to use. After you add the line, it no longer prints the suggestion.
 - The script detects only a few missing points. `/review-dev-setup` compares the whole setup with the standards.
 - `docs/standards/dev-standards.json` records the version and the list of copied files.

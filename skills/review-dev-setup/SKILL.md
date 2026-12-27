@@ -155,13 +155,8 @@ user only declines points, this record is the whole plan.
 workspace-hack = "One crate would have to compile the whole engine."
 ```
 
-- For a suggestion of `update.py`, use the name that the script prints, such as
-  `cargo-settings`. For the line in `AGENTS.md`, the name is `shared-rules`. The script then
-  stops printing the suggestion.
-- A name declines the whole suggestion. For example, `clippy-lints` covers every Clippy
-  command of the project, including those added later. If the reason applies only to a part,
-  use another name. The script then continues to print the suggestion.
-- For any other point, choose a name in the same form that identifies the advice, such as
+- Use the name that `update.py` prints for the suggestion. The script then stops printing
+  it. For any other point, choose a name that identifies the advice, such as
   `tests-without-optimization`.
 - Write the user's reason. If the user agreed with your recommendation, write the reason
   that you gave there.

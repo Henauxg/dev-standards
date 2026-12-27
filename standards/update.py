@@ -268,16 +268,15 @@ def check(source: str) -> str:
     )
 
 
-def reminders(copied: Files, *, updated: bool) -> list[str]:
+def reminders(copied: Files) -> list[str]:
     """What the project's setup lacks and the project did not decline, and how to decline it."""
     found = {
+        "shared-rules": rules_reminder(),
         "python-recipes": python_reminder(copied),
         "clippy-lints": clippy_reminder(copied),
         "cargo-settings": cargo_reminder(copied),
         "workspace-hack": hack_reminder(copied),
     }
-    if updated:
-        found = {"shared-rules": rules_reminder(), **found}
     reasons: Mapping[str, object] = {}
     problem = ""
     try:
@@ -462,7 +461,7 @@ def main() -> int:
         # An older copy of this script, which does not say it, may have made the last update.
         manifest = read_manifest()
         copied = manifest.files if manifest is not None else {}
-        said += reminders(copied, updated=not args.check)
+        said += reminders(copied)
     except UpdateError as error:
         print(f"dev-standards: {error}", file=sys.stderr)
         return 1
