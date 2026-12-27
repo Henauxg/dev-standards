@@ -1,5 +1,5 @@
 /**
- * Has the scripts start `<name>.py`, in this file's folder, in place of the program of that name.
+ * Has the scripts start `<name>.ts` or `<name>.py`, in this file's folder, in place of the program of that name.
  *
  * Deno runs this file before a script, with `--preload`. A program on the path would do on Linux
  * alone: Windows starts no script by its bare name.
@@ -13,10 +13,13 @@ const RealCommand = Deno.Command;
 const realSpawn = childProcess.spawn;
 
 function standIn(name: string, args: readonly string[]): [string, string[]] {
-  const script = join(import.meta.dirname ?? "", `${name}.py`);
+  const script = join(import.meta.dirname ?? "", name);
   const python = Deno.env.get("TEST_PYTHON");
-  return python !== undefined && existsSync(script)
-    ? [python, [script, ...args]]
+  if (existsSync(`${script}.ts`)) {
+    return [Deno.execPath(), ["run", "-A", "--no-config", `${script}.ts`, ...args]];
+  }
+  return python !== undefined && existsSync(`${script}.py`)
+    ? [python, [`${script}.py`, ...args]]
     : [name, [...args]];
 }
 

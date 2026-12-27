@@ -306,7 +306,7 @@ class JustTest(RepoTest):
 
     @unittest.skipUnless(shutil.which("deno"), "deno is not installed")
     def test_typescript_code_is_checked_beside_rust_code(self) -> None:
-        settings = '{ "exclude": ["web"], "fmt": { "include": ["**/*.ts"] } }\n'
+        settings = '{ "exclude": ["docs/standards", "web"], "fmt": { "include": ["**/*.ts"] } }\n'
         good = "export const count: number = 1;\n"
         # The settings must keep Deno away from the last two files.
         files = {

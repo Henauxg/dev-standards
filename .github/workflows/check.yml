@@ -43,6 +43,9 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: just
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
       - run: nix-build standards/python/tools.nix --arg pkgs 'import <nixpkgs> { }' --out-link nix-tools
       - run: PYTHON_TOOLS="$PWD/nix-tools/bin" just check-python
       - run: nix-build standards/databases/tools.nix --arg pkgs 'import <nixpkgs> { }' --out-link nix-sql-tools

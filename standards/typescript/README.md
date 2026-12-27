@@ -18,12 +18,12 @@ Import the [shared recipes](../just/README.md#typescript-code), and add a `deno.
 
 ```json
 {
-  "exclude": ["target", ".claude", "web"],
+  "exclude": ["target", ".claude", "docs/standards", "web"],
   "fmt": { "include": ["**/*.ts"], "lineWidth": 100 }
 }
 ```
 
-- Under `exclude`, list build folders, folders that contain other worktrees, and the code of web pages, here `web`. `deno check` also reads the files that git ignores, and `deno lint` also reads `.js` files.
+- Under `exclude`, list build folders, folders that contain other worktrees, the files copied from dev-standards, and the code of web pages, here `web`. `deno check` also reads the files that git ignores, and `deno lint` also reads `.js` files.
 - Keep `include`. Without it, Deno also formats Markdown, JSON, HTML and CSS files.
 - Keep the recommended lint rules. To ignore one in one place, give the reason: `// deno-lint-ignore no-explicit-any -- <reason>`. To exclude one everywhere, rename `deno.json` to `deno.jsonc`, and give the reason in a comment there.
 - Add `* text=auto eol=lf` to `.gitattributes`, because `deno fmt --check` refuses Windows line endings.
