@@ -44,6 +44,7 @@ pkgs.runCommand "sql-tools"
     ];
   }
   ''
+    mkdir -p $out/lib
     for wheel in ${toString (map wheelOf packages)}; do
       unzip -q "$wheel" -d $out/lib
     done
