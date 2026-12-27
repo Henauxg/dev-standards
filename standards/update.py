@@ -313,7 +313,7 @@ def python_reminder(copied: Files) -> str:
 
 def clippy_reminders(copied: Files) -> Mapping[str, str]:
     """What to add for the project's own Clippy commands to have the standard's lints, by the name
-    of the suggestion. Each recipe has its own, for the project to decline one of them.
+    of the suggestion. Each recipe has its own suggestion, so that the project can decline it alone.
     """
     recipes = own_recipes(copied)
     if not Path(CLIPPY_LINTS).exists():
@@ -334,9 +334,9 @@ def clippy_reminders(copied: Files) -> Mapping[str, str]:
     imported = re.search(r"^import\b.*rust\.just", recipes, re.MULTILINE) is not None
     first = "" if imported else f" Import {RUST_RECIPES} first, which defines them."
     return {
-        f"clippy-lints-{recipe}": f"The recipe `{recipe}` runs Clippy without the standard's "
-        f"lints. Add `{{{{ clippy_lints }}}}` after its `-- -D warnings`.{first}\n"
-        + "\n".join(commands)
+        f"clippy-lints-{recipe}": f"`{recipe}` runs Clippy without the standard's "
+        f"lints. Add `{{{{ clippy_lints }}}}` after the `-- -D warnings` of each command "
+        f"below.{first}\n" + "\n".join(commands)
         for recipe, commands in lacking.items()
     }
 

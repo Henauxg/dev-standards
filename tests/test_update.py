@@ -284,7 +284,7 @@ class UpdateTest(RepoTest):
         self.commit(self.folder, {"justfile": recipes, DECLINED: 'clippy-lints-fuzz = "x"\n'})
 
         said = self.update("--check")
-        self.assertIn("recipe `b` runs Clippy", said)
+        self.assertIn("`b` runs Clippy", said)
         self.assertIn('  clippy-lints-b = "<reason>"', said)
         self.assertNotIn("fuzz", said)
         self.assertNotIn("-p f", said)
