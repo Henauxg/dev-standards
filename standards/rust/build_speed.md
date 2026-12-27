@@ -129,9 +129,9 @@ opt-level = 3
 opt-level = 0
 ```
 
-`cargo run` still optimizes the libraries. Cargo then compiles them once for the program
-and once for the tests. This saves time in a worktree where you only build the tests. If
-you build both, the first builds take longer in total, and `target` becomes larger.
+`cargo run` still optimizes the libraries. The setting for the tests saves time in a
+worktree where you only build the tests. If you build both, Cargo compiles the libraries
+twice, so the first builds take longer in total, and `target` becomes larger.
 
 If some tests are then too slow, optimize the crate in which they spend their time, and
 measure them again. This can be a crate of the project or a library:
@@ -162,8 +162,8 @@ run-fast:
   are.
 - Do not use the feature in a release, because the program then needs the dynamic
   libraries of Bevy and of Rust's standard library to start.
-- Do not add a feature of the project that turns it on, because the shared recipes turn
-  on all features.
+- Do not add a feature to the project that turns on `dynamic_linking`. The shared recipes
+  turn on all features, so every check would then link dynamically.
 - On Windows, Bevy also needs optimized libraries, which `[profile.dev.package."*"]` sets
   in [the previous section](#optimize-less-for-the-tests). Otherwise, the linker fails
   with the error "too many exported symbols".
