@@ -284,8 +284,8 @@ def needs_unchanged(broken: Mapping[str, str], main: str) -> None:
             "tracks the new name.\n"
             "- If you changed or deleted a file, restore it with "
             f"`git restore --source={main} -- <file>`.\n"
-            "- If you moved the whole folder, give only the new folder in `migrations` in the "
-            "justfile. Move each file that you restore into the new folder.\n"
+            "- If you moved the whole folder, replace its old path with the new one in "
+            "`migrations` in the justfile. Move each file that you restore into the new folder.\n"
             "Write a new migration for your change."
         )
 
