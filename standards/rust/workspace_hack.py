@@ -78,9 +78,10 @@ unused_dependencies = "allow"
 NEW_CODE = (
     "//! Makes every Cargo command build the libraries with the same features. It has no code.\n"
 )
-NEW_ATTRIBUTES = """\
+KEEP_LINE_ENDINGS = "Cargo.toml text eol=lf"
+NEW_ATTRIBUTES = f"""\
 # cargo-hakari cannot update Cargo.toml if its lines have Windows endings.
-Cargo.toml text eol=lf
+{KEEP_LINE_ENDINGS}
 """
 
 BYTE_ORDER_MARK = "\ufeff"
@@ -368,7 +369,7 @@ def changes(workspace: Workspace) -> Mapping[Path, str]:
         advice = f". Delete {remains}" if helpers else ""
         raise HackError(f"a single crate does not need the helper crate{advice}")
     helper = helpers[0] if helpers else folder_for(workspace)
-    texts = helper_changes(helper)
+    texts = helper_changes(helper, is_new=not helpers)
     if not SETTINGS.exists():
         texts[workspace.root / SETTINGS] = NEW_SETTINGS
     for crate in others:
@@ -387,37 +388,20 @@ def changes(workspace: Workspace) -> Mapping[Path, str]:
     return texts
 
 
-def helper_changes(folder: Path) -> dict[Path, str]:
-    """Creates the helper crate if it is missing, and keeps Windows line endings out of it."""
+def helper_changes(folder: Path, *, is_new: bool) -> dict[Path, str]:
+    """Creates the helper crate if it is new, and keeps Windows line endings out of it."""
     manifest = folder / "Cargo.toml"
     attributes = folder / ".gitattributes"
     texts: dict[Path, str] = {}
-    if not manifest.exists():
+    if is_new:
         texts = {folder / "src/lib.rs": NEW_CODE, manifest: NEW_CRATE}
     elif "\r\n" in (text := read(manifest)):
         texts = {manifest: text.replace("\r\n", "\n")}
-    if not keeps_line_endings(manifest):
-        before = read(attributes).rstrip() + "\n\n" if attributes.exists() else ""
-        texts[attributes] = before + NEW_ATTRIBUTES
+    before = read(attributes) if attributes.exists() else ""
+    if KEEP_LINE_ENDINGS not in before.splitlines():
+        start = f"{before.rstrip()}\n\n" if before.strip() else ""
+        texts[attributes] = start + NEW_ATTRIBUTES
     return texts
-
-
-def keeps_line_endings(path: Path) -> bool:
-    """Whether the project's `.gitattributes` files stop git from changing the line endings."""
-    try:
-        done = subprocess.run(
-            ("git", "check-attr", "-z", "text", "eol", "crlf", "--", str(path)),
-            check=False,
-            capture_output=True,
-            encoding="utf-8",
-            timeout=SECONDS,
-        )
-    except FileNotFoundError:
-        return False
-    # The path, the name and the value of each attribute.
-    parts = done.stdout.split("\0")
-    values = dict(zip(parts[1::3], parts[2::3], strict=False))
-    return values.get("eol") == "lf" or "unset" in {values.get("text"), values.get("crlf")}
 
 
 def changed(crate: Crate, change: Callable[[str], str], code: str) -> str:

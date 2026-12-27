@@ -163,18 +163,29 @@ class WorkspaceHackTest(RepoTest):
 
     def test_the_attributes_that_the_folder_has_are_kept(self) -> None:
         self.hack()
-        self.commit(self.folder, {ATTRIBUTES: "*.rs diff=rust"})
-        self.hack()
-        self.assertTrue(self.text(ATTRIBUTES).startswith("*.rs diff=rust\n\n#"))
-        self.assertNotIn(b"\r", self.checkout_on_windows())
-
-    def test_a_project_that_already_keeps_the_line_endings_gets_no_attributes(self) -> None:
-        for rule in ("* text=auto eol=lf", "Cargo.toml merge=binary -crlf", "*.toml -text"):
+        # `cargo hakari init` writes the second one. Git ignores its `-crlf` if a file sets `text`.
+        for rule in ("*.rs diff=rust", "Cargo.toml merge=binary -crlf"):
             with self.subTest(rule):
-                self.commit(self.folder, {".gitattributes": f"{rule}\n"})
+                self.commit(self.folder, {".gitattributes": "* text=auto\n", ATTRIBUTES: rule})
                 self.hack()
-                self.assertFalse((self.folder / ATTRIBUTES).exists())
+                self.hack()
+                text = self.text(ATTRIBUTES)
+                self.assertTrue(text.startswith(f"{rule}\n\n#"), text)
+                self.assertEqual(text.count("eol=lf"), 1, text)
                 self.assertNotIn(b"\r", self.checkout_on_windows())
+
+    def test_a_folder_that_is_not_in_the_workspace_is_replaced(self) -> None:
+        members = 'members = ["crates/one", "crates/two"]'
+        self.commit(
+            self.folder,
+            {
+                "Cargo.toml": WORKSPACE.replace('members = ["crates/*"]', members),
+                HELPER: manifest("other"),
+            },
+        )
+        self.hack()
+        self.assertIn('name = "workspace_hack"', self.text(HELPER))
+        self.hack("--check")
 
     def test_some_systems_build_without_it(self) -> None:
         self.hack()
