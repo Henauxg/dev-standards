@@ -23,11 +23,11 @@ hack_script := "docs/standards/rust/workspace_hack.py"
 export RUSTC_WRAPPER := env("RUSTC_WRAPPER", if os() == "windows" { `(Get-Command sccache -ErrorAction Ignore).Name` } else { `command -v sccache || true` })
 # Without this, Cargo compiles most libraries that use macros again in each worktree.
 export SCCACHE_CACHE_PROC_MACROS := env("SCCACHE_CACHE_PROC_MACROS", "1")
-# Without this, a library that reads a path in `target`, such as serde, is compiled again in each
-# worktree, and so is every library that uses it.
+# Without this, each worktree compiles again every library that reads a path in `target`, such as
+# serde. It also compiles again every library that uses one of them.
 export SCCACHE_BASEDIRS_GIT_ROOT := env("SCCACHE_BASEDIRS_GIT_ROOT", "true")
 # Without this, a library that reads the path of its own folder with `env!` could get the path of another
-# worktree. The rule on paths of the build in implementation.md covers the cases that remain.
+# worktree. build_speed.md says what to do in the cases that remain.
 export SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS := env("SCCACHE_BASEDIRS_VERBATIM_ENV_DEPS", "CARGO_MANIFEST_DIR,CARGO_MANIFEST_PATH")
 # If its server ends during a build, sccache compiles without it instead of failing.
 export SCCACHE_IGNORE_SERVER_IO_ERROR := env("SCCACHE_IGNORE_SERVER_IO_ERROR", "1")

@@ -259,21 +259,16 @@ templating syntax of our own.
 Do not keep a path of the source folder or of `target` in a library or a
 program. Such a path can come from `env!("CARGO_MANIFEST_DIR")`,
 `env!("OUT_DIR")`, a variable that a build script or `.cargo/config.toml` sets,
-or a macro. The path is wrong when the program runs on
-another computer. It can also be wrong in another worktree, because
-[`sccache`](build_speed.md#reuse-the-compiled-libraries-in-every-worktree) can
-reuse a library that was compiled elsewhere.
+or the code that a procedural macro generates. The path is wrong when the
+program runs on another computer. It can also be wrong in another worktree,
+because [`sccache`](build_speed.md#reuse-the-compiled-libraries-in-every-worktree)
+can reuse a library that was compiled elsewhere.
 
 - To use a file of the project, put its content in the program with
   `include_str!`, `include_bytes!` or `include!`. The path in these macros can
   use `env!`, because only the content is stored.
-- To open a file while the program runs, take its path as an argument or from
-  the configuration.
-- If a procedural macro of the project reads a file, add an `include_bytes!` of
-  this file to the code that the macro generates. The compiler then knows about
-  the file, and compiles the crate again after a change.
-- Tests can use such paths, for example `env!("CARGO_MANIFEST_DIR")`,
-  `env!("CARGO_TARGET_TMPDIR")` or `env!("CARGO_BIN_EXE_<name>")`.
+- To open a file while the program runs, find it from the folder of the
+  executable, an argument or the configuration.
 
 ```rust
 // Good: the program contains the text.
@@ -283,11 +278,18 @@ const HELP: &str = include_str!("../assets/help.txt");
 let help = fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/assets/help.txt"))?;
 ```
 
-If a library must store such a path, add this line to its code. Each worktree
-then compiles its own copy. This does not cover C and C++ code that a build
-script compiles:
+Tests, benchmarks, build scripts and development tools can use such paths, for
+example `env!("CARGO_MANIFEST_DIR")`. They run in the worktree that compiled
+them, and `sccache` does not cache programs. A library that only they use can
+store `env!("CARGO_MANIFEST_DIR")`, but no other path of the build.
+
+If another library must store such a path, use `env!("CARGO_MANIFEST_DIR")`
+somewhere in its code. `sccache` then keeps a separate copy of the library for
+each worktree. If the code does not use it yet, add this constant. It does not
+help for C and C++ code that a build script compiles:
 
 ```rust
+// This library stores a path, so sccache must not share it between worktrees.
 const _: &str = env!("CARGO_MANIFEST_DIR");
 ```
 
@@ -373,6 +375,18 @@ textual code generation. Use it for simple generation.
 A procedural macro is worth these costs if it checks what the compiler cannot.
 For example, sqlx's query macros check SQL against the database's schema
 ([Check queries as the code compiles](#check-queries-as-the-code-compiles)).
+
+### Declare the files that a procedural macro reads
+
+If a procedural macro of the project reads a file, also generate this line, with
+the absolute path of the file:
+
+```rust
+const _: &[u8] = include_bytes!("<absolute path of the file>");
+```
+
+Otherwise, neither Cargo nor `sccache` knows that the crate depends on the file.
+They can then reuse a crate that was compiled with an older version of it.
 
 ## Unsafe code
 
