@@ -9,13 +9,13 @@ Cargo has a setting for this, `resolver.feature-unification = "workspace"`, but 
 When stable Cargo accepts the setting, first change this repository:
 
 - Put the setting in [cargo_config.toml](standards/rust/cargo_config.toml).
-- Delete `workspace_hack.py` with its tests, its recipes in `rust.just`, `hack_reminder` in `update.py`, and `cargo-hakari` in `.github/workflows/check.yml`.
-- Delete what the pages say about it. `git grep -e workspace_hack -e hakari` finds them all.
+- Delete `workspace_hack.py` with its tests, its recipes in `rust.just`, `hack_reminder` and its entry `workspace-hack` in `update.py`, and `cargo-hakari` in `.github/workflows/check.yml`.
+- Delete what the pages say about it. `git grep -e 'workspace.hack' -e hakari` finds them all.
 
 Then do this in each project that uses `cargo-hakari`:
 
 1. Update the project's copy of dev-standards.
-2. Delete the helper crate `workspace_hack` and `.config/hakari.toml`. In every other crate, delete the `workspace_hack` dependency, the line `use workspace_hack as _;`, and the comment and the `#[cfg(...)]` directly above it.
+2. Delete the helper crate `workspace_hack` and `.config/hakari.toml`. In every other crate, delete the `workspace_hack` dependency, the line `use workspace_hack as _;`, and the comment and the `#[cfg(...)]` directly above it. Delete the line `workspace-hack` from `docs/dev-standards-declined.toml`, if it is there.
 3. If the project also builds a phone app, a web page or a static Linux program, set the environment variable `CARGO_RESOLVER_FEATURE_UNIFICATION=selected` for that build. Otherwise, it gets the features of the desktop programs. Check this with `cargo tree`: the features of its libraries must be the same before and after the change.
 
 ## Share the compiled libraries between projects
