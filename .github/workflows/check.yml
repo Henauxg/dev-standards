@@ -26,6 +26,9 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: just,uv,cargo-hakari
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
       - run: just check
 
   # The ruff, ty and sqlfluff that a project's Nix shell gets.

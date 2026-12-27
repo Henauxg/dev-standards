@@ -1,6 +1,6 @@
 # Just recipes
 
-All projects use [just](https://just.systems) to run their commands, with the same recipe names, so that people and agents can use the same commands in every project. `rust.just` contains the shared recipes for Rust, and `python.just` those for Python.
+All projects use [just](https://just.systems) to run their commands, with the same recipe names, so that people and agents can use the same commands in every project. `rust.just` contains the shared recipes for Rust, `python.just` those for Python, and `typescript.just` those for TypeScript.
 
 ## Use them
 
@@ -119,6 +119,14 @@ watch_file docs/standards/python/tools.nix docs/standards/python/uv.lock
 
 `python.just` does not contain any `set` line. If the project does not import `rust.just`, add `set allow-duplicate-variables` and a `windows-shell` setting to its `justfile`.
 
+## TypeScript code
+
+If the project has TypeScript code outside of web pages, import `docs/standards/just/typescript.just` in the same way. Add `check-ts` to `check` and `check-merge`, and `fmt-ts` to `fmt`.
+
+Install [Deno](https://docs.deno.com/runtime/) 2.9 or later on each computer and in CI. On Windows, run `winget install DenoLand.Deno`. Both recipes need the `deno.json` that the [TypeScript standard](../typescript/README.md#3-format-lint-and-check-with-deno) shows, and at least one TypeScript file.
+
+If the project does not import `rust.just`, add a `windows-shell` setting to its `justfile`.
+
 ## Adapt them
 
 A recipe or variable in the project's `justfile` replaces the shared one with the same name.
@@ -127,7 +135,7 @@ A recipe or variable in the project's `justfile` replaces the shared one with th
 
   ```just
   # Runs every check.
-  check: check-rust check-js
+  check: check-rust check-links
   ```
 
   If the new check is fast, add it to `check-merge` too.
