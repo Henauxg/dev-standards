@@ -4,6 +4,8 @@
  *     deno run -A press_ctrl_c.ts <program> [arguments]
  *
  * Ctrl+C reaches every program in the console, so it refuses to run in a console that it shares.
+ *
+ * It needs every permission, because Deno does not limit the calls to Windows.
  */
 
 const CTRL_C_EVENT = 0;

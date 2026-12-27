@@ -5,6 +5,8 @@
  *
  * With the name of the user's desktop, it opens a window, unless it is on that desktop. It then
  * prints the desktop of the window, and whether the window is visible.
+ *
+ * It needs every permission, because Deno does not limit the calls to Windows.
  */
 
 const UOI_NAME = 2;

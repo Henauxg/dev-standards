@@ -110,7 +110,7 @@ async function mergeLoop(
   if (!main.startsWith("origin/")) throw new Stop("origin has no default branch");
   const every = shellLine(checkWords(checks.every));
   if (every === "") throw new Stop("--check names no command");
-  // A branch that is not ready stops the script before the wait. The turn checks all of it again.
+  // Stop before the wait for what can already be checked. The turn checks all of it again.
   await worktreeOf(branch, main);
   const text = await messageFor(branch, main, file);
   for (const step of accepted) await accept(branch, step, main);
@@ -268,8 +268,8 @@ async function check(branch: Branch, main: string, checks: Checks): Promise<bool
   const lines = crates === null
     ? [checks.every, ...await failedOnThisCode(step, checks.every)]
     : ["just check-merge", ...crates.map((crate) => `just test-crate ${crate}`)];
-  // If fewer checks can follow this run, it may finish. If each move of the default branch restarted
-  // it, it might never finish.
+  // If fewer checks can follow this run, do not stop it when the default branch moves. If each move
+  // restarted it, it might never finish.
   const isToTheEnd = crates === null && await hasRecipes();
   for (const line of lines) {
     console.log(`Running ${line}`);

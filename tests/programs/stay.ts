@@ -1,7 +1,7 @@
 /**
  * Says on a connection that it runs, then stays until the other side closes the connection:
  *
- *     deno run -A stay.ts <port> [ignore | clean-up]
+ *     deno run --no-prompt --allow-net=127.0.0.1 stay.ts <port> [ignore | clean-up]
  *
  * The last argument is what it does at Ctrl+C: ignore it, as a program without a console does, or
  * take a second to clean up and return 9.
