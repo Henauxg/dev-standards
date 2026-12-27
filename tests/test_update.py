@@ -391,7 +391,7 @@ class UpdateTest(RepoTest):
         self.assertEqual(self.update("--check"), "")
 
     def test_migrations_that_no_recipe_checks_are_named(self) -> None:
-        self.commit(self.source, {"standards/migrations/migrations.py": ""})
+        self.commit(self.source, {"standards/databases/migrations.py": ""})
         self.copied()
         diesel = {"migrations/2026-01-02-030405_users/up.sql": "", "data/1_users.sql": ""}
         self.commit(self.folder, diesel)

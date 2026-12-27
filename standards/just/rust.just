@@ -23,7 +23,7 @@ migrations := ""
 # The database of the migrations, as sqlfluff names it, such as `postgres`.
 sql_dialect := "sqlite"
 
-migrations_script := "docs/standards/migrations/migrations.py"
+migrations_script := "docs/standards/databases/migrations.py"
 
 hack_script := "docs/standards/rust/workspace_hack.py"
 

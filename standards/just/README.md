@@ -21,7 +21,7 @@ Define `default` in the project's own `justfile`, because `just` without argumen
 | Recipe | What it does | Requirements |
 | --- | --- | --- |
 | `fmt-check` | Checks the formatting | nightly rustfmt: `rustup toolchain install nightly --profile minimal --component rustfmt` |
-| `check-migrations` | Checks the project's [sqlx migrations](../migrations/README.md), if it has any. `fmt-check` runs it first. | uv, if there is a new migration |
+| `check-migrations` | Checks the project's [sqlx migrations](../databases/sqlx.md), if it has any. `fmt-check` runs it first. | uv, if there is a new migration |
 | `check-workspace-hack` | Checks that the crate [`workspace_hack`](../rust/build_speed.md#unify-the-features-in-a-workspace) is up to date, if the project has it. `clippy` runs it first. | `cargo-hakari`, if the project has the crate |
 | `clippy` | Runs Clippy with the [standard's lints](../rust/lints.txt) and reports unused dependencies. Warnings are errors. | Rust 1.100 or later (fails with an older version) |
 | `docs` | Builds the docs. Warnings are errors. | |

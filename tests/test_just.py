@@ -182,7 +182,7 @@ class JustTest(RepoTest):
             self.assertIn(command, "\n".join(self.would_run(recipe)))
 
     def test_only_a_project_with_migrations_checks_and_formats_them(self) -> None:
-        script = "docs/standards/migrations/migrations.py"
+        script = "docs/standards/databases/migrations.py"
         recipes = {"check": " --check", "check-merge": " --check", "fmt": ""}
         for recipe in recipes:
             self.assertNotIn(script, "\n".join(self.would_run(recipe)))

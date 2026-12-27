@@ -1,4 +1,4 @@
-# The sqlfluff of `uv.lock`, for a project's Nix shell. `README.md` says how to add it.
+# The sqlfluff of `uv.lock`, for a project's Nix shell. `sqlx.md` says how to add it.
 # SPDX-License-Identifier: MIT
 { pkgs }:
 let

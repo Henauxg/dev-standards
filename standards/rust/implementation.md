@@ -321,7 +321,7 @@ starts, sqlx returns an error if the file has changed, even in a comment, or if 
 migration that it applied is missing.
 
 If the project uses sqlx, give the folders of its migrations to the shared
-recipes, as described in [SQL migrations](../migrations/README.md).
+recipes, as described in [sqlx migrations](../databases/sqlx.md).
 `just check` then finds these changes, and `just fmt` formats the new migrations.
 
 ## Macros

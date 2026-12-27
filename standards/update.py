@@ -46,7 +46,7 @@ CLIPPY_LINTS = "docs/standards/rust/lints.txt"
 CARGO_SETTINGS = "docs/standards/rust/cargo_config.toml"
 HACK_SCRIPT = "docs/standards/rust/workspace_hack.py"
 HACK_SETTINGS = ".config/hakari.toml"
-MIGRATIONS_SCRIPT = "docs/standards/migrations/migrations.py"
+MIGRATIONS_SCRIPT = "docs/standards/databases/migrations.py"
 HACK_CHECK = "check-workspace-hack"
 SECONDS = 60
 FETCH_SECONDS = 600
@@ -410,7 +410,7 @@ def migrations_reminder(copied: Files) -> str:
         f"{RUST_RECIPES} in the justfile, and add this line:\n"
         f'migrations := "{" ".join(folders)}"\n'
         "If the database is not SQLite, also set `sql_dialect`, as "
-        "docs/standards/migrations/README.md shows."
+        "docs/standards/databases/sqlx.md shows."
     )
 
 

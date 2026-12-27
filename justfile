@@ -30,9 +30,9 @@ test name="":
 [private]
 check-python-lock:
     uv lock -q --check --project standards/python
-    uv lock -q --check --project standards/migrations
+    uv lock -q --check --project standards/databases
 
 # Takes the newest ruff, ty and sqlfluff that are at least a week old.
 update-python-tools:
     uv lock --upgrade --project standards/python
-    uv lock --upgrade --project standards/migrations
+    uv lock --upgrade --project standards/databases

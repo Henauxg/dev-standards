@@ -5,7 +5,7 @@ from pathlib import Path
 
 from repos import RepoTest
 
-SCRIPT = "standards/migrations/migrations.py"
+SCRIPT = "standards/databases/migrations.py"
 
 # Notes the files that it gets, and takes two spaces in a row for a mistake.
 SQLFLUFF = """

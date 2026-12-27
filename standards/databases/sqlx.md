@@ -1,6 +1,6 @@
-# SQL migrations
+# sqlx migrations
 
-This page is for projects whose migrations are applied by [sqlx](https://docs.rs/sqlx). A migration can change on its branch, but [never after its merge](../rust/implementation.md#never-change-a-merged-migration) into the default branch. Two of the shared [`just` recipes](../just/README.md) check that, and format the new migrations.
+This page is for projects that apply their migrations with [sqlx](https://docs.rs/sqlx). A migration can change on its branch, but [never after its merge](../rust/implementation.md#never-change-a-merged-migration) into the default branch. Two of the shared [`just` recipes](../just/README.md) check that, and format the new migrations.
 
 ## Set them up
 
@@ -20,10 +20,10 @@ This page is for projects whose migrations are applied by [sqlx](https://docs.rs
 In a Nix shell, uv is not needed if you add this line to the `mkShell` of the project's `flake.nix`:
 
 ```nix
-SQL_TOOLS = "${import ./docs/standards/migrations/tools.nix { inherit pkgs; }}/bin";
+SQL_TOOLS = "${import ./docs/standards/databases/tools.nix { inherit pkgs; }}/bin";
 ```
 
-With nix-direnv, also add `watch_file docs/standards/migrations/tools.nix docs/standards/migrations/uv.lock` to the `.envrc`, for the reason given in [Python code](../just/README.md#python-code).
+With nix-direnv, also add `watch_file docs/standards/databases/tools.nix docs/standards/databases/uv.lock` to the `.envrc`, for the reason given in [Python code](../just/README.md#python-code).
 
 ## What the recipes do
 
