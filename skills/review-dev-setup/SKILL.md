@@ -1,6 +1,6 @@
 ---
 name: review-dev-setup
-description: Compare a project's whole setup with the current dev-standards, on one topic or on all of them - build speed, just recipes, lints, CI, AGENTS.md, Python tools, Deno, window tests, and leftovers, such as a recipe that a shared one replaces or a mention of a skill that was renamed. Measures a setting when its gain is unclear, then shows what is applied, missing, not relevant or declined, and changes nothing until the user chooses. Use when asked whether a project follows the current standards in its setup, to evaluate its setup again, or why its builds are slower than they could be. For code, use the review-standard skill. To copy a new version of the standards, use the update-dev-standards skill.
+description: Compare a project's whole setup with the current dev-standards, on one topic or on all of them - build speed, just recipes, lints, CI, AGENTS.md, Python tools, window tests, and leftovers, such as a recipe that a shared one replaces or a mention of a skill that was renamed. Measures a setting when its gain is unclear, then shows what is applied, missing, not relevant or declined, and changes nothing until the user chooses. Use when asked whether a project follows the current standards in its setup, to evaluate its setup again, or why its builds are slower than they could be. For code, use the review-standard skill. To copy a new version of the standards, use the update-dev-standards skill.
 license: MIT, in LICENSE.txt
 ---
 
@@ -63,7 +63,7 @@ Then read the project's files. The paths of the pages are relative to `docs/stan
 | `build-speed` | `rust/build_speed.md`, `rust/cargo_config.toml` | `.cargo/config.toml`, the profiles in `Cargo.toml`, `.config/hakari.toml`, the recipes that build |
 | `just` | `just/README.md`, `just/*.just`, and `android.md` if the project builds an APK | the `justfile` and the files it imports |
 | `lints` | `just/README.md` ("Adapt them"), `rust/organization.md` ("Format with rustfmt"), `rust/implementation.md` ("Fuzz targets follow the test rules"), `rust/documentation.md` ("Document every public item of library code"), `rust/lints.txt`, `rust/clippy.toml`, `rust/rustfmt.toml` | `[workspace.lints]` and `[lints]`, `clippy.toml`, `rustfmt.toml`, `#![allow(...)]` at the top of the crates, the recipes that run Clippy |
-| `ci` | `just/README.md` ("Python code", "TypeScript code", "Rules for every recipe"), `rust/build_speed.md` ("Set them up"), `window_tests/README.md`, and `android.md` if the project builds an APK | the CI workflows, compared with what `just check` runs |
+| `ci` | `just/README.md` ("Python code", "Rules for every recipe"), `rust/build_speed.md` ("Set them up"), `window_tests/README.md`, and `android.md` if the project builds an APK | the CI workflows, compared with what `just check` runs |
 | `agents` | `develop.md` | `AGENTS.md`, `CLAUDE.md` |
 | `python` | `python/README.md`, `just/README.md` ("Python code") | the settings of `ruff` and `ty`, the recipes, the Nix shell |
 | `typescript` | `typescript/README.md`, `just/README.md` ("TypeScript code") | `deno.json` or `deno.jsonc`, `deno.lock`, the recipes that run Deno or Node, scripts, programs and tests in JavaScript |

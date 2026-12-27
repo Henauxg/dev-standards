@@ -1,36 +1,20 @@
 # TypeScript standard
 
-These rules apply to scripts, command-line programs and tests. They do not cover the code that runs in a web page or in the web view of an app, which can be JavaScript.
-
-| Rule | Checked by |
-| --- | --- |
-| [1. Use Deno, not Node](#1-use-deno-not-node) | review |
-| [2. Write TypeScript, not JavaScript](#2-write-typescript-not-javascript) | `just check-ts` for the types; review for the language |
-| [3. Format, lint and check with Deno](#3-format-lint-and-check-with-deno) | `just check-ts`; review for the reason of each ignored rule |
-| [4. Give only the permissions that a program needs](#4-give-only-the-permissions-that-a-program-needs) | review |
-| [5. Avoid packages, and pin those you use](#5-avoid-packages-and-pin-those-you-use) | `just check-ts` for the lock file; review |
-| [6. Start other programs without a shell](#6-start-other-programs-without-a-shell) | review |
-| [7. Write tests with `Deno.test`](#7-write-tests-with-denotest) | review |
+These seven rules apply to scripts, command-line programs and tests. The code of a web page or of an app's web view can be JavaScript, and is not covered. `just check-ts` checks the format, the lint rules, the types and the lock file, and `/review-standard` checks the rest.
 
 ## 1. Use Deno, not Node
 
-Run the code with [Deno](https://docs.deno.com/runtime/) 2.9 or later. It runs TypeScript without a build step, limits what a program can access, and includes the formatter, the linter, the type checker and the test runner. A script then needs no `package.json`, `node_modules` or build tool.
-
-- Deno includes Node's modules. You can use them with the `node:` prefix, such as `node:fs/promises`.
-- Deno ignores some of the options of these modules without an error, such as `maxRetries` of `rm`. Test that an option works before you depend on it.
+Run the code with [Deno](https://docs.deno.com/runtime/) 2.9 or later. Node's modules are part of Deno, with the `node:` prefix, but Deno ignores some of their options without an error, such as `maxRetries` of `rm`.
 
 ## 2. Write TypeScript, not JavaScript
 
-`deno check` checks the types of a `.ts` file, but by default it does not check those of a `.js` or `.mjs` file. `deno run` does not check any types.
+By default, Deno does not check the types of `.js` and `.mjs` files.
 
-- Write every script, program and test in a `.ts` file. Only the code of a web page or a web view can be JavaScript.
-- Use `unknown` instead of `any` for a value of unknown type, such as the result of `JSON.parse`, and check it before you use it.
+Use `unknown` instead of `any` for a value of unknown type, such as the result of `JSON.parse`, and check it before you use it.
 
 ## 3. Format, lint and check with Deno
 
-Import the recipes of [typescript.just](../just/README.md#typescript-code). `just check-ts` runs `deno fmt --check`, `deno lint` and `deno check`, and `just fmt-ts` formats the code.
-
-The project needs a `deno.json` or a `deno.jsonc` at its root:
+Import the [shared recipes](../just/README.md#typescript-code), and add a `deno.json` at the project's root:
 
 ```json
 {
@@ -39,16 +23,14 @@ The project needs a `deno.json` or a `deno.jsonc` at its root:
 }
 ```
 
-- Under `exclude`, list the folders that Deno must skip: build folders, folders that contain other worktrees, and the code of web pages, here `web`. `deno check` and `deno test` do not skip the files that git ignores, and `deno lint` also checks `.js` files.
-- Keep `include` under `fmt`. Without it, Deno also formats Markdown, JSON, HTML and CSS files.
-- Keep the recommended lint rules, which are the default. If a rule does not fit the project, exclude it in this file, with a comment that gives the reason. Name the file `deno.jsonc` then, because other tools can refuse a comment in a `.json` file.
-- To ignore a rule in one place, name it and give the reason: `// deno-lint-ignore no-explicit-any -- <reason>`.
-- `deno fmt --check` fails if a file has Windows line endings. Add `* text=auto eol=lf` to `.gitattributes`, so that git does not create them.
-- If you format existing code for the first time, do it in a commit of its own.
+- Under `exclude`, list build folders, folders that contain other worktrees, and the code of web pages, here `web`. `deno check` also reads the files that git ignores, and `deno lint` also reads `.js` files.
+- Keep `include`. Without it, Deno also formats Markdown, JSON, HTML and CSS files.
+- Keep the recommended lint rules. To ignore one in one place, give the reason: `// deno-lint-ignore no-explicit-any -- <reason>`. To exclude one everywhere, give the reason in a comment, in a `deno.jsonc`.
+- Add `* text=auto eol=lf` to `.gitattributes`, because `deno fmt --check` refuses Windows line endings.
 
 ## 4. Give only the permissions that a program needs
 
-By default, a program in Deno cannot read files, use the network or start other programs. Give it permissions in the recipe that runs it, so that nobody has to type them:
+Write them in the recipe that runs the program:
 
 ```just
 # Writes the report.
@@ -57,28 +39,21 @@ report:
 ```
 
 - Do not use `-A` or `--allow-all`. If a program cannot work without it, give the reason in a comment.
-- Limit `--allow-write` to the folders that the program writes in, and `--allow-net` to the hosts that it uses. Give tests `--allow-net=127.0.0.1`. They can then neither reach another computer nor listen on `0.0.0.0`.
+- Limit `--allow-write` to folders and `--allow-net` to hosts. Tests get `--allow-net=127.0.0.1`.
+- Limit `--allow-run` to a list of programs, such as `--allow-run=git`, because Deno does not limit what they do. On Windows, write `.exe` both in the list and in the code, or in neither.
+- If Deno refuses to start a listed program because `LD_LIBRARY_PATH` is set, pass `env: { LD_LIBRARY_PATH: "" }` to `Deno.Command`. Do not remove the list.
 - Add `--no-prompt`. Without it, Deno waits for an answer in a terminal if a permission is missing.
-- `--allow-run` lets a program do everything that the user can do, because Deno does not limit the programs that it starts. Give it only to code that needs it, and prefer a list of programs, such as `--allow-run=git`. On Windows, write a program's name with `.exe` both in the list and in the code, or in neither.
-- With such a list, Deno refuses to start any program while an environment variable such as `LD_LIBRARY_PATH` is set. If this happens, pass `env: { LD_LIBRARY_PATH: "" }` to `Deno.Command` instead of removing the list.
-- Write the permissions in the command, not under `permissions` in `deno.json`. Deno 2.9 prints a warning that this setting is experimental.
 
 ## 5. Avoid packages, and pin those you use
 
-- First use what Deno includes: the web APIs such as `fetch`, the functions of `Deno`, and Node's modules.
-- Otherwise, prefer the [standard library](https://jsr.io/@std) of Deno, then another package of JSR or npm. Ask the user before you add a package from outside the standard library.
-- Add a package with `deno add`, such as `deno add jsr:@std/csv` or `deno add npm:<name>`. This writes it under `imports` in `deno.json`. Do not import code from an `https:` address.
-- Commit `deno.lock`, which contains the version and the hash of each package. `just check-ts` fails if it is missing or out of date.
-- Deno does not run the install scripts of npm packages. If a package needs its script, set `"nodeModulesDir": "auto"` in `deno.json`, and run `deno install --allow-scripts=npm:<name>` to allow that package only. Without the setting, Deno skips the script without a warning.
-- Deno does not install a version that is less than a day old. Do not turn this off with `minimumDependencyAge`.
+- First use what Deno includes, then its [standard library](https://jsr.io/@std). Ask the user before you add any other package.
+- Add a package with `deno add`, such as `deno add jsr:@std/csv`, and commit `deno.lock`. Do not import code from an `https:` address.
 
 ## 6. Start other programs without a shell
 
-Pass the arguments as a list, to `Deno.Command` or to the functions of `node:child_process`. Do not set `shell: true`: the shell can split or change the arguments. On Windows, Deno starts a `.bat` or `.cmd` file directly too, and quotes its arguments.
+Pass the arguments as a list to `Deno.Command`. Do not use `shell: true` of `node:child_process`, because the shell can split or change the arguments.
 
 ## 7. Write tests with `Deno.test`
 
-- Use `Deno.test`, not `node:test`, and run the tests with `deno test`.
-- Name the files `<name>_test.ts` or `<name>.test.ts`, so that Deno finds them.
-- `deno test` runs the files one after another in a single process. Use `--parallel` if they do not depend on each other. `DENO_JOBS` sets how many files run at once.
-- `--filter` matches only the names of the outer tests. Deno does not look at the steps of a test, and the command succeeds even if it runs no test. Check the number of tests that ran.
+- Name the files `<name>.test.ts` or `<name>_test.ts`, so that `deno test` finds them.
+- `--filter` does not look at the steps of a test, and the command succeeds even if it runs no test. Check the number of tests that ran.

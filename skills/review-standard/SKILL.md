@@ -25,8 +25,7 @@ The Python standard is the `python/` folder next to the Rust one. It contains
 apply only the standards for the languages under review. The "Python code" section below
 describes the differences for Python.
 
-The TypeScript standard is `README.md` in the `typescript/` folder next to them. The
-"TypeScript code" section below describes the differences.
+The TypeScript standard is `README.md` in the `typescript/` folder next to them.
 
 ## Arguments
 
@@ -47,10 +46,8 @@ The TypeScript standard is `README.md` in the `typescript/` folder next to them.
   crate.
 - Python code: `.py` files, except the files copied from dev-standards, which the
   Python standard's `ruff.toml` excludes by name.
-- TypeScript code: the scripts, programs and tests, including those in JavaScript, which
-  the standard does not allow. Also `deno.json` or `deno.jsonc`, `deno.lock`, and the
-  commands in the `justfile` that run Deno or Node. Leave out the code that runs in a web
-  page or in the web view of an app.
+- TypeScript and JavaScript code outside of web pages, `deno.json` or `deno.jsonc`,
+  `deno.lock`, and the recipes that run Deno or Node.
 - When you review changes, judge only the changed lines and the items they belong to.
   Use the surrounding code as context, but do not report violations in it. When you
   review a path, judge all of its code.
@@ -151,13 +148,10 @@ Follow the same steps, with these differences:
 
 Follow the same steps, with these differences:
 
-- **The standard** is a single page, where each numbered section is one rule. Cite a
-  rule as `typescript/README.md, "6. Start other programs without a shell"`.
-- **The tools:** run `just check-ts` if the project has it. Otherwise, run
-  `deno fmt --check`, `deno lint` and `deno check` on the files under review.
-- **When you read the code**, start with what the tools cannot detect: files in
-  JavaScript, commands that run Node, permissions that are wider than needed,
-  `--allow-all` without a reason, new packages, and `shell: true`.
+- **The standard** is a single page. Cite a rule as
+  `typescript/README.md, "6. Start other programs without a shell"`.
+- **The tools:** run `just check-ts`, or `deno fmt --check`, `deno lint` and `deno check`
+  if the project does not have it.
 - **After a fix**, format with `just fmt-ts` or `deno fmt`, and run the tests of the code
   that you changed.
 

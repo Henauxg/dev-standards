@@ -83,31 +83,11 @@ watch_file docs/standards/python/tools.nix docs/standards/python/uv.lock
 
 ## TypeScript code
 
-If the project has scripts, programs or tests in TypeScript, import `typescript.just`, and add its recipes to the shared ones:
+If the project has TypeScript code outside of web pages, import `docs/standards/just/typescript.just` in the same way. Add `check-ts` to `check` and `check-merge`, and `fmt-ts` to `fmt`.
 
-```just
-import 'docs/standards/just/typescript.just'
+Install [Deno](https://docs.deno.com/runtime/) 2.9 or later on each computer and in CI. On Windows, run `winget install DenoLand.Deno`. Both recipes need the `deno.json` that the [TypeScript standard](../typescript/README.md#3-format-lint-and-check-with-deno) shows, and at least one TypeScript file.
 
-# Runs every check.
-check: check-ts check-rust
-
-# Formats the code.
-fmt: fmt-rust fmt-ts
-
-# Checks a finished branch again once it holds the newer default branch.
-check-merge: check-ts fmt-check clippy
-```
-
-| Recipe | What it does |
-| --- | --- |
-| `check-ts` | Checks the formatting, the lint rules, the types and the lock file with Deno |
-| `fmt-ts` | Formats the code |
-
-Install [Deno](https://docs.deno.com/runtime/) 2.9 or later on each computer and in CI. On Windows, run `winget install DenoLand.Deno`. Deno contains all the tools, so the recipes install nothing.
-
-The recipes read a `deno.json` or `deno.jsonc` at the project's root, and fail without one. Both recipes also fail if the project has no TypeScript file yet. The [TypeScript standard](../typescript/README.md#3-format-lint-and-check-with-deno) shows what to write in it.
-
-`typescript.just` does not contain any `set` line. If the project does not import `rust.just`, add a `windows-shell` setting to its `justfile`.
+If the project does not import `rust.just`, add a `windows-shell` setting to its `justfile`.
 
 ## Adapt them
 
