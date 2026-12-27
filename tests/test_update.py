@@ -400,6 +400,11 @@ class UpdateTest(RepoTest):
         paths = ("migrations/0001_users.sql", "crates/app/migrations/2_titles.up.sql")
         self.commit(self.folder, dict.fromkeys(paths, ""))
         self.assertIn('migrations := "crates/app/migrations migrations"', self.update("--check"))
+        self.assertIn('  sqlx-migrations = "<reason>"', self.update("--check"))
+        self.commit(self.folder, {DECLINED: 'sqlx-migrations = "x"\n'})
+        self.assertNotIn("migrations", self.update("--check"))
+
+        self.git(self.folder, "rm", "-q", DECLINED)
         self.commit(self.folder, {"justfile": 'migrations := "migrations"\n'})
         self.assertNotIn("migrations", self.update())
 
