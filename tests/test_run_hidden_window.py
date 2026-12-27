@@ -58,10 +58,10 @@ class RunHiddenWindowTest(RepoTest):
         self.env.pop("SHOW_WINDOW", None)
 
     def launch(self, *command: str, fails: bool | None = False) -> str:
-        return self.run_in(self.temp, PYTHON, SCRIPT, *command, fails=fails)
+        return self.run_in(self.temp, *self.command(SCRIPT), *command, fails=fails)
 
     def code_of(self, code: int) -> int:
-        command = [PYTHON, SCRIPT, PYTHON, "-c", f"import os; os._exit({code})"]
+        command = [*self.command(SCRIPT), PYTHON, "-c", f"import os; os._exit({code})"]
         return subprocess.run(command, check=False, env=self.env, timeout=60).returncode
 
     def assert_ends(self, launcher: list[str], *, port: socket.socket, kill: bool) -> None:
@@ -117,20 +117,20 @@ class RunHiddenWindowTest(RepoTest):
     def test_the_command_ends_with_the_launcher(self) -> None:
         port = self.listen()
         stay = self.stay(port)
-        self.assert_ends([PYTHON, SCRIPT, PYTHON, *stay], port=port, kill=True)
+        self.assert_ends([*self.command(SCRIPT), PYTHON, *stay], port=port, kill=True)
 
     @on_windows
     def test_the_command_ends_with_the_program_that_started_the_launcher(self) -> None:
         port = self.listen()
         stay = self.stay(port)
         parent = [PYTHON, "-c", RUN]
-        self.assert_ends([*parent, PYTHON, SCRIPT, PYTHON, *stay], port=port, kill=True)
+        self.assert_ends([*parent, *self.command(SCRIPT), PYTHON, *stay], port=port, kill=True)
 
     @on_windows
     def test_what_the_command_leaves_ends_with_it(self) -> None:
         port = self.listen()
         stay = self.stay(port)
-        self.assert_ends([PYTHON, SCRIPT, PYTHON, "-c", LEAVE, *stay], port=port, kill=False)
+        self.assert_ends([*self.command(SCRIPT), PYTHON, "-c", LEAVE, *stay], port=port, kill=False)
 
     @on_windows
     def test_ctrl_c_ends_a_command_after_it_had_time_to_clean_up(self) -> None:
@@ -144,7 +144,7 @@ class RunHiddenWindowTest(RepoTest):
         assert sys.platform == "win32"
         press = str(PROGRAMS / "press_ctrl_c.py")
         with subprocess.Popen(
-            [PYTHON, press, PYTHON, SCRIPT, PYTHON, *stay],
+            [PYTHON, press, *self.command(SCRIPT), PYTHON, *stay],
             env=self.env,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
@@ -225,7 +225,7 @@ class RunHiddenWindowTest(RepoTest):
         leave = "import subprocess, sys; subprocess.Popen(sys.argv[1:])"
         sleep = [PYTHON, "-c", "import time; time.sleep(60)"]
         # The first ends too, because Windows keeps a process while its parent has a handle to it.
-        command = [*[PYTHON, "-c", leave] * 2, PYTHON, SCRIPT, *sleep]
+        command = [*[PYTHON, "-c", leave] * 2, *self.command(SCRIPT), *sleep]
         # The programs share the output, so this waits for all of them.
         subprocess.run(command, check=True, env=self.env, capture_output=True, timeout=SECONDS)
 
@@ -237,6 +237,7 @@ class RunHiddenWindowTest(RepoTest):
         port = self.listen()
         self.assert_ends([*launcher, PYTHON, *self.stay(port)], port=port, kill=True)
 
+    @unittest.skipUnless(sys.platform == "win32", "Deno replaces what is not text elsewhere")
     def test_a_name_that_is_not_text_is_printed(self) -> None:
         said = self.launch("no-\udcff", fails=True)
         self.assertEqual(said, r"run_hidden_window: cannot find no-\udcff")
@@ -246,6 +247,6 @@ class RunHiddenWindowTest(RepoTest):
         self.env["SHOW_WINDOW"] = "1"
         code = "import os; os.kill(os.getpid(), 11)"
         done = subprocess.run(
-            [PYTHON, SCRIPT, PYTHON, "-c", code], check=False, env=self.env, timeout=SECONDS
+            [*self.command(SCRIPT), PYTHON, "-c", code], check=False, env=self.env, timeout=SECONDS
         )
         self.assertEqual(done.returncode, 128 + 11)
