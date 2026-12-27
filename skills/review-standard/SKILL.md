@@ -75,8 +75,8 @@ recommendations, so report them as such.
 `scope.py`, in the folder of the `review` skill next to this one, lists the files to
 review, the command that shows their changes, and the crates that contain them. Run it
 with `python3` (or `python`, depending on your system) and the target. Omit the target
-to review the current branch. This skill only needs the files
-listed under "What to review".
+to review the current branch. This skill only needs the files listed under "What to
+review".
 
 A fuzz crate (`<crate>/fuzz/`) is outside the workspace, so check that one of the
 project's recipes lints it.

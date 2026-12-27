@@ -39,9 +39,8 @@ The project needs a `deno.json` or a `deno.jsonc` at its root:
 }
 ```
 
-- Under `exclude`, list the folders that Deno must skip: build folders, folders that contain other worktrees, and the code of web pages, here `web`. Deno does not skip the files that git ignores.
+- Under `exclude`, list the folders that Deno must skip: build folders, folders that contain other worktrees, and the code of web pages, here `web`. `deno check` and `deno test` do not skip the files that git ignores, and `deno lint` also checks `.js` files.
 - Keep `include` under `fmt`. Without it, Deno also formats Markdown, JSON, HTML and CSS files.
-
 - Keep the recommended lint rules, which are the default. If a rule does not fit the project, exclude it in this file, with a comment that gives the reason. Name the file `deno.jsonc` then, because other tools can refuse a comment in a `.json` file.
 - To ignore a rule in one place, name it and give the reason: `// deno-lint-ignore no-explicit-any -- <reason>`.
 - `deno fmt --check` fails if a file has Windows line endings. Add `* text=auto eol=lf` to `.gitattributes`, so that git does not create them.
