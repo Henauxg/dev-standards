@@ -249,7 +249,7 @@ def sqlfluff(start: Path) -> Path:
 
 
 def format_new(new: tuple[str, ...], start: Path, dialect: str, *, check: bool) -> None:
-    """Formats these migrations. With `check`, it only fails if one is not formatted."""
+    """Formats these migrations. With `check`, it changes nothing, and fails if one needs it."""
     if not new:
         return
     settings = ("--config", str(HERE / "sqlfluff.cfg"), "--ignore-local-config")
@@ -279,12 +279,14 @@ def needs_unchanged(broken: Mapping[str, str], main: str) -> None:
         lines = "\n".join(f"  {path} was {what}" for path, what in sorted(broken.items()))
         raise MigrationError(
             f"{main} already has these migrations, so they must not change:\n{lines}\n"
-            "If a database already has one of them, sqlx can stop the program when it starts. "
-            "If only one file was renamed or moved, move it back. Use `git mv` if git already "
-            "tracks the new name. If a file was changed or deleted, restore it with "
-            f"`git restore --source={main} -- <file>`. If you moved the whole folder, then move "
-            "the restored file into the new folder, over the changed one. Write a new migration "
-            "for your change."
+            "If a database already has one of them, sqlx can stop the program when it starts.\n"
+            "- If you renamed or moved single files, move them back. Use `git mv` if git already "
+            "tracks the new name.\n"
+            "- If you changed or deleted a file, restore it with "
+            f"`git restore --source={main} -- <file>`.\n"
+            "- If you moved the whole folder, give only the new folder in `migrations` in the "
+            "justfile. Move each file that you restore into the new folder.\n"
+            "Write a new migration for your change."
         )
 
 
