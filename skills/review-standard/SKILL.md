@@ -1,14 +1,14 @@
 ---
 name: review-standard
-description: Review Rust and Python code against their coding standards (the project's copies, or those that come with this skill), for a pull request, a branch, the working tree or a path. With the `fix` argument, fix what does not comply, in passes, until the code complies. Use when asked to review Rust or Python changes against the standard, check compliance, or make code compliant.
+description: Review Rust, Python, JavaScript and TypeScript code against their coding standards (the project's copies, or those that come with this skill), for a pull request, a branch, the working tree or a path. With the `fix` argument, fix what does not comply, in passes, until the code complies. Use when asked to review Rust, Python, JavaScript or TypeScript changes against the standard, check compliance, or make code compliant.
 license: MIT, in LICENSE.txt
 ---
 
 # Review code against the coding standard
 
-This skill checks that Rust and Python code follows its coding standard. With `fix`,
-it also corrects the code. It does not check whether the code works. Use `/review`
-for that.
+This skill checks that Rust, Python, JavaScript and TypeScript code follows its coding
+standard. With `fix`, it also corrects the code. It does not check whether the code
+works. Use `/review` for that.
 
 ## Where to find the standard
 
@@ -24,6 +24,10 @@ The Python standard is the `python/` folder next to the Rust one. It contains
 `README.md`, `ruff.toml`, `ty.toml` and the files that install both tools. Read and
 apply only the standards for the languages under review. The "Python code" section below
 describes the differences for Python.
+
+The JavaScript standard is `README.md` in the `javascript/` folder next to them. It also
+applies to TypeScript. The section "JavaScript and TypeScript code" below describes the
+differences.
 
 ## Arguments
 
@@ -44,6 +48,8 @@ describes the differences for Python.
   crate.
 - Python code: `.py` files, except the files copied from dev-standards, which the
   Python standard's `ruff.toml` excludes by name.
+- JavaScript and TypeScript code: the scripts, programs and tests. Leave out the code
+  that runs in a web page or in the web view of an app.
 - When you review changes, judge only the changed lines and the items they belong to.
   Use the surrounding code as context, but do not report violations in it. When you
   review a path, judge all of its code.
@@ -139,6 +145,20 @@ Follow the same steps, with these differences:
 - **Ask for a decision** before you change the format of a file that the code saves, or
   the output or arguments of a script.
 
+## JavaScript and TypeScript code
+
+Follow the same steps, with these differences:
+
+- **The standard** is a single page, where each numbered section is one rule. Cite a
+  rule as `javascript/README.md, "6. Start other programs without a shell"`.
+- **The tools:** run `just check-js` if the project has it. Otherwise, run
+  `deno fmt --check`, `deno lint` and `deno check` on the files under review.
+- **When you read the code**, start with what the tools cannot detect: commands that run
+  Node, permissions that are wider than needed, `--allow-all` without a reason, new
+  packages, and `shell: true`.
+- **After a fix**, format with `just fmt-js` or `deno fmt`, and run the tests of the code
+  that you changed.
+
 ## 5. Report
 
 Write one entry per finding, grouped by file:
@@ -196,4 +216,5 @@ At the end, ask the user about each one, and give your recommendation.
 - the passes you ran and the fixes made in each one (file and line, rule);
 - what remains, and why;
 - the commands you ran and their results: formatting, Clippy, `cargo check`,
-  `cargo test`, and for Python `ruff`, `ty` and the tests.
+  `cargo test`, and for Python `ruff`, `ty` and the tests, and for JavaScript and
+  TypeScript `just check-js` and the tests.
