@@ -488,10 +488,10 @@ test("TypeScript code is checked beside Rust code", async (project) => {
   assert.equal(await project.git("status", "--porcelain"), "M tool.ts");
 });
 
-test("a project's own settings can turn off a lint rule", async (project) => {
+test("a project's own settings can turn lint rules off and on", async (project) => {
   const settings = {
     ...JSON.parse(denoSettings(COMPILER_OPTIONS)),
-    lint: { rules: { exclude: ["eqeqeq"] } },
+    lint: { rules: { exclude: ["eqeqeq"], include: ["no-console"] } },
   };
   await project.commit({
     "justfile": TYPESCRIPT_IMPORT + IMPORT,
@@ -499,6 +499,8 @@ test("a project's own settings can turn off a lint rule", async (project) => {
     "tool.ts": "export const isOne = (count: number): boolean => count == 1;\n",
   });
   await project.just("check-ts");
+  await project.write({ "tool.ts": "console.log(1);\n" });
+  assertIncludes(await project.refused("check-ts"), "no-console");
 });
 
 test("the settings need each compiler option of the TypeScript standard", async (project) => {
@@ -509,10 +511,29 @@ test("the settings need each compiler option of the TypeScript standard", async 
     assertIncludes(await project.refused("check-ts"), `deno.json needs "${option}": true`);
   }
 
+  await project.write({ "deno.json": denoSettings({ ...COMPILER_OPTIONS, strict: false }) });
+  assertIncludes(await project.refused("check-ts"), 'deno.json must not turn off "strict"');
+
   // Deno also reads settings with comments, under another name.
   await Deno.remove(join(project.folder, "deno.json"));
   await project.write({ "deno.jsonc": `// ours\n${denoSettings(COMPILER_OPTIONS)}` });
   await project.just("check-ts");
+});
+
+test("the compiler options are those at the project's root", async (project) => {
+  await project.commit({
+    "justfile": TYPESCRIPT_IMPORT + IMPORT,
+    "deno.json": denoSettings(COMPILER_OPTIONS),
+    "docs/deno.json": "{}\n",
+    "tool.ts": "export {};\n",
+  });
+  // PowerShell and sh do not write an apostrophe between quotes in the same way.
+  const folder = join(project.temp.path, "o'project");
+  await Deno.rename(project.folder, folder);
+  await project.temp.run(folder, "just", "check-ts");
+
+  await write(folder, { "deno.json": "{}\n", "docs/deno.json": denoSettings(COMPILER_OPTIONS) });
+  assertIncludes(await project.temp.fails(folder, "just", "check-ts"), "deno.json needs");
 });
 
 test("Deno knows each lint rule of the TypeScript standard", async (project) => {
