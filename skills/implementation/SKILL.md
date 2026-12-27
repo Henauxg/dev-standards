@@ -273,8 +273,10 @@ branch changes in the meantime, it starts again.
   keep that folder outside all of them.
 - If the worktree has submodules, the script keeps it when the worktree or one of its
   submodules has uncommitted files, or when a submodule has commits or stashes that are
-  not on its remote. It then prints what it found. Push or delete that work, then remove
-  the worktree with `git worktree remove --force` and delete the branch.
+  not on its remote. If git cannot read the remote, the script keeps the worktree when
+  such commits may exist. It then prints what it found. Push that work, or ask the user
+  whether to delete it. Then remove the worktree with `git worktree remove --force`, and
+  delete the branch.
 
 If the plan has a pull request, merge it in the same way instead of using GitHub's
 button or `gh pr merge`. Then close the pull request with a comment that gives the

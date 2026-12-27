@@ -8,7 +8,7 @@ It stops before it changes anything when the branch is not ready: uncommitted fi
 default branch it lacks, or a step that `/implementation-status` does not show as done
 (`--unfinished` merges all the same). The push comes first: refused, it leaves everything as it was.
 
-If the worktree has submodules, it stays when it or a submodule holds work that is nowhere else.
+If the worktree has submodules, it stays when its removal could lose work in it or in a submodule.
 
 The message is the branch's own when it has a single commit. With several, give one with `-F`.
 """
