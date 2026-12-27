@@ -204,7 +204,7 @@ def moved_from(added: list[str], now: Files, gone: Files, base: Files) -> Mappin
         return gone[old] == now[path]
 
     def in_common(old: str, path: str) -> int:
-        return len(files_beside(old, gone) & files_beside(path, now))
+        return len(files_beside(old, gone).items() & files_beside(path, now).items())
 
     moved: dict[str, str] = {}
     # Two folders can have the same file, so each file has one match, the surest first.
@@ -220,29 +220,29 @@ def moved_from(added: list[str], now: Files, gone: Files, base: Files) -> Mappin
     return moved
 
 
-def files_beside(path: str, files: Files) -> frozenset[tuple[str, Blob]]:
-    """The names and contents of the files in the same folder, with the file itself."""
+def files_beside(path: str, files: Files) -> Files:
+    """The files in the same folder, by their name, with the file itself."""
     folder = folder_of(path)
-    return frozenset(
-        (PurePosixPath(one).name, blob) for one, blob in files.items() if folder_of(one) == folder
-    )
+    return {
+        PurePosixPath(one).name: blob for one, blob in files.items() if folder_of(one) == folder
+    }
 
 
 def has_same_name(one: str, other: str) -> bool:
     return PurePosixPath(one).name == PurePosixPath(other).name
 
 
-def sqlfluff(start: Path) -> str:
+def sqlfluff(start: Path) -> Path:
     """The path of the pinned sqlfluff, installed for this checkout."""
     if given := os.environ.get("SQL_TOOLS", ""):
-        return str(start / given / "sqlfluff")
+        return start / given / "sqlfluff"
     # Windows cannot use an environment that WSL made in the same checkout.
     place = start / ".sql-tools" / platform.system().lower()
     sync = ("uv", "sync", "-q", "--frozen", "--project", str(HERE))
     done = run(*sync, env={"UV_PROJECT_ENVIRONMENT": str(place)}, timeout=INSTALL_SECONDS)
     if done.code != 0:
         raise MigrationError(f"uv cannot install sqlfluff:\n{done.errors.strip()}")
-    return str(place / ("Scripts" if os.name == "nt" else "bin") / "sqlfluff")
+    return place / ("Scripts" if os.name == "nt" else "bin") / "sqlfluff"
 
 
 def format_new(new: tuple[str, ...], start: Path, dialect: str, *, check: bool) -> None:
@@ -251,12 +251,17 @@ def format_new(new: tuple[str, ...], start: Path, dialect: str, *, check: bool) 
         return
     settings = ("--config", str(HERE / "sqlfluff.cfg"), "--ignore-local-config")
     output = ("--disregard-sqlfluffignores", "--disable-progress-bar", "--nocolor")
-    command = (sqlfluff(start), "lint" if check else "fix", *settings, *output)
+    command = (str(sqlfluff(start)), "lint" if check else "fix", *settings, *output)
     env = {"PYTHONUTF8": "1"}
     done = run(*command, "--dialect", dialect, *new, env=env, timeout=FORMAT_SECONDS)
     if done.code == 0:
         return
     said = (done.output + done.errors).strip()
+    if "unparsable" in said:
+        said += (
+            "\nIf sqlfluff cannot read a valid statement, add the line `-- noqa: disable=all` at "
+            "the top of the file, or below `-- no-transaction`."
+        )
     if check and done.code == FOUND:
         raise MigrationError(f"{said}\nRun `just fmt` to format these migrations.")
     raise MigrationError(f"{said}\nsqlfluff cannot format every migration.")
@@ -272,15 +277,15 @@ def needs_unchanged(broken: Mapping[str, str], main: str) -> None:
         )
 
 
-def in_repository(folder: str, prefix: str) -> str:
+def in_repository(folder: Path, prefix: str) -> str:
     """The folder's path from the root of the repository, as git writes it."""
-    path = posixpath.normpath(posixpath.join(prefix, Path(folder).as_posix()))
+    path = posixpath.normpath(posixpath.join(prefix, folder.as_posix()))
     if path.startswith("../") or path == ".." or Path(path).is_absolute():
         raise MigrationError(f"the folder {folder} is not in this repository")
     return path
 
 
-def work(given: list[str], dialect: str, *, check: bool) -> None:
+def work(given: list[Path], dialect: str, *, check: bool) -> None:
     start = Path.cwd()
     prefix = git("rev-parse", "--show-prefix").strip()
     folders = tuple(in_repository(folder, prefix) for folder in given)
@@ -304,7 +309,7 @@ def main() -> int:
         if isinstance(stream, io.TextIOWrapper):
             stream.reconfigure(encoding="utf-8")
     parser = argparse.ArgumentParser(description="Formats and checks the sqlx migrations.")
-    parser.add_argument("folders", nargs="+", metavar="folder")
+    parser.add_argument("folders", nargs="+", type=Path, metavar="folder")
     parser.add_argument("--dialect", default="sqlite", help="the database, as sqlfluff names it")
     parser.add_argument("--check", action="store_true", help="change nothing, and fail instead")
     args = parser.parse_args()

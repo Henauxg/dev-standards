@@ -117,7 +117,9 @@ def record(branch: Branch, commit: Commit) -> list[str]:
 def remove_worktree(folder: Path) -> None:
     submodules = submodules_of(folder)
     if submodules is not None and (work := work_in(folder, submodules)):
-        raise Stop(f"the worktree {folder} has work that is nowhere else:\n" + "\n".join(work))
+        raise Stop(
+            f"the worktree {folder} stays, because its removal could lose work:\n" + "\n".join(work)
+        )
     # With `--force`, git deletes uncommitted files too.
     force = [] if submodules is None else ["--force"]
     need("git", "worktree", "remove", *force, str(folder), seconds=REMOVE_SECONDS)

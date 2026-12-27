@@ -14,7 +14,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "shared"))
 
 from commands import (  # ruff: ignore[module-import-not-at-top-of-file] the path is set above
-    ask,
+    Commit,
+    Stop,
     need,
 )
 
@@ -31,6 +32,15 @@ class Submodules:
     folders: tuple[Path, ...]
     # The name of each repository. It can remain after its folder is gone.
     repositories: Mapping[Path, str]
+
+
+@dataclass(frozen=True)
+class LocalCommits:
+    """Each commit as its short hash and its subject."""
+
+    commits: tuple[str, ...]
+    # False if git cannot read a remote, which may have some of them.
+    is_certain: bool
 
 
 def submodules_of(worktree: Path) -> Submodules | None:
@@ -80,10 +90,15 @@ def work_in(worktree: Path, submodules: Submodules) -> list[str]:
             name = "the worktree" if folder == worktree else folder.relative_to(worktree).as_posix()
             work.append(f"{name} has uncommitted files:\n{files}")
     for repository, name in submodules.repositories.items():
-        if commits := local_commits(repository):
-            shown = "\n".join(commits[:SHOWN])
-            more = f"\nand {len(commits) - SHOWN} more" if len(commits) > SHOWN else ""
-            work.append(f"{name} has commits that its remote does not have:\n{shown}{more}")
+        found = local_commits(repository)
+        if found.commits:
+            shown = "\n".join(found.commits[:SHOWN])
+            hidden = len(found.commits) - SHOWN
+            more = f"\nand {hidden} more" if hidden > 0 else ""
+            what = "its remote does not have" if found.is_certain else "its remote may not have"
+            work.append(f"{name} has commits that {what}:\n{shown}{more}")
+            if not found.is_certain:
+                work.append(f"git cannot read the remote of {name} to check them")
     return work
 
 
@@ -93,23 +108,29 @@ def in_repository(repository: Path, *args: str, stdin: str | None = None) -> str
     return need("git", *place, *args, cwd=repository, stdin=stdin)
 
 
-def local_commits(repository: Path) -> list[str]:
+def local_commits(repository: Path) -> LocalCommits:
     """The commits that only this repository has, as far as its remotes show, with the stashes."""
     shallow = repository / "shallow"
     # A shallow clone ends at commits that come from the remote.
-    fetched = shallow.read_text(encoding="utf-8").split() if shallow.exists() else []
-    if commits := commits_without(repository, fetched):
+    lines = shallow.read_text(encoding="utf-8").split() if shallow.exists() else []
+    fetched = [Commit(line) for line in lines]
+    commits, is_certain = commits_without(repository, fetched), True
+    if commits:
         # A tag's commit can be on no branch. Only the remote says which tags it has.
         for remote in in_repository(repository, "remote").splitlines():
-            listed = ask("git", f"--git-dir={repository}", "ls-remote", remote, cwd=repository)
-            fetched += [line.split()[0] for line in (listed or "").splitlines()]
+            try:
+                listed = in_repository(repository, "ls-remote", remote)
+            except Stop:
+                is_certain = False
+            else:
+                fetched += [Commit(line.split()[0]) for line in listed.splitlines()]
         commits = commits_without(repository, fetched)
-    return commits
+    return LocalCommits(commits, is_certain=is_certain)
 
 
-def commits_without(repository: Path, fetched: list[str]) -> list[str]:
+def commits_without(repository: Path, fetched: list[Commit]) -> tuple[str, ...]:
     # `git submodule update` leaves a commit that is on no branch to the reflog.
     refs = ("--all", "--reflog", "--not", "--remotes")
     known = "".join(f"^{commit}\n" for commit in fetched)
     command = ("log", "--topo-order", "--format=%h %s", "--ignore-missing", *refs, "--stdin")
-    return in_repository(repository, *command, stdin=known).splitlines()
+    return tuple(in_repository(repository, *command, stdin=known).splitlines())

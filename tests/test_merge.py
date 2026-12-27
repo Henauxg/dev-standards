@@ -186,7 +186,7 @@ class MergeTest(RepoTest):
     def assert_kept(self, *reasons: str) -> str:
         said = self.merge()
         self.assertIn("and pushed it", said)
-        for reason in ("has work that is nowhere else", *reasons):
+        for reason in ("stays, because its removal could lose work", *reasons):
             self.assertIn(reason, said)
         self.assertTrue((self.work / "libs/outer/text").exists())
         self.assertIn("feat/x", self.git(self.main, "branch"))
@@ -280,6 +280,16 @@ class MergeTest(RepoTest):
         text.write_text("Better code\n", encoding="utf-8")
 
         self.assertIn("Removed the branch and its worktree", self.merge("-F", str(text)))
+
+    def test_a_remote_that_git_cannot_read_leaves_a_doubt(self) -> None:
+        outer = self.with_submodules()
+        self.git(outer, "checkout", "-q", "--detach")
+        self.commit(outer, {"text": "two\n"}, "Mine")
+        self.git(self.work, "submodule", "update", "-q")
+        self.git(outer, "remote", "set-url", "origin", str(self.temp / "gone"))
+
+        said = self.assert_kept("libs/outer has commits that its remote may not have:\n")
+        self.assertIn("git cannot read the remote of libs/outer", said)
 
     def test_a_shallow_submodule_does_not_keep_the_worktree(self) -> None:
         outer = self.with_submodules()

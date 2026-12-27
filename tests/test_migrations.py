@@ -323,7 +323,9 @@ class SqlfluffTest(RepoTest):
     def test_a_statement_that_sqlfluff_cannot_read_can_be_left_out(self) -> None:
         text = "SELEC  wat FROM;\n"
         for args in ((), ("--check",)):
-            self.assertIn("unparsable", self.run_on(text, *args, fails=None))
+            said = self.run_on(text, *args, fails=None)
+            self.assertIn("unparsable", said)
+            self.assertIn("add the line `-- noqa: disable=all`", said)
             self.run_on(f"-- noqa: disable=all\n{text}", *args)
 
     def test_the_users_own_settings_are_not_read(self) -> None:
