@@ -103,7 +103,7 @@ and other people do not need it. If it is not used, the recipes that compile pri
 line that says so.
 
 - To install it, run `winget install Mozilla.sccache` on Windows, or
-  `cargo install sccache --locked`. Use version 0.22 or later. An older version compiles
+  `cargo install sccache --locked`. Use version 0.23 or later. An older version compiles
   many libraries again in each worktree.
 - To turn it off, set the environment variable `RUSTC_WRAPPER` to an empty value. To use
   another program in place of `sccache`, set `RUSTC_WRAPPER` to its name. The recipes
@@ -115,6 +115,15 @@ line that says so.
 - On Windows, it can cache macro crates only if the project sets its linker, as
   `cargo_config.toml` does. Otherwise, Cargo compiles the macro crates again in each
   worktree, and many libraries that use them.
+- In rare cases, a library from the cache contains a path or a file of the worktree that
+  compiled it first. This happens if the library stores a path in `target`, if a build
+  script or `.cargo/config.toml` gives it a path of the project, or if its macros read
+  files or paths themselves.
+  - For a crate of the project, add the line `const _: &str = env!("CARGO_MANIFEST_DIR");`
+    to its code. Each worktree then compiles it.
+  - For a library that you cannot change, add
+    `export SCCACHE_BASEDIRS_GIT_ROOT := "false"` to the `justfile`. Each worktree then
+    compiles many libraries again.
 
 ## Optimize less for the tests
 
@@ -176,9 +185,9 @@ In a large workspace, the shared settings and the helper crate together can halv
 time of a full build and the size of `target`. After a full build, a build of one crate
 takes seconds instead of minutes, because Cargo reuses the libraries.
 
-With `sccache`, a new worktree compiles almost none of its libraries. How much time this
-saves depends on the project, because `sccache` does not speed up linking or the crates of
-the project itself. The first build that fills the cache is slower than a build without
+With `sccache`, a new worktree takes most of its Rust libraries from the cache. How much
+time this saves depends on the project, because `sccache` does not speed up linking, the
+crates of the project itself, or some C and C++ libraries. The first build that fills the cache is slower than a build without
 `sccache`.
 
 The helper crate can make a program slightly larger, because the program gets features
