@@ -5,8 +5,8 @@
  * repository of each submodule is deleted with the worktree, because it is in the worktree's own
  * folder under `.git/worktrees`.
  *
- * It also finds the copies of dev-standards that were edited or that are of another version, in any
- * worktree where git ignores them, because `git status` does not show those.
+ * It also finds the copies of dev-standards that were edited, that are missing or that are of another
+ * version, in any worktree where git ignores them, because `git status` does not show those.
  */
 
 import { join } from "node:path";
@@ -120,7 +120,8 @@ export async function workIn(worktree: string, submodules: Submodules): Promise<
     const files = await need(["git", "status", "--porcelain", ...options], { cwd: path });
     if (files !== "") work.push(`${name} has uncommitted files:\n${files}`);
   }
-  const edited = await editedCopies(worktree);
+  const manifest = await areCommitted(worktree) ? null : readManifest(worktree);
+  const edited = manifest === null ? [] : await editedCopies(worktree, manifest);
   if (edited.length > 0) {
     work.push(
       `these copies of dev-standards were edited, and git ignores them:\n${edited.join("\n")}`,
@@ -140,13 +141,15 @@ export async function workIn(worktree: string, submodules: Submodules): Promise<
 
 /** What `update.ts` installed. */
 interface Manifest {
-  readonly commit: string;
+  readonly commit: Commit;
   /** The blob of each file. */
   readonly blobs: ReadonlyMap<string, string>;
 }
 
-/** Throws a `Stop` if the manifest cannot be read. */
-function readManifest(manifest: string): Manifest {
+/** What was installed, or `null` for nothing. Throws a `Stop` if the manifest cannot be read. */
+function readManifest(worktree: string): Manifest | null {
+  const manifest = join(worktree, MANIFEST);
+  if (statOf(manifest) === null) return null;
   const text = decode(Deno.readFileSync(manifest));
   let about: unknown;
   try {
@@ -166,42 +169,49 @@ function readManifest(manifest: string): Manifest {
     }
     blobs.set(path, blob);
   }
-  return { commit: about.commit, blobs };
+  return { commit: about.commit as Commit, blobs };
 }
 
 /**
- * Why a check in this worktree may not have used the standards that its commit records, or `null` if
- * it did. Git ignores the copies, so `git status` does not show it.
+ * Why a check in this worktree may not use the standards that its commit records, or `null` if it
+ * does. Git ignores the copies that come from the submodule, so `git status` does not show it.
  */
 export async function wrongCopies(worktree: string): Promise<string | null> {
-  const manifest = await ignoredManifest(worktree);
-  if (manifest === null) return null;
-  const edited = await editedCopies(worktree);
-  if (edited.length > 0) {
-    return "these copies of dev-standards were edited, and git ignores them. Delete them, then run " +
-      `\`just install-dev-standards\`:\n${edited.join("\n")}`;
-  }
   const recorded = await need(["git", "ls-files", "-s", "--", STANDARDS], { cwd: worktree });
   const [mode, commit] = recorded.split(" ");
-  if (mode !== SUBMODULE_MODE || commit === manifest.commit) return null;
-  return "the copies of dev-standards are of another version than the submodule that the project " +
-    "records. Run `git submodule update --init dev-standards`, then `just install-dev-standards`";
+  if (mode !== SUBMODULE_MODE || await areCommitted(worktree)) return null;
+  const install = "Run `git submodule update --init dev-standards`, then " +
+    "`just install-dev-standards`";
+  const manifest = readManifest(worktree);
+  if (manifest === null) return `the copies of dev-standards are not installed. ${install}`;
+  const edited = await editedCopies(worktree, manifest);
+  if (edited.length > 0) {
+    return "these copies of dev-standards were edited, and git ignores them. If the change is " +
+      "needed, make it in dev-standards first. Then delete these files and run " +
+      `\`just install-dev-standards\`:\n${edited.join("\n")}`;
+  }
+  if (commit !== manifest.commit) {
+    return "the copies of dev-standards are not of the version that the project records for the " +
+      `submodule. ${install}`;
+  }
+  const missing = [...manifest.blobs.keys()].filter((path) => !isThere(worktree, path));
+  return missing.length === 0
+    ? null
+    : `these copies of dev-standards are missing. ${install}:\n${missing.join("\n")}`;
 }
 
-/** What was installed, or `null` without copies that git ignores: `git status` covers the others. */
-async function ignoredManifest(worktree: string): Promise<Manifest | null> {
-  const manifest = join(worktree, MANIFEST);
-  if (statOf(manifest) === null) return null;
-  const tracked = await need(["git", "ls-files", "--", MANIFEST], { cwd: worktree });
-  return tracked === "" ? readManifest(manifest) : null;
+/** Whether git tracks the copies. `git status` then shows what is wrong with them. */
+async function areCommitted(worktree: string): Promise<boolean> {
+  return await need(["git", "ls-files", "--", MANIFEST], { cwd: worktree }) !== "";
 }
 
-/** The copies of dev-standards that differ from the installed version, where git ignores them. */
-async function editedCopies(worktree: string): Promise<string[]> {
-  const manifest = await ignoredManifest(worktree);
-  if (manifest === null) return [];
-  const { blobs } = manifest;
-  const present = [...blobs.keys()].filter((path) => statOf(join(worktree, path)) !== null);
+function isThere(worktree: string, path: string): boolean {
+  return statOf(join(worktree, path)) !== null;
+}
+
+/** The copies that differ from the installed version. It leaves out those that are missing. */
+async function editedCopies(worktree: string, { blobs }: Manifest): Promise<string[]> {
+  const present = [...blobs.keys()].filter((path) => isThere(worktree, path));
   if (present.length === 0) return [];
   const stdin = present.map((path) => `${path}\n`).join("");
   const hash = ["git", "hash-object", "--stdin-paths"] as const;

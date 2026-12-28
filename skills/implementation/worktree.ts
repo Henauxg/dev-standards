@@ -158,7 +158,8 @@ async function conflictsIn(folder: string, main: string, branch: Branch): Promis
   if (files === "") return null;
   const unmerged = await need(["git", "ls-files", "-u"], { cwd: folder });
   const hint = /^160000 /m.test(unmerged)
-    ? " If a submodule conflicts, check out the commit that you want to keep in its folder, then run `git add`."
+    ? " If a submodule conflicts, check out the commit that you want to keep in its folder, then " +
+      "run `git add`."
     : "";
   return `${main} conflicts with ${branch}, and the merge is open. Resolve these files in ` +
     `${

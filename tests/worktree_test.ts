@@ -219,6 +219,7 @@ test("no result is recorded with other copies than the project's", async (projec
   await write(folder, { [SKILL]: "mine\n" });
   assertIncludes(await project.fails(folder, ...run), `were edited`);
   await Deno.remove(join(folder, SKILL));
+  assertIncludes(await project.fails(folder, ...run), "are missing");
   await project.run(folder, ...project.script(SCRIPT, "update", "feat/hex/grids"));
   // The folder that the command starts in does not matter.
   await project.run(join(folder, "docs"), ...run);
@@ -227,17 +228,18 @@ test("no result is recorded with other copies than the project's", async (projec
   await project.commit(join(project.path, "source"), { "skills/a/SKILL.md": "newer\n" });
   await project.git(join(folder, "dev-standards"), "pull", "-q", "origin", "main");
   await project.commit(folder, {}, "Newer standards");
-  assertIncludes(await project.fails(folder, ...run), "another version");
-  await project.run(
-    folder,
-    Deno.execPath(),
-    "run",
-    "-A",
-    "--no-config",
-    "dev-standards/standards/update.ts",
-    "--install",
-  );
+  assertIncludes(await project.fails(folder, ...run), "not of the version");
+  // Nobody should commit the submodule at its old commit.
+  await project.git(join(folder, "dev-standards"), "checkout", "-q", "HEAD~1");
+  assertIncludes(await project.fails(folder, ...run), "not of the version");
+  await project.git(folder, "submodule", "update", "-q");
+  const update = join(folder, "dev-standards/standards/update.ts");
+  await project.run(folder, Deno.execPath(), "run", "-A", "--no-config", update, "--install");
   await project.run(folder, ...run);
+
+  const plain = join(project.path, "plain");
+  await project.git(project.main, "worktree", "add", "-q", "-b", "feat/plain", plain);
+  assertIncludes(await project.fails(plain, ...run), "not installed");
 });
 
 test("a merge by hand keeps the new standards", async (project, folder) => {
