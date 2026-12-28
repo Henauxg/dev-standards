@@ -91,14 +91,7 @@ worktree.ts add <branch>
 The script starts from `origin`, because the local default branch may be out of date. It
 creates the worktree in `../<project>-<topic>`, and downloads the submodules, which git
 leaves empty. If dev-standards is one of them, it also installs the standards and the skills.
-It stops if the branch exists. For an existing branch, run
-`git worktree add <folder> <branch>`. If the project has submodules, then run
-`git submodule update --init --recursive` in the worktree. If dev-standards is one of them,
-also run this command there:
-
-```sh
-deno run -A --no-config --lock=dev-standards/standards/deno.lock --frozen dev-standards/standards/update.ts --install
-```
+If the branch exists, it stops, unless you pass `--existing` to check that branch out.
 
 ## 2. Decide what to build
 

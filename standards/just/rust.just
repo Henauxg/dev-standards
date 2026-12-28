@@ -109,9 +109,9 @@ check-merge: fmt-check clippy
 test-crate crate: says-without-sccache
     cargo test -q -p {{ crate }} --all-features --locked
 
-# Creates a branch from the newest default branch, in a worktree beside the main checkout that is ready to use.
-add-worktree branch:
-    {{ worktree_script }} add '{{ branch }}'
+# Creates a branch from the newest default branch, in a worktree beside the main checkout that is ready to use. With --existing, checks out a branch that exists.
+add-worktree branch *existing:
+    {{ worktree_script }} add {{ existing }} '{{ branch }}'
 
 # Removes the worktree of a branch if no work would be lost, and keeps the branch.
 remove-worktree branch:

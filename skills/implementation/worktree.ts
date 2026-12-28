@@ -1,17 +1,17 @@
 /**
  * Adds a worktree for a branch, ready to use, or removes one.
  *
- *     deno run -A --no-config worktree.ts add <branch>
+ *     deno run -A --no-config worktree.ts add [--existing] <branch>
  *     deno run -A --no-config worktree.ts remove <branch>
  *
- * `add` creates the branch from the newest default branch, in a folder beside the main checkout. The
- * worktree gets its submodules, which git leaves empty. In a project that has dev-standards as a
- * submodule, it also gets the standards and the skills.
+ * `add` creates the branch from the newest default branch, in a folder beside the main checkout. With
+ * `--existing`, it checks out a branch that is already here or on `origin`. The worktree gets its
+ * submodules, which git leaves empty. In a project that has dev-standards as a submodule, it also
+ * gets the standards and the skills.
  *
  * `remove` keeps the branch. It stops if the worktree or one of its submodules has work that is
  * nowhere else. It deletes the files that git ignores, but not an edited copy of dev-standards. Git
- * alone refuses every worktree with submodules, and with `--force`, it checks
- * nothing.
+ * alone refuses every worktree with submodules, and with `--force`, it checks nothing.
  *
  * It needs every permission, because Deno does not limit the programs that it starts, such as
  * git.
@@ -36,13 +36,19 @@ import { onSignals } from "../shared/signals.ts";
 import { removeWorktree } from "./merge.ts";
 import { prepare } from "./prepare.ts";
 
-const USAGE = `usage: worktree.ts add <branch>
+const USAGE = `usage: worktree.ts add [--existing] <branch>
        worktree.ts remove <branch>
 
   add      creates the branch from the default branch, and a worktree that is ready to use
+           with --existing, checks out a branch that is already here or on origin
   remove   removes the branch's worktree if no work would be lost, and keeps the branch`;
 const FETCH_SECONDS = 600;
 const ADD_SECONDS = 600;
+
+interface Options {
+  /** Whether `add` checks out a branch instead of creating it. */
+  readonly isExisting: boolean;
+}
 
 /** Beside the main checkout: `../project-topic` for the branch `feat/topic`. */
 async function folderFor(branch: Branch): Promise<string> {
@@ -51,21 +57,44 @@ async function folderFor(branch: Branch): Promise<string> {
   return join(dirname(first), `${basename(first)}-${topic}`);
 }
 
-async function add(branch: Branch): Promise<string> {
+/** Creates the branch in the folder. Returns where it starts. */
+async function createBranch(branch: Branch, folder: string): Promise<string> {
+  const hint = "pass --existing to check it out";
   if (await commitOf(`refs/heads/${branch}`) !== null) {
-    throw new Stop(`the branch ${branch} exists already`);
+    throw new Stop(`the branch ${branch} exists already: ${hint}`);
   }
+  // The local list of its branches can still have one that was deleted there.
+  if (await need(["git", "ls-remote", "origin", `refs/heads/${branch}`]) !== "") {
+    throw new Stop(`origin already has a branch ${branch}: ${hint}`);
+  }
+  const main = await mainBranch();
+  await addWorktree(["--no-track", "-b", branch, folder, main]);
+  return main;
+}
+
+/** Checks out the branch in the folder, from `origin` if only that has it. Returns its source. */
+async function checkOutBranch(branch: Branch, folder: string): Promise<string> {
+  if (await commitOf(`refs/heads/${branch}`) !== null) {
+    await addWorktree([folder, branch]);
+    return "the local branch";
+  }
+  const remote = `origin/${branch}`;
+  if (await commitOf(`refs/remotes/${remote}`) === null) {
+    throw new Stop(`there is no branch ${branch}, here or on origin`);
+  }
+  await addWorktree(["--track", "-b", branch, folder, remote]);
+  return remote;
+}
+
+async function addWorktree(args: readonly string[]): Promise<void> {
+  await need(["git", "worktree", "add", "-q", ...args], { seconds: ADD_SECONDS });
+}
+
+async function add(branch: Branch, { isExisting }: Options): Promise<string> {
   const folder = await folderFor(branch);
   if (existsSync(folder)) throw new Stop(`${folder} exists already`);
   await need(["git", "fetch", "-q", "origin"], { seconds: FETCH_SECONDS });
-  // The local list of its branches can still have one that was deleted there.
-  if (await need(["git", "ls-remote", "origin", `refs/heads/${branch}`]) !== "") {
-    throw new Stop(`origin already has a branch ${branch}`);
-  }
-  const main = await mainBranch();
-  await need(["git", "worktree", "add", "-q", "--no-track", "-b", branch, folder, main], {
-    seconds: ADD_SECONDS,
-  });
+  const source = await (isExisting ? checkOutBranch : createBranch)(branch, folder);
   try {
     await prepare(folder);
   } catch (error) {
@@ -74,7 +103,7 @@ async function add(branch: Branch): Promise<string> {
       cause: error,
     });
   }
-  return `Created ${branch} from ${main}, in ${folder}`;
+  return `${isExisting ? "Checked out" : "Created"} ${branch} from ${source}, in ${folder}`;
 }
 
 function isIn(path: string, folder: string): boolean {
@@ -99,7 +128,7 @@ async function remove(branch: Branch): Promise<string> {
   return `Removed ${normalize(folder)}. The branch ${branch} stays.`;
 }
 
-type Action = (branch: Branch) => Promise<string>;
+type Action = (branch: Branch, options: Options) => Promise<string>;
 const ACTIONS: ReadonlyMap<string, Action> = new Map([["add", add], ["remove", remove]]);
 
 /** What to do, or the exit code if the script printed its help or refused the arguments. */
@@ -107,7 +136,10 @@ function readArguments(): (() => Promise<string>) | number {
   try {
     const { values, positionals } = parseArgs({
       allowPositionals: true,
-      options: { help: { type: "boolean", short: "h" } },
+      options: {
+        help: { type: "boolean", short: "h" },
+        existing: { type: "boolean", default: false },
+      },
     });
     if (values.help) {
       console.log(USAGE);
@@ -117,7 +149,8 @@ function readArguments(): (() => Promise<string>) | number {
     const action = name === undefined ? undefined : ACTIONS.get(name);
     if (action === undefined) throw new Error("give `add` or `remove`");
     if (branch === undefined || others.length > 0) throw new Error("give one branch");
-    return () => action(branch as Branch);
+    if (values.existing && action !== add) throw new Error("--existing is only for `add`");
+    return () => action(branch as Branch, { isExisting: values.existing });
   } catch (error) {
     console.error(`${USAGE}\n\nworktree: ${messageOf(error)}`);
     return 2;

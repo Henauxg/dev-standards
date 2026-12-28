@@ -87,6 +87,32 @@ test("a branch that only the remote has stops the script", async (project) => {
   assert.equal(await project.git(project.main, "branch", "--list", "feat/theirs"), "");
 });
 
+test("an existing branch gets a ready worktree", async (project, folder) => {
+  const existing = (branch: string) => project.script(SCRIPT, "add", "--existing", branch);
+  await project.git(project.main, "branch", "feat/hex/grids");
+  assertIncludes(await project.run(project.main, ...existing("feat/hex/grids")), "Checked out");
+  assert(exists(join(folder, SKILL)));
+  assert.equal(await project.git(folder, "branch", "--show-current"), "feat/hex/grids");
+
+  const other = join(project.path, "other");
+  await project.git(project.path, "clone", "-q", project.remote, other);
+  await project.git(other, "switch", "-q", "-c", "feat/theirs");
+  const tip = await project.commit(other, { code: "theirs\n" });
+  await project.git(other, "push", "-q", "origin", "feat/theirs");
+  await project.run(project.main, ...existing("feat/theirs"));
+  const theirs = join(project.path, "main-theirs");
+  assert(exists(join(theirs, SKILL)));
+  assert.equal(await project.git(theirs, "rev-parse", "HEAD"), tip);
+  assert.equal(
+    await project.git(theirs, "rev-parse", "--abbrev-ref", "@{u}"),
+    "origin/feat/theirs",
+  );
+
+  assertIncludes(await project.fails(project.main, ...existing("feat/none")), "there is no branch");
+  const remove = project.script(SCRIPT, "remove", "--existing", "feat/theirs");
+  assertIncludes(await project.fails(project.main, ...remove), "usage:");
+});
+
 test("a branch that was deleted on the remote can come again", async (project, folder) => {
   await project.git(project.main, "push", "-q", "origin", "main:refs/heads/feat/hex/grids");
   await project.git(project.remote, "update-ref", "-d", "refs/heads/feat/hex/grids");
@@ -269,6 +295,8 @@ Deno.test({
     assert(exists(join(folder, "justfile")));
     await project.run(clone, "just", "remove-worktree", "feat/one");
     assert(!exists(folder));
+    await project.run(clone, "just", "add-worktree", "feat/one", "--existing");
+    assert(exists(join(folder, "justfile")));
   },
 });
 
