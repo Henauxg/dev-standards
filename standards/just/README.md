@@ -29,12 +29,14 @@ Define `default` in the project's own `justfile`, because `just` without argumen
 | `docs` | Builds the docs. Warnings are errors. | |
 | `test` | Runs the tests | |
 
-Two more recipes are used by `merge_loop.ts`, the script that the `implementation` skill uses to merge. If only the default branch changed after a check passed on a branch, the script merges it into the branch and runs these recipes instead of that check. If the project does not have both recipes, the check runs again:
+Two more recipes are used by `merge_loop.ts`, the script that the `implementation` skill uses to merge. If only the default branch changed after a check passed on a branch, the script merges it into the branch and runs these recipes instead of that check:
 
 | Recipe | What it does |
 | --- | --- |
 | `check-merge` | Checks the formatting and runs Clippy, which also compiles the tests |
 | `test-crate <crate>` | Runs the tests of one crate. The script runs it for each crate that the branch changes. |
+
+If the project does not have both recipes, the check runs again.
 
 CI runs the remaining tests after the push. If this is not enough for a project, replace these two recipes with ones that check more.
 

@@ -15,10 +15,11 @@
  * - Markdown files of the branch: `just check`.
  * - Both: all of these.
  *
- * The command itself runs again if other files of the branch changed, if the docs changed and it is
- * `just check`, or if the project lacks the recipes that would replace it. Before version 2.38 of
- * git, it also runs again if the default branch moved. After a failure in any step other than a
- * review, every command runs again.
+ * The command itself runs again instead if other files of the branch changed, if the docs changed and
+ * it is `just check`, or if the project lacks the recipes that would replace it. Before version 2.38
+ * of git, it also runs again if the default branch moved. After a failure in any step other than a
+ * review, every command runs again. If `set checks done` recorded the checks on the same files, no
+ * command runs.
  *
  * It merges nothing when the branch conflicts with the default one, when a check fails, when another
  * step of the plan is not done, or when the default branch still moves in the last round.

@@ -214,13 +214,15 @@ the script looks at what changed since the command last passed with `run`:
 - **Both:** `just check` and these fewer checks run instead.
 - **Anything else**, such as the code that a review fixed: the command runs again.
 
-The command itself also runs again if it is `just check` and the docs changed, or if the
-project does not have the recipes that would run instead.
+The command itself runs again, instead of these checks, if it is `just check` and the docs
+changed, or if the project does not have the recipes that would run.
 
-Every command runs again in two cases:
+If you recorded the checks with `set checks done` on these files, no command runs.
+Otherwise, every command runs again in two cases:
 
-- A step other than a review failed since, even if that step is now `done`.
-- No command passed on these files in the step `checks`, and nothing else is left to run.
+- A step other than a review failed after the commands passed, even if that step is now
+  `done`.
+- The step `checks` is not `done` on these files, and nothing else is left to run.
 
 The table shows that the checks must run again after any change to the branch, even if
 fewer checks are enough.
