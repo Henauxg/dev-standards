@@ -91,6 +91,10 @@ worktree.ts add <branch>
 The script starts from `origin`, because the local default branch may be out of date. It
 creates the worktree in `../<project>-<topic>`, and downloads the submodules, which git
 leaves empty. If dev-standards is one of them, it also installs the standards and the skills.
+It stops if the branch exists. For an existing branch, run
+`git worktree add <folder> <branch>`. Then run `git submodule update --init --recursive` in
+the worktree if the project has submodules, and `just install-dev-standards` if dev-standards
+is one of them.
 
 ## 2. Decide what to build
 
@@ -303,11 +307,13 @@ branch changes in the meantime, it starts again.
   several worktrees share a build folder, for example through `CARGO_TARGET_DIR`,
   keep that folder outside all of them.
 - Uncommitted files in the worktree or in a submodule normally stop the script before the
-  merge. After the merge, the script checks the worktree again. It keeps the worktree and
+  merge. With `merge_loop.ts`, an edited copy of dev-standards that git ignores can do so too. After the merge, the script checks the worktree again. It keeps the worktree and
   prints what it found in these cases:
   - there are uncommitted files that are new, or that git's settings hid before the merge;
   - a submodule has commits or stashes that are not on its remote, or that may not be
-    there because git cannot read the remote.
+    there because git cannot read the remote;
+  - a copy of dev-standards that git ignores was edited. Make that change in dev-standards
+    instead.
 
   Commit and push that work, or ask the user whether to delete it. Once the work is pushed,
   or the user agreed to delete it, remove the worktree with

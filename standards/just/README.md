@@ -16,6 +16,8 @@ default:
     @just --list
 ```
 
+If the project has dev-standards [as a submodule](https://github.com/Henauxg/dev-standards#use-a-submodule), write `import?` instead of `import` for each shared file.
+
 Define `default` in the project's own `justfile`, because `just` without arguments runs the first recipe of that file.
 
 `just check` runs these recipes, starting with the fastest:
@@ -45,7 +47,7 @@ Two recipes manage the worktrees:
 | Recipe | What it does |
 | --- | --- |
 | `add-worktree <branch>` | Creates the branch from the newest default branch, in a new worktree. For `feat/topic`, the worktree is the folder `<project>-topic` beside the main checkout. The recipe also downloads the submodules, and installs the standards if they are one of them. |
-| `remove-worktree <branch>` | Removes the worktree of the branch, and keeps the branch. It stops if the worktree or a submodule has uncommitted files or commits that are nowhere else, or if you edited a copy of the standards that git ignores. It deletes the other files that git ignores. Run it from another folder than the worktree. |
+| `remove-worktree <branch>` | Removes the worktree of the branch, and keeps the branch. It stops if the worktree or a submodule has uncommitted files, if a submodule has commits or stashes that its remote does not have, or if you edited a copy of the standards that git ignores. Commits of the branch do not stop it, because the branch stays. It deletes the other files that git ignores. Run it from the main checkout. |
 
 ## Python code
 

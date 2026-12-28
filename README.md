@@ -83,18 +83,21 @@ Without `--check`, it copies main, or the tag, the branch or the full commit has
 
 ## Use a submodule
 
-A project can have this repository as a submodule instead of a copy. The project's repository then contains only a link to one version. Git ignores the copies of the standards and the skills in `docs/standards/` and `.claude/skills/`, and each clone makes its own. Agents and recipes find the files at the same paths as in the other projects.
+A project can have this repository as a submodule instead of a copy. The project's repository then contains only a link to one version. Git ignores the copies of the standards and the skills in `docs/standards/` and `.claude/skills/`, and `just install-dev-standards` makes them in each clone and each worktree. Agents and recipes find the files at the same paths as in the other projects.
 
-1. If the project already has committed copies, remove them with `git rm -r`.
+1. If the project already has committed copies, remove them with `git rm -r docs/standards`, and run `git rm -r .claude/skills/<folder>` for each folder that was copied, including `shared`.
 2. Run `git submodule add https://github.com/Henauxg/dev-standards dev-standards`. The submodule must have this name.
-3. Add these lines to `.gitignore`. If the project has skills of its own, name the folder of each copied skill instead of the whole folder:
+3. Add these lines to `.gitignore`. If the project has skills of its own, replace the second line with one line for each folder that dev-standards has in `skills/`, including `shared`:
 
    ```
    /docs/standards/
    /.claude/skills/
    ```
 
-4. Put this in the project's `justfile`. The `?` lets `just` start in a new clone, which does not have the shared recipes yet. Until then, only `just install-dev-standards` works on Windows, because the shared recipes also select the shell. This is why it is a script. Do not set `windows-shell` in the project's `justfile`, because `just` refuses a setting that is set twice.
+4. Put this in the project's `justfile`. The recipe requires just 1.44 or later.
+   - The `?` lets `just` start in a new clone, which does not have the shared recipes yet. Write `import?` for `python.just` and `typescript.just` too.
+   - `install-dev-standards` is a Deno script, because the shared recipes also select the shell on Windows. Until they are installed, the other recipes may not work there.
+   - Do not set `windows-shell`, because `rust.just` sets it, and `just` refuses a setting that is set twice.
 
    ```just
    import? 'docs/standards/just/rust.just'
@@ -119,17 +122,25 @@ A project can have this repository as a submodule instead of a copy. The project
        }
    ```
 
-5. Run `just install-dev-standards`, then continue with step 2 of [Use it in a project](#use-it-in-a-project). In `AGENTS.md`, add "If `docs/standards/` is missing, run `just install-dev-standards` first." after the line of step 4.
+   If a recipe of the project uses a shared recipe or variable, such as `check: check-rust check-links`, `just` cannot start before the standards are installed. In a new clone, in CI and after a plain `git worktree add`, run these commands instead of the recipe:
+
+   ```sh
+   git submodule update --init dev-standards
+   deno run -A --no-config --lock=dev-standards/standards/deno.lock --frozen dev-standards/standards/update.ts --install
+   ```
+
+5. Run `just install-dev-standards`, then follow steps 2, 4 and 5 of [Use it in a project](#use-it-in-a-project). In `AGENTS.md`, after the line that names `develop.md`, add: "If `docs/standards/` is missing, run `just install-dev-standards` first."
 6. If a crate is at the root of the repository, add `exclude = ["/dev-standards"]` to its `[package]`. Otherwise, `cargo publish` includes the submodule. A crate in a subfolder does not need this.
 
 These points differ from a project with a copy:
 
 - **New clone:** run `just install-dev-standards` once. In CI, run it before the other recipes. The project builds without it.
 - **New worktree:** `just add-worktree <branch>` installs the standards too. After a plain `git worktree add`, run `just install-dev-standards` in the worktree.
-- **Remove a worktree:** Git refuses to remove a worktree with a submodule, unless you pass `--force`. It then checks nothing. `just remove-worktree <branch>` first checks that no work would be lost. Run it from another folder than the worktree.
-- **Update:** `/update-dev-standards` and `just update-standard` work as with a copy. They move the submodule to the new version from its own remote, stage that, and make the copies again. After you pull such an update, run `just install-dev-standards`. `merge_loop.ts` does this in the main checkout.
-- **Edited copies:** Git does not track the copies, so the script stops if one of them was edited. Make the change in this repository.
+- **Remove a worktree:** Git refuses to remove a worktree with a submodule, unless you pass `--force`. With `--force`, git does not check whether work would be lost. `just remove-worktree <branch>` first checks that no work would be lost. Run it from the main checkout.
+- **Update:** `/update-dev-standards` and `just update-standard` work as with a copy. They move the submodule to the new version from its own remote, stage that, and make the copies again. After you pull such an update, run `just install-dev-standards`. Until you do, `update.ts --check` says that the copies are not of the submodule's version. `merge_loop.ts` does this in the main checkout.
+- **Edited copies:** Git does not track the copies, so the script stops if one of them was edited. Make the change in this repository. To drop an edit, delete the file and run `just install-dev-standards` again.
 - **Skills for other agents:** the script does not add links in `.agents/skills/`.
+- **Nix:** the settings for a Nix shell in the pages of the standards do not work, because a flake does not contain the files that git ignores.
 
 ## Work on this repository
 

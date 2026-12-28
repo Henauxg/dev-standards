@@ -51,6 +51,17 @@ approve the merge. The plan is "Update dev-standards".
 If you were started as an agent, you cannot ask the user. Finish what does not depend
 on the answer, then end your report with the question and your recommendation.
 
+If the project has dev-standards as a submodule, these points differ in the steps below:
+
+- The script stages the new version of the submodule instead of copied files. Commit that as
+  "the copy".
+- To read the diff of the copied files, run
+  `git -C dev-standards diff "$(git rev-parse origin/main:dev-standards)" -- standards skills`.
+- Leave the submodule out of the reviews.
+- To remove the worktree, run `worktree.ts remove <branch>` of the `implementation` skill
+  from the main checkout, because git refuses to remove a worktree with submodules without
+  `--force`. Then delete the branch with `git branch -D <branch>`.
+
 These are the differences from the `implementation` skill:
 
 1. **Create the branch** `docs/update-dev-standards` and its worktree. If the branch
@@ -65,11 +76,6 @@ These are the differences from the `implementation` skill:
    deno run -A --no-config --lock=docs/standards/deno.lock --frozen docs/standards/update.ts
    ```
 
-   - If the project has dev-standards as a submodule, the script moves the submodule and
-     stages that, instead of copied files. In the rest of this step, "the copy" is then the
-     submodule. To remove the worktree, use `worktree.ts remove <branch>` of the
-     `implementation` skill, because git refuses to remove a worktree with submodules. Then
-     delete the branch with `git branch -D <branch>`. To see what changed, run `git diff --submodule=diff origin/main -- dev-standards`.
    - If the script says that the copy is already the same, remove the worktree and the
      branch. Report that, with any other line that the script printed, and stop.
    - If the script fails, remove the worktree and the branch, report its message, and
