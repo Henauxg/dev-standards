@@ -23,3 +23,21 @@ Then do this in each project that uses `cargo-hakari`:
 `build.build-dir` can put the intermediate files of several projects and worktrees in one folder. Cargo then compiles and stores a library only once if the version, the features, the profile settings, the compiler and the library's own dependencies are the same.
 
 We do not use it yet, because Cargo locks the folder during a build. A build in one project then waits for the build of another one. Try it again when Cargo allows several builds in the same folder at once.
+
+## Consider using only the submodule
+
+A project can have this repository [as a submodule](README.md#use-a-submodule) or as a committed copy. If every project used the submodule, `update.ts` and the pages would have only one case to support, and no project would contain the files of the standards.
+
+First check that the drawbacks are acceptable in every project:
+
+- A new clone, a CI job and a cloud session have no standards and no skills until somebody runs `git submodule update --init` and `just install-dev-standards`.
+- Each clone needs access to this repository, and Deno.
+
+Then migrate each project, as the README describes. This also gives Codex the skills in `.agents/skills/`. A project with a copy has links there only if it already uses that folder, and git on Windows writes them as text files by default, so Codex does not find the skills.
+
+When no project has a copy anymore, remove the support for it:
+
+- In `update.ts`, delete the code that stages the copies, the links in `.agents/skills/` and the first run from the web, with their tests.
+- In the README, delete "Copy or update", and make the submodule the only setup. Correct the other pages and skills that mention a copy. `git grep -n -i -e copy -e copies` finds them.
+
+Do not start with this step, because a project with a copy could then no longer update itself.
