@@ -113,6 +113,10 @@ test-crate crate: says-without-sccache
 add-worktree branch *existing:
     {{ worktree_script }} add {{ existing }} '{{ branch }}'
 
+# Merges the newest default branch into a branch, in its worktree, and updates the submodules.
+update-worktree branch:
+    {{ worktree_script }} update '{{ branch }}'
+
 # Removes the worktree of a branch if no work would be lost, and keeps the branch.
 remove-worktree branch:
     {{ worktree_script }} remove '{{ branch }}'

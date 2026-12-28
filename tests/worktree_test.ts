@@ -205,7 +205,39 @@ test("an open branch merges after an update of the standards", async (project, f
   assert.equal(await project.git(project.remote, "show", "main:more"), "x");
 });
 
-test("a conflict asks to update the submodules by hand", async (project, folder) => {
+test("a merge by hand keeps the new standards", async (project, folder) => {
+  await add(project);
+  await project.commit(folder, { code: "mine\n" }, "Mine");
+  const source = join(project.path, "source");
+  await project.commit(source, { "skills/a/SKILL.md": "newer\n" });
+  await project.git(join(project.main, "dev-standards"), "pull", "-q", "origin", "main");
+  const newest = await project.git(join(project.main, "dev-standards"), "rev-parse", "HEAD");
+  await project.commit(project.main, { more: "x\n" });
+  await project.git(project.main, "push", "-q");
+
+  const update = project.script(SCRIPT, "update", "feat/hex/grids");
+  await write(folder, { code: "not committed\n" });
+  assertIncludes(await project.fails(folder, ...update), "has uncommitted files");
+  await project.git(folder, "restore", "code");
+  assertIncludes(await project.run(folder, ...update), "Merged origin/main into feat/hex/grids");
+  assert.equal(await Deno.readTextFile(join(folder, SKILL)), "newer\n");
+  assert.equal(await project.git(folder, "status", "--porcelain"), "");
+
+  // With a conflict, only the conflict is left to do.
+  await project.commit(source, { "skills/a/SKILL.md": "newest\n" });
+  await project.git(join(project.main, "dev-standards"), "pull", "-q", "origin", "main");
+  await project.commit(project.main, { code: "theirs\n" });
+  await project.git(project.main, "push", "-q");
+  const said = await project.fails(folder, ...update);
+  assertIncludes(said, "there:\ncode");
+  assert.equal(await Deno.readTextFile(join(folder, SKILL)), "newest\n");
+  await project.commit(folder, { code: "both\n" }, "Merge");
+  const recorded = await project.git(folder, "rev-parse", "HEAD:dev-standards");
+  assert.equal(recorded, await project.git(folder, "rev-parse", "origin/main:dev-standards"));
+  assert.notEqual(recorded, newest);
+});
+
+test("a conflict names the command that merges by hand", async (project, folder) => {
   await add(project);
   await project.commit(folder, { code: "mine\n" }, "Mine");
   await project.commit(project.main, { code: "theirs\n" });
@@ -218,7 +250,7 @@ test("a conflict asks to update the submodules by hand", async (project, folder)
 
   const loop = project.script("skills/implementation/merge_loop.ts", "feat/hex/grids");
   const said = await project.fails(project.main, ...loop, "--check", "deno --version");
-  assertIncludes(said, "run `git submodule update --recursive` before any `git add`");
+  assertIncludes(said, "run `worktree.ts update feat/hex/grids`");
 });
 
 test("a merge that replaces the copies by the submodule installs it", async (project, folder) => {

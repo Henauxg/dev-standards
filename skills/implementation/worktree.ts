@@ -1,13 +1,18 @@
 /**
- * Adds a worktree for a branch, ready to use, or removes one.
+ * Adds a worktree for a branch, ready to use, updates it, or removes it.
  *
  *     deno run -A --no-config worktree.ts add [--existing] <branch>
+ *     deno run -A --no-config worktree.ts update <branch>
  *     deno run -A --no-config worktree.ts remove <branch>
  *
  * `add` creates the branch from the newest default branch, in a folder beside the main checkout. With
  * `--existing`, it checks out a branch that is already here or on `origin`. The worktree gets its
  * submodules, which git leaves empty. In a project that has dev-standards as a submodule, it also
  * gets the standards and the skills.
+ *
+ * `update` merges the newest default branch into the branch, then updates the submodules and the copies
+ * of dev-standards. Git leaves the submodules at their old commits, and `git add -A` would then undo
+ * their updates. If files conflict, the merge stays open for the user to resolve them.
  *
  * `remove` keeps the branch. It stops if the worktree or one of its submodules has work that is
  * nowhere else. It deletes the files that git ignores, but not an edited copy of dev-standards. Git
@@ -34,13 +39,15 @@ import {
 } from "../shared/commands.ts";
 import { onSignals } from "../shared/signals.ts";
 import { removeWorktree } from "./merge.ts";
-import { prepare } from "./prepare.ts";
+import { moveWithSubmodules, prepare } from "./prepare.ts";
 
 const USAGE = `usage: worktree.ts add [--existing] <branch>
+       worktree.ts update <branch>
        worktree.ts remove <branch>
 
   add      creates the branch from the default branch, and a worktree that is ready to use
            with --existing, checks out a branch that is already here or on origin
+  update   merges the newest default branch into the branch, with its submodules
   remove   removes the branch's worktree if no work would be lost, and keeps the branch`;
 const FETCH_SECONDS = 600;
 const ADD_SECONDS = 600;
@@ -106,14 +113,47 @@ async function add(branch: Branch, { isExisting }: Options): Promise<string> {
   return `${isExisting ? "Checked out" : "Created"} ${branch} from ${source}, in ${folder}`;
 }
 
+async function update(branch: Branch): Promise<string> {
+  const folder = await worktreeOf(branch);
+  const files = await uncommitted(folder);
+  if (files.length > 0) {
+    throw new Stop(`${normalize(folder)} has uncommitted files:\n${files.join("\n")}`);
+  }
+  await need(["git", "fetch", "-q", "origin"], { seconds: FETCH_SECONDS });
+  const main = await mainBranch();
+  let conflicts = "";
+  await moveWithSubmodules(folder, async () => {
+    try {
+      await need(["git", "merge", "-q", "--no-edit", main], { cwd: folder });
+    } catch (error) {
+      if (!(error instanceof Stop)) throw error;
+      const unmerged = ["git", "diff", "--name-only", "--diff-filter=U"] as const;
+      conflicts = await need(unmerged, { cwd: folder });
+      if (conflicts === "") throw error;
+    }
+  });
+  if (conflicts !== "") {
+    throw new Stop(
+      `${main} conflicts with ${branch}. Resolve these files in ${normalize(folder)}, then run ` +
+        `\`git add\` and \`git commit\` there:\n${conflicts}`,
+    );
+  }
+  return `Merged ${main} into ${branch}, in ${normalize(folder)}`;
+}
+
+async function worktreeOf(branch: Branch): Promise<string> {
+  const folder = (await worktrees()).get(branch);
+  if (folder === undefined) throw new Stop(`${branch} is checked out nowhere`);
+  return folder;
+}
+
 function isIn(path: string, folder: string): boolean {
   const rest = relative(folder, path);
   return !isAbsolute(rest) && rest.split(/[\\/]/)[0] !== "..";
 }
 
 async function remove(branch: Branch): Promise<string> {
-  const folder = (await worktrees()).get(branch);
-  if (folder === undefined) throw new Stop(`${branch} is checked out nowhere`);
+  const folder = await worktreeOf(branch);
   const first = await firstWorktree();
   if (folder === first) {
     throw new Stop(`${branch} is in the main checkout, which git cannot remove`);
@@ -129,7 +169,11 @@ async function remove(branch: Branch): Promise<string> {
 }
 
 type Action = (branch: Branch, options: Options) => Promise<string>;
-const ACTIONS: ReadonlyMap<string, Action> = new Map([["add", add], ["remove", remove]]);
+const ACTIONS: ReadonlyMap<string, Action> = new Map([
+  ["add", add],
+  ["update", update],
+  ["remove", remove],
+]);
 
 /** What to do, or the exit code if the script printed its help or refused the arguments. */
 function readArguments(): (() => Promise<string>) | number {
@@ -147,7 +191,7 @@ function readArguments(): (() => Promise<string>) | number {
     }
     const [name, branch, ...others] = positionals;
     const action = name === undefined ? undefined : ACTIONS.get(name);
-    if (action === undefined) throw new Error("give `add` or `remove`");
+    if (action === undefined) throw new Error("give `add`, `update` or `remove`");
     if (branch === undefined || others.length > 0) throw new Error("give one branch");
     if (values.existing && action !== add) throw new Error("--existing is only for `add`");
     return () => action(branch as Branch, { isExisting: values.existing });

@@ -70,7 +70,7 @@ implementation_status.ts set merge waiting "waits for your answer"
   important step, such as testing the change in the app.
 - The script tracks the merge, the push and CI automatically.
 
-The other scripts are `worktree.ts` (step 1), `repeat_test.ts` (step 5), and
+The other scripts are `worktree.ts` (steps 1, 5 and 6), `repeat_test.ts` (step 5), and
 `merge_loop.ts` and `merge.ts` (step 6) in `<skills>/implementation/`, and
 `<skills>/review/scope.ts`, which `/review` uses. Run a script with `--help` to see its
 arguments.
@@ -214,10 +214,8 @@ then, the table shows that the checks must run again. If only the default branch
 the script runs the fewer checks that `docs/standards/just/README.md` describes.
 
 If you use `merge.ts`, or if another person merges the branch, merge the default branch
-into the branch and run every check yourself before you ask. If the project has submodules,
-run `git submodule update --recursive` right after `git merge`, before any `git add`. Git
-leaves them at their old commits, and `git add -A` would undo their updates. If
-dev-standards is one of them, also run `just install-dev-standards` before the checks.
+into the branch with `worktree.ts update <branch>`, and run every check yourself before you
+ask. Do not use `git merge` for this, because it leaves the submodules at their old commits.
 
 A failure is a known failure only if it also happens on the default branch.
 
@@ -278,8 +276,8 @@ branch changes in the meantime, it starts again.
 - If the script stops, nothing was merged. If it stopped because the default branch kept
   changing, tell the user. If it reports a conflict or a failed check:
   1. Fix it in the branch's worktree, with a test if it is a bug, and commit. For a
-     conflict, merge the default branch into the branch there, update the submodules as
-     described in step 5, and resolve it.
+     conflict, run `worktree.ts update <branch>`, which leaves the conflict in the worktree
+     for you to resolve.
   2. Send the fix to the agent of each review that you ran, in the order of step 4, and
      record each review again. The script stops if the code changed after a review.
   3. Run the script again, with `-F` if the branch now has several commits. It then runs
