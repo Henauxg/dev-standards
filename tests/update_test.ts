@@ -843,6 +843,13 @@ test("a committed link to a skill stops the installation", async (project) => {
     "dev-standards",
   );
   assertIncludes(await project.installRefused(), "\n.agents/skills/a");
+
+  await project.git("rm", "-r", "-q", "--cached", ".agents", ".claude");
+  await project.git("commit", "-q", "-m", "remove");
+  await Deno.remove(join(project.folder, ".agents"), { recursive: true });
+  await project.link(".agents/skills", "../.claude/skills");
+  const said = await project.installRefused();
+  assert(said.endsWith("own files:\n.agents/skills"), said);
 });
 
 test("only a project with the submodule can install", async (project) => {

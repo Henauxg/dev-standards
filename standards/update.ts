@@ -453,11 +453,16 @@ async function install({ force }: UpdateOptions): Promise<string[]> {
   const files = await installedFrom(commit, inSubmodule);
   const copied = await installed();
   const places = placesOf([...copied.keys(), ...files.keys()]);
-  const committed = [...(await stagedFiles([...places, MANIFEST])).keys()];
+  const committed = placesOf((await stagedFiles([...places, MANIFEST])).keys());
+  // The whole folder can be a link, such as one from `.agents/skills` to `.claude/skills`.
+  const targets = INSTALLED.map(([, target]) => target);
+  const whole = await stagedFiles(targets);
+  committed.push(...targets.filter((target) => whole.has(target)));
   if (committed.length > 0) {
     throw new UpdateError(
-      "The project has committed copies too. Remove them first with `git rm -r`, because the " +
-        `submodule replaces them:\n${placesOf(committed).join("\n")}`,
+      "The project has committed files where the copies go. Remove committed copies of " +
+        "dev-standards and links to them with `git rm -r`. Move or rename the project's own files:\n" +
+        committed.join("\n"),
     );
   }
   if (!force) await refuseEdits(copied, files);

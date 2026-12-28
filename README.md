@@ -85,7 +85,7 @@ Without `--check`, it copies main, or the tag, the branch or the full commit has
 
 A project can have this repository as a submodule instead of a copy. The project's repository then contains only a link to one version. `just install-dev-standards` copies the standards to `docs/standards/` in each clone and each worktree, and the skills to `.claude/skills/` for Claude Code and `.agents/skills/` for other agents, such as Codex. Git ignores these copies. Agents and recipes find the files at the same paths as in the other projects.
 
-1. If the project already has committed copies, remove them with `git rm -r docs/standards`, and run `git rm -r .claude/skills/<folder>` for each folder that was copied, including `shared`. If the project has links to them in `.agents/skills/`, remove those too.
+1. If the project already has committed copies, remove them with `git rm -r docs/standards`, and run `git rm -r .claude/skills/<folder>` for each folder that was copied, including `shared`. If the project has links to them in `.agents/skills/`, or if that folder is itself a link, remove those too.
 2. Run `git submodule add https://github.com/Henauxg/dev-standards dev-standards`. The submodule must have this name.
 3. Add these lines to `.gitignore`. If the project has skills of its own, replace the line of their folder with one line for each folder that dev-standards has in `skills/`, including `shared`:
 
