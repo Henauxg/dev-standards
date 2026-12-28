@@ -98,7 +98,7 @@ const CHECK_MERGE = "check-merge";
 const TEST_CRATE = "test-crate";
 const JUST_CHECK = `just ${CHECK}`;
 /** For git, every file but the documentation. */
-const CODE = [":(top)", ":(top,exclude,icase)*.md"];
+const CODE: readonly string[] = [":(top)", ":(top,exclude,icase)*.md"];
 
 interface Checks {
   /** The commands that run all of them, one line each. */
@@ -287,16 +287,16 @@ async function nameIn(path: string): Promise<string> {
 /** Runs the checks that the branch still needs. False when the default branch moved first. */
 async function check(branch: Branch, main: string, checks: Checks): Promise<boolean> {
   const start = await need(["git", "rev-parse", "HEAD"]);
-  const { lines, note } = await checksLeft(await planOf(branch), main, checks.every);
-  const canShorten = (await recipes()).has(CHECK_MERGE);
-  for (const line of lines) {
+  const known = await recipes();
+  const { commands, note } = await checksLeft(await planOf(branch), main, checks.every, known);
+  for (const { line, isShort } of commands) {
     console.log(`Running ${line}`);
     // If fewer checks can follow this one, do not stop it when the default branch moves. If each
     // move restarted it, it might never finish.
-    const isToTheEnd = canShorten && !isShort(line);
+    const isToTheEnd = known.canShorten && !isShort;
     const code = await runCheck(branch, line, {
       watch: { giveUp: async () => !isToTheEnd && await moved(main), every: checks.look },
-      // After a failure, all of them run.
+      // After a failure, every command runs, so the last one to pass ends the failure.
       coversAll: line === checks.every.at(-1),
     });
     if (code === null) return false;
@@ -335,7 +335,10 @@ interface Changed {
   readonly main: boolean;
 }
 
-/** What changed since the command last passed. `null` when the code did, or if it never passed. */
+/**
+ * What changed since the command last passed. `null` if the code changed too, if the command never
+ * passed, or if git cannot tell.
+ */
 async function changedSince(plan: Plan, main: string, line: string): Promise<Changed | null> {
   const found: Changed[] = [];
   // In any step, because the slow tests have a step of their own.
@@ -348,7 +351,10 @@ async function changedSince(plan: Plan, main: string, line: string): Promise<Cha
   return found.sort((one, other) => count(one) - count(other))[0] ?? null;
 }
 
-/** What changed between the commit and HEAD. `null` when the branch changed more than its docs. */
+/**
+ * What changed between the commit and HEAD. `null` if the branch changed more than its docs, or if
+ * git cannot tell.
+ */
 async function changedAfter(commit: Commit, main: string): Promise<Changed | null> {
   if (await sameTree(commit, "HEAD")) return { docs: false, main: false };
   const isBehind = !await holds(commit, main);
@@ -362,46 +368,49 @@ async function changedAfter(commit: Commit, main: string): Promise<Changed | nul
   return isSameCode ? { docs: true, main: isBehind } : null;
 }
 
+interface CheckCommand {
+  readonly line: string;
+  /** Whether it is one of the shorter checks for a default branch that moved. */
+  readonly isShort: boolean;
+}
+
 interface Left {
-  readonly lines: readonly string[];
+  readonly commands: readonly CheckCommand[];
   /** Says why these are enough, or `null` when every check passes on this very code. */
   readonly note: string | null;
 }
 
 /** The commands to run. */
-async function checksLeft(plan: Plan, main: string, every: readonly string[]): Promise<Left> {
+async function checksLeft(
+  plan: Plan,
+  main: string,
+  every: readonly string[],
+  { canCheckDocs, canShorten }: Recipes,
+): Promise<Left> {
   const step = plan.steps.get("Checks");
   const isRecorded = step?.state === "done" && await sameTree(step.commit, "HEAD");
   // A step set by hand holds a failure that is known.
-  if (isRecorded && step.ran === null) return { lines: [], note: null };
+  if (isRecorded && step.ran === null) return { commands: [], note: null };
   const failed = await failedOnThisCode(step, every);
-  const all: Left = { lines: [...every, ...failed], note: null };
+  const all: Left = { commands: [...every, ...failed].map(inWhole), note: null };
   if (step?.state === "failed" || (step?.failure ?? null) !== null || failed.length > 0) return all;
 
-  const known = await recipes();
-  const canShorten = known.has(CHECK_MERGE);
   const whole: string[] = [];
-  const earlier = new Set<string>();
-  let [docs, isBehind] = [false, false];
+  const earlier = new Map<string, Changed>();
   for (const line of every) {
     const changed = await changedSince(plan, main, line);
-    const canCheckDocs = known.has(CHECK) && line !== JUST_CHECK;
-    if (
-      changed === null || (changed.docs && !canCheckDocs) || (changed.main && !canShorten)
-    ) {
+    const isDocsCheck = canCheckDocs && line !== JUST_CHECK;
+    if (changed === null || (changed.docs && !isDocsCheck) || (changed.main && !canShorten)) {
       whole.push(line);
-    } else if (changed.docs || changed.main) {
-      earlier.add(line);
-      docs ||= changed.docs;
-      isBehind ||= changed.main;
-    }
+    } else if (changed.docs || changed.main) earlier.set(line, changed);
   }
+  const isBehind = [...earlier.values()].some((changed) => changed.main);
 
   const instead: string[] = [];
-  if (docs && !whole.some(runsCheck)) {
+  if ([...earlier.values()].some(({ docs }) => docs) && !whole.some(runsCheck)) {
     const changed = await changedSince(plan, main, JUST_CHECK);
-    // Then the shorter checks run in its place too.
-    if (isBehind && changed?.main && !changed.docs) earlier.add(JUST_CHECK);
+    // `just check` passed on these docs, so the shorter checks are enough for it too.
+    if (isBehind && changed?.main && !changed.docs) earlier.set(JUST_CHECK, changed);
     else instead.push(JUST_CHECK);
   }
   let crates: string[] = [];
@@ -411,19 +420,39 @@ async function checksLeft(plan: Plan, main: string, every: readonly string[]): P
     if (found === null) return all;
     crates = found;
   }
-  const lines: string[] = [];
+  const commands: CheckCommand[] = [];
   for (const line of [...instead, ...crates.map((crate) => `just ${TEST_CRATE} ${crate}`)]) {
     const changed = await changedSince(plan, main, line);
-    if (changed === null || changed.docs || changed.main) lines.push(line);
+    const hasPassed = changed !== null && !changed.docs && !changed.main;
+    if (!hasPassed && !whole.includes(line)) {
+      commands.push({ line, isShort: line !== JUST_CHECK });
+    }
   }
-  lines.push(...whole);
-  if (lines.length === 0 && !isRecorded) return all;
-  if (earlier.size === 0) return { lines, note: null };
+  commands.push(...whole.map(inWhole));
+  if (commands.length === 0 && !isRecorded) return all;
+  if (earlier.size === 0) return { commands, note: null };
 
   const tests = crates.length > 0 ? ` and the tests of ${crates.join(", ")}` : "";
-  const when = [isBehind ? `on an earlier ${main}` : "", docs ? "before the docs changed" : ""];
-  const before = `${quoted([...earlier])} did ${when.filter(Boolean).join(" and ")}`;
-  return { lines, note: `${quoted([...instead, ...whole])}${tests} passed; ${before}` };
+  const passed = `${quoted([...new Set([...instead, ...whole])])}${tests} passed`;
+  return { commands, note: [passed, ...earlierNotes(earlier, main)].join("; ") };
+}
+
+function inWhole(line: string): CheckCommand {
+  return { line, isShort: false };
+}
+
+/** For each reason, the commands that passed before. */
+function earlierNotes(earlier: ReadonlyMap<string, Changed>, main: string): string[] {
+  const linesOf = new Map<string, string[]>();
+  for (const [line, changed] of earlier) {
+    const reasons = [
+      ...(changed.main ? [`on an earlier ${main}`] : []),
+      ...(changed.docs ? ["before the docs changed"] : []),
+    ];
+    const when = reasons.join(" and ");
+    linesOf.set(when, [...linesOf.get(when) ?? [], line]);
+  }
+  return [...linesOf].map(([when, lines]) => `${quoted(lines)} did ${when}`);
 }
 
 function quoted(lines: readonly string[]): string {
@@ -434,12 +463,6 @@ function quoted(lines: readonly string[]): string {
 function runsCheck(line: string): boolean {
   const [program, recipe] = checkWords(line);
   return program === "just" && recipe === CHECK;
-}
-
-/** Whether it is one of the shorter checks for a default branch that moved. */
-function isShort(line: string): boolean {
-  const [program, recipe] = checkWords(line);
-  return program === "just" && (recipe === CHECK_MERGE || recipe === TEST_CRATE);
 }
 
 /** What failed on this very code stays recorded until it passes. */
@@ -464,17 +487,21 @@ async function cratesToTest(): Promise<string[] | null> {
   return changed.crates.map(({ name }) => name).filter((name) => members.has(name));
 }
 
-/**
- * The recipes among those that the script knows. If `just` does not answer, every check runs, as
- * without them. The two for a default branch that moved only count together.
- */
-async function recipes(): Promise<ReadonlySet<string>> {
+/** What the project's recipes allow. */
+interface Recipes {
+  /** `just check` can stand for another check after a change to the docs. */
+  readonly canCheckDocs: boolean;
+  /** Fewer checks are enough when the default branch moved. */
+  readonly canShorten: boolean;
+}
+
+/** If `just` does not answer, every check runs, as without the recipes. */
+async function recipes(): Promise<Recipes> {
   const found = new Set((await ask(["just", "--summary"]) ?? "").split(/\s+/));
-  const isWhole = found.has(CHECK_MERGE) && found.has(TEST_CRATE);
-  return new Set([
-    ...(found.has(CHECK) ? [CHECK] : []),
-    ...(isWhole ? [CHECK_MERGE, TEST_CRATE] : []),
-  ]);
+  return {
+    canCheckDocs: found.has(CHECK),
+    canShorten: found.has(CHECK_MERGE) && found.has(TEST_CRATE),
+  };
 }
 
 // The arguments

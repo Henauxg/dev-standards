@@ -339,7 +339,7 @@ test("a branch that changed since runs every check", async (project) => {
   assert.deepEqual(asked(project), ["check", "check"]);
 });
 
-const SLOW = ["--check", "just check test-window", "--check", "just check-slow"];
+const SLOW: readonly string[] = ["--check", "just check test-window", "--check", "just check-slow"];
 
 /** Runs the commands of `SLOW` as the skill does, each in a step of its own. */
 async function checkedSlow(project: Project): Promise<void> {
@@ -419,6 +419,12 @@ test("changed docs and a default branch that moved ask for both", async (project
   assertIncludes(said, "Round 2: ");
   const first = ["check test-window", "check-slow", "check", "check-merge"];
   assert.deepEqual(asked(project), [...first, "check-merge"]);
+  const both = "`just check test-window`, `just check-slow` did on an earlier origin/main and " +
+    "before the docs changed";
+  assertIncludes(
+    await project.run(project.main, ...project.script(STATUS)),
+    `\`just check-merge\` passed; ${both}; \`just check\` did on an earlier origin/main`,
+  );
 });
 
 test("a whole run of `just check` holds the check of the docs", async (project) => {
@@ -660,6 +666,22 @@ test("the pass with the fewest changes since counts", async (project) => {
   await loop(project, "--check", "just check-slow", "-F", await message(project));
 
   assert.deepEqual(asked(project), ["check-slow", "check-slow", "check-merge"]);
+});
+
+test("a command named by the user runs to its end and once", async (project) => {
+  await built(project);
+  await status(project, "run", "checks", "--", "just", "check");
+  await moveMain(project);
+  const done = join(project.path, "done");
+  const slow = `${theirs(project)}
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    Deno.writeTextFileSync(${JSON.stringify(done)}, "");`;
+  await just(project, { "check-merge": [slow] });
+  const every = ["--check", "just check", "--check", "just check-merge"];
+  await loop(project, ...every, "--look", "0.2");
+
+  assert(exists(done));
+  assert.deepEqual(asked(project), ["check", "check-merge", "check-merge"]);
 });
 
 test("the shorter checks end early when the default branch moves", async (project) => {

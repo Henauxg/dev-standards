@@ -141,8 +141,8 @@ export interface Step {
   /** `null` for a step that was set by hand. */
   readonly ran: Ran | null;
   /**
-   * The note of a failure set by hand on this code. Among the commands, only one that covers the
-   * whole step ends it.
+   * The note of a failure set by hand on this code. Among the commands, only one that passes after
+   * every other check of the step ends it.
    */
   readonly failure: string | null;
 }
@@ -433,7 +433,10 @@ export interface RunOptions {
    * started. Ctrl+C then does not reach it: pass a `signal`.
    */
   readonly watch?: Watch;
-  /** When such a command passes, it also ends a failure set by hand. */
+  /**
+   * Every check of the step has passed once this command passes, so it also ends a failure set by
+   * hand.
+   */
   readonly coversAll?: boolean;
   /**
    * Ends the command once aborted. `runStep` then records nothing, and throws the signal's reason.
@@ -618,7 +621,7 @@ export async function runStep(
 /** After a failure, no command counts as passed, in any step. */
 function withoutPasses(plan: Plan): Plan {
   const steps = [...plan.steps].map(([name, step]) => {
-    const ran = step.ran === null ? null : { ...step.ran, passed: new Map() };
+    const ran = step.ran === null ? null : { ...step.ran, passed: new Map<string, Commit>() };
     return [name, { ...step, ran }] as const;
   });
   return { ...plan, steps: new Map(steps) };
