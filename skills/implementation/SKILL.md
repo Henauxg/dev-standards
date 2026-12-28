@@ -119,8 +119,8 @@ If possible, try the change in the running program in addition to the tests.
 ## 4. Review
 
 When the plan is built, run every check, including other tests that the change needs, such
-as interface tests. Use one command, the same that you will give to `--check` in step 6.
-For example, in a project that has the recipe `test-window`:
+as interface tests. Use one command. For example, in a project that has the recipe
+`test-window`:
 
 ```sh
 implementation_status.ts run checks -- just check test-window
@@ -135,6 +135,18 @@ When everything passes, run these reviews:
    something that the documentation describes, such as a command, an option or a
    default value. Start it last, because the fixes of the other reviews can also
    change the docs.
+
+If the project's `AGENTS.md` names slow tests, leave them out of the first command. Run
+them once, after the last pass of `/review` and before the next review, so that they test
+the fixed code:
+
+```sh
+implementation_status.ts run test-phone -- just test-phone
+```
+
+If they find a bug, fix it, send the fix to the agent of `/review`, and run only the slow
+tests that the fix affects. Then record the step with `set test-phone done "<what you ran
+again>"`. All of them run again before the merge (step 6).
 
 Use a new agent for each review, and run them one after the other. A new agent has
 not seen the work, so it can find mistakes that the session that wrote the code
@@ -240,8 +252,8 @@ branch changes in the meantime, it starts again.
   did not start.
 - `--check` gives the command that runs every check. Without it, the script runs
   `just check`. If the project has other tests that this change needs, such as interface
-  tests, include them: `--check "just check test-window"`. The script does not use a
-  shell, so do not write `&&`.
+  tests, include them, and the slow ones too: `--check "just check test-window test-phone"`.
+  The script does not use a shell, so do not write `&&`.
 - If the branch has several commits, pass the commit message with `-F <file>`.
 - If the script stops, nothing was merged. If it stopped because the default branch kept
   changing, tell the user. If it reports a conflict or a failed check:
