@@ -69,6 +69,7 @@ async function add(branch: Branch): Promise<string> {
   try {
     await prepare(folder);
   } catch (error) {
+    if (!(error instanceof Stop)) throw error;
     throw new Stop(`${folder} was created, but it is not ready: ${messageOf(error)}`, {
       cause: error,
     });

@@ -33,6 +33,7 @@ export async function moveWithSubmodules(
   try {
     await updateSubmodules(folder, { hadStandards });
   } catch (error) {
+    if (!(error instanceof Stop)) throw error;
     // The next run would show the old submodule as an uncommitted file, which nobody should commit.
     throw new Stop(
       `the submodules of ${folder} are still at their old commits. Run ` +
@@ -75,6 +76,7 @@ async function install(folder: string): Promise<void> {
   try {
     await need(command, { cwd: folder, seconds: SECONDS });
   } catch (error) {
+    if (!(error instanceof Stop)) throw error;
     throw new Stop(`dev-standards could not be installed in ${folder}: ${messageOf(error)}`, {
       cause: error,
     });

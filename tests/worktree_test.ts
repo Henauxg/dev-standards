@@ -125,8 +125,10 @@ test("a worktree with work in it stays", async (project, folder) => {
   await write(folder, { [SKILL]: "a\n" });
   const manifest = join(folder, "docs/standards/dev-standards.json");
   const text = await Deno.readTextFile(manifest);
-  await Deno.writeTextFile(manifest, "");
-  assertIncludes(await project.fails(project.main, ...remove), "worktree: ");
+  for (const damaged of ["", "{}", `{ "files": { "${SKILL}": [] } }`]) {
+    await Deno.writeTextFile(manifest, damaged);
+    assertIncludes(await project.fails(project.main, ...remove), "cannot be read");
+  }
   await Deno.writeTextFile(manifest, text);
   await project.run(project.main, ...remove);
 });
@@ -258,7 +260,10 @@ Deno.test({
     await project.run(clone, "just", "add-worktree", "feat/one");
     const folder = join(project.path, "clone-one");
     assert(exists(join(folder, ".claude/skills/review/SKILL.md")));
-    assertIncludes(await project.fails(folder, "just", "remove-worktree", "feat/one"), "in the");
+    assertIncludes(
+      await project.fails(folder, "just", "remove-worktree", "feat/one"),
+      "this shell is in the worktree",
+    );
     assert(exists(join(folder, "justfile")));
     await project.run(clone, "just", "remove-worktree", "feat/one");
     assert(!exists(folder));

@@ -61,6 +61,19 @@ class Copy {
     return this.temp.fails(this.folder, ...this.command(...args));
   }
 
+  /** Installs the version of the submodule. */
+  install(...args: readonly string[]): Promise<string> {
+    return this.temp.run(this.folder, ...this.installation(...args));
+  }
+
+  installRefused(...args: readonly string[]): Promise<string> {
+    return this.temp.fails(this.folder, ...this.installation(...args));
+  }
+
+  private installation(...args: readonly string[]): Command {
+    return this.temp.script("standards/update.ts", "--install", ...args);
+  }
+
   /** Updates, and commits the copy. */
   async copied(): Promise<void> {
     await this.update();
@@ -636,7 +649,7 @@ async function withSubmodule(project: Copy): Promise<void> {
     "dev-standards",
   );
   await project.commit({ ".gitignore": "/docs/standards/\n/.claude/skills/\n" });
-  assertIncludes(await project.update("--install"), "Installed dev-standards");
+  assertIncludes(await project.install(), "Installed dev-standards");
 }
 
 test("a submodule is copied where git ignores it", async (project) => {
@@ -647,7 +660,7 @@ test("a submodule is copied where git ignores it", async (project) => {
   assert.equal(await project.git("status", "--porcelain"), "");
   assertLacks(await project.own("--check"), "newer version");
   // A second time changes nothing.
-  await project.update("--install");
+  await project.install();
   assert.equal(project.text(README), "one\n");
 });
 
@@ -709,9 +722,9 @@ test("an edited copy stops the installation", async (project) => {
   await withSubmodule(project);
   await write(project.folder, { [README]: "mine\n" });
 
-  assertIncludes(await project.refused("--install"), `drop it:\n${README}`);
+  assertIncludes(await project.installRefused(), `drop it:\n${README}`);
   assert.equal(project.text(README), "mine\n");
-  await project.update("--install", "--force");
+  await project.install("--force");
   assert.equal(project.text(README), "one\n");
 });
 
@@ -735,10 +748,10 @@ test("committed copies stop the installation", async (project) => {
     "dev-standards",
   );
 
-  assertIncludes(await project.refused("--install"), "docs/standards/rust");
-  assertIncludes(await project.refused("--install"), MANIFEST);
+  assertIncludes(await project.installRefused(), "docs/standards/rust");
+  assertIncludes(await project.installRefused(), MANIFEST);
   await project.git("rm", "-r", "-q", "docs/standards", ".claude/skills/a");
-  const said = await project.update("--install");
+  const said = await project.install();
   assertIncludes(said, "Add these lines to .gitignore");
   assertIncludes(said, "/docs/standards/\n/.claude/skills/");
 });
@@ -760,7 +773,7 @@ test("the installation leaves the files that a committed copy had elsewhere", as
   );
   await project.git("rm", "-r", "-q", "--cached", "docs/standards", ".claude/skills/a");
 
-  await project.update("--install");
+  await project.install();
   assert(project.has("rustfmt.toml"));
 });
 
@@ -814,8 +827,10 @@ test("with a submodule, the check ignores the project's other files", async (pro
 });
 
 test("only a project with the submodule can install", async (project) => {
-  assertIncludes(await project.refused("--install"), "has no submodule");
-  assertIncludes(await project.refused("--install", "--check"), "usage:");
+  assertIncludes(await project.installRefused(), "has no submodule");
+  for (const option of ["--check", "--source=x", "main"]) {
+    assertIncludes(await project.installRefused(option), "usage:");
+  }
 });
 
 test("the Cargo settings of a submodule are optional", async (project) => {

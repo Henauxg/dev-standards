@@ -4,6 +4,9 @@
  * Git refuses to remove such a worktree without `--force`, and with it, git checks nothing. The
  * repository of each submodule is deleted with the worktree, because it is in the worktree's own
  * folder under `.git/worktrees`.
+ *
+ * It also finds the edited copies of dev-standards in any worktree where git ignores them, because
+ * `git status` does not show those.
  */
 
 import { join } from "node:path";
@@ -133,8 +136,8 @@ export async function workIn(worktree: string, submodules: Submodules): Promise<
   return work;
 }
 
-/** The files that the manifest names. Throws a `Stop` if its text cannot be read. */
-function filesIn(manifest: string): Readonly<Record<string, unknown>> {
+/** The blob of each file that the manifest names. Throws a `Stop` if it cannot be read. */
+function blobsIn(manifest: string): ReadonlyMap<string, string> {
   const text = decode(Deno.readFileSync(manifest));
   let about: unknown;
   try {
@@ -146,7 +149,15 @@ function filesIn(manifest: string): Readonly<Record<string, unknown>> {
   if (!isRecord(about) || !isRecord(about.files)) {
     throw new Stop(`${manifest} cannot be read: it names no files`);
   }
-  return about.files;
+  const blobs = new Map<string, string>();
+  for (const [path, file] of Object.entries(about.files)) {
+    const [, blob]: readonly unknown[] = Array.isArray(file) ? file : [];
+    if (typeof blob !== "string") {
+      throw new Stop(`${manifest} cannot be read: ${path} has no blob`);
+    }
+    blobs.set(path, blob);
+  }
+  return blobs;
 }
 
 /** The copies of dev-standards that differ from the installed version, where git ignores them. */
@@ -155,16 +166,13 @@ async function editedCopies(worktree: string): Promise<string[]> {
   if (statOf(manifest) === null) return [];
   // `git status` already covers committed copies.
   if (await need(["git", "ls-files", "--", MANIFEST], { cwd: worktree }) !== "") return [];
-  const files = Object.entries(filesIn(manifest))
-    .filter(([path]) => statOf(join(worktree, path)) !== null);
-  if (files.length === 0) return [];
-  const stdin = files.map(([path]) => `${path}\n`).join("");
-  const hashes = linesOf(
-    await need(["git", "hash-object", "--stdin-paths"], { cwd: worktree, stdin }),
-  );
-  return files
-    .filter(([, file], at) => !(Array.isArray(file) && file[1] === hashes[at]))
-    .map(([path]) => path);
+  const blobs = blobsIn(manifest);
+  const present = [...blobs.keys()].filter((path) => statOf(join(worktree, path)) !== null);
+  if (present.length === 0) return [];
+  const stdin = present.map((path) => `${path}\n`).join("");
+  const hash = ["git", "hash-object", "--stdin-paths"] as const;
+  const hashes = linesOf(await need(hash, { cwd: worktree, stdin }));
+  return present.filter((path, at) => blobs.get(path) !== hashes[at]);
 }
 
 async function inRepository(

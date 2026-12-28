@@ -542,11 +542,16 @@ async function moveSubmodule(
     }
   }
   const shown = (await git(["log", "-1", "--format=%h (%s)", commit], inSubmodule)).trim();
-  await stageVersion(commit);
   try {
+    await stageVersion(commit);
     await installWith(`${SUBMODULE}/standards`, { force });
   } catch (error) {
-    await stageVersion(recorded);
+    try {
+      await stageVersion(recorded);
+    } catch (second) {
+      // Print any error, because the first one must still be thrown.
+      console.error(`The submodule stays at the new version: ${messageOf(second)}`);
+    }
     throw error;
   }
   if (settings !== null) {
@@ -581,11 +586,15 @@ async function settingsToMove(old: Files, files: Files): Promise<Entry | null> {
 async function installWith(standards: string, { force }: UpdateOptions): Promise<void> {
   const lock = [`--lock=${standards}/deno.lock`, "--frozen"];
   const options = force ? ["--force"] : [];
+  const limit = AbortSignal.timeout(FETCH_SECONDS * 1000);
   const { success } = await new Deno.Command(Deno.execPath(), {
     args: ["run", "-A", "--no-config", ...lock, `${standards}/update.ts`, "--install", ...options],
     stdin: "null",
-    signal: AbortSignal.timeout(FETCH_SECONDS * 1000),
+    signal: limit,
   }).spawn().status;
+  if (!success && limit.aborted) {
+    throw new UpdateError("the installation of the new version took too long");
+  }
   if (!success) throw new UpdateError("the new version could not be installed");
 }
 
@@ -596,7 +605,10 @@ async function submoduleSource(): Promise<string | null> {
   return (await git(["remote", "get-url", "origin"], { cwd: SUBMODULE })).trim();
 }
 
-/** The line that says main has something newer, or nothing. */
+/**
+ * What to tell the user if main has something newer, or if the copies are not those of the submodule.
+ * Empty if there is nothing to say.
+ */
 async function check(given: string | null): Promise<string> {
   const manifest = await readManifest();
   if (manifest === null) return "";
@@ -813,13 +825,16 @@ async function rulesReminder(): Promise<string> {
 
 // The command line
 
-interface Arguments {
-  readonly ref: string;
-  /** The repository to copy from, if the user chose one. */
-  readonly source: string | null;
-  readonly mode: "check" | "install" | "update";
-  readonly force: boolean;
-}
+/** What to do. The `source` is the repository to copy from, if the user chose one. */
+type Arguments =
+  | { readonly mode: "check"; readonly source: string | null }
+  | { readonly mode: "install"; readonly force: boolean }
+  | {
+    readonly mode: "update";
+    readonly ref: string;
+    readonly source: string | null;
+    readonly force: boolean;
+  };
 
 /** The arguments, or the exit code if the script printed its help or refused the arguments. */
 function readArguments(): Arguments | number {
@@ -838,13 +853,16 @@ function readArguments(): Arguments | number {
       console.log(USAGE);
       return 0;
     }
-    if (values.install && (values.check || positionals.length > 0)) {
-      throw new Error("--install takes neither --check nor a ref");
+    const { source = null, force } = values;
+    if (values.install) {
+      if (values.check || source !== null || positionals.length > 0) {
+        throw new Error("--install takes no --check, --source or ref");
+      }
+      return { mode: "install", force };
     }
     if (positionals.length > 1) throw new Error("give one ref");
-    const mode = values.install ? "install" : values.check ? "check" : "update";
-    const { source, force } = values;
-    return { mode, source: source ?? null, force, ref: positionals[0] ?? "main" };
+    if (values.check) return { mode: "check", source };
+    return { mode: "update", ref: positionals[0] ?? "main", source, force };
   } catch (error) {
     console.error(`${USAGE}\n\nupdate: ${messageOf(error)}`);
   }
@@ -855,29 +873,44 @@ function say(lines: readonly string[]): void {
   for (const line of lines) if (line !== "") console.log(line);
 }
 
-async function main(): Promise<number> {
-  const given = readArguments();
-  if (typeof given === "number") return given;
-  try {
-    Deno.chdir((await git(["rev-parse", "--show-toplevel"])).trim());
-    const { mode, source, ref, force } = given;
-    if (mode === "install") {
-      say(await install({ force }));
-      return 0;
-    }
-    if (mode === "update") {
+async function act(given: Arguments): Promise<void> {
+  switch (given.mode) {
+    case "install":
+      say(await install(given));
+      return;
+    case "check":
+      await remind();
+      // Last, because only this needs the network.
+      say([await check(given.source)]);
+      return;
+    case "update": {
+      const { ref, source, force } = given;
       const recorded = await recordedCommit();
       say([
         recorded === null
           ? await update(source ?? SOURCE, ref, { force })
           : await moveSubmodule(recorded, source, ref, { force }),
       ]);
+      // An older copy of this script, which does not say it, may have made the last update.
+      await remind();
+      return;
     }
-    // An older copy of this script, which does not say it, may have made the last update.
-    const manifest = await readManifest();
-    say(await reminders(manifest?.files ?? new Map()));
-    // Last, because only this needs the network.
-    if (mode === "check") say([await check(source)]);
+    default:
+      throw new Error(`unknown mode: ${given satisfies never}`);
+  }
+}
+
+async function remind(): Promise<void> {
+  const manifest = await readManifest();
+  say(await reminders(manifest?.files ?? new Map()));
+}
+
+async function main(): Promise<number> {
+  const given = readArguments();
+  if (typeof given === "number") return given;
+  try {
+    Deno.chdir((await git(["rev-parse", "--show-toplevel"])).trim());
+    await act(given);
   } catch (error) {
     if (!(error instanceof UpdateError)) throw error;
     console.error(`dev-standards: ${error.message}`);
