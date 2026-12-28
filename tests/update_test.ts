@@ -681,6 +681,18 @@ test("an update with a submodule refreshes the rustfmt.toml of the root", async 
   assert.equal(project.text("rustfmt.toml"), "max_width = 80\n");
 });
 
+test("an uncommitted change of the root's rustfmt.toml stops the update", async (project) => {
+  await project.publish(SETTINGS_100);
+  await withSubmodule(project);
+  await project.commit({ "rustfmt.toml": SETTINGS_100["standards/rust/rustfmt.toml"] });
+  await project.publish(SETTINGS_90);
+  await write(project.folder, { "rustfmt.toml": "max_width = 100\nmine = 1\n" });
+
+  assertIncludes(await project.refused(), "rustfmt.toml has uncommitted changes");
+  assertIncludes(project.text("rustfmt.toml"), "mine");
+  assertLacks(await project.git("status", "--porcelain"), "dev-standards");
+});
+
 test("the check says when the copies are not those of the submodule", async (project) => {
   await withSubmodule(project);
   const newest = await project.publish({ "skills/a/SKILL.md": "newer\n" });
@@ -784,10 +796,12 @@ test("with a submodule, a link at the root becomes a copy", async (project) => {
   await project.publish(SETTINGS_100);
   await withSubmodule(project);
   await project.linkSettings();
+  assertIncludes(await project.own(), "Copied rustfmt.toml");
+  assert.equal(await project.rootMode(), "100644");
+  await project.commit({});
   await project.publish(SETTINGS_90);
 
   await project.own();
-  assert.equal(await project.rootMode(), "100644");
   assert.equal(project.text("rustfmt.toml"), "max_width = 90\n");
   assert.equal(project.text(SETTINGS), "max_width = 90\n");
 });

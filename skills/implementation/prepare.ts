@@ -6,29 +6,49 @@ import { join } from "node:path";
 import { need } from "../shared/commands.ts";
 
 /** Where a project that has dev-standards as a submodule keeps it. */
-const STANDARDS = "dev-standards/standards";
+const SUBMODULE = "dev-standards";
+const SUBMODULE_MODE = "160000";
 const SECONDS = 600;
+const UPDATE = ["git", "submodule", "update", "-q"] as const;
 
-interface Prepare {
-  /** Whether to also download the submodules that the checkout does not have yet. */
-  readonly init: boolean;
+/** Downloads the submodules of a new checkout, and copies dev-standards if it is one of them. */
+export async function prepare(folder: string): Promise<void> {
+  if (!existsSync(join(folder, ".gitmodules"))) return;
+  await need([...UPDATE, "--init", "--recursive"], { cwd: folder, seconds: SECONDS });
+  await install(folder);
 }
 
-/** Moves the submodules to the commits that the checkout records, and copies dev-standards. */
-export async function prepare(folder: string, { init }: Prepare): Promise<void> {
+/**
+ * Moves the checkout to another commit with `move`, then its submodules and its copies of
+ * dev-standards. It downloads no submodule that the checkout does not have, except dev-standards if
+ * the project had committed copies before.
+ */
+export async function moveWithSubmodules(
+  folder: string,
+  move: () => Promise<unknown>,
+): Promise<void> {
+  const hadStandards = existsSync(join(folder, "docs/standards"));
+  await move();
   if (!existsSync(join(folder, ".gitmodules"))) return;
   const options = { cwd: folder, seconds: SECONDS };
-  const update = ["git", "submodule", "update", "-q", "--recursive"] as const;
-  if (init) {
-    await need([...update, "--init"], options);
-  } else {
-    // Without these paths, git would also download the submodules that another worktree has.
-    const listed = await need(["git", "submodule", "foreach", "-q", 'echo "$sm_path"'], options);
-    if (listed === "") return;
-    await need([...update, "--", ...listed.split("\n")], options);
+  const recorded = await need(["git", "ls-files", "-s", "--", SUBMODULE], options);
+  if (hadStandards && recorded.startsWith(SUBMODULE_MODE)) {
+    await need([...UPDATE, "--init", "--", SUBMODULE], options);
   }
-  const script = join(folder, STANDARDS, "update.ts");
+  // Without these paths, git would also download the submodules that another worktree has.
+  const listed = await need(["git", "submodule", "foreach", "-q", 'echo "$sm_path"'], options);
+  if (listed === "") return;
+  await need([...UPDATE, "--recursive", "--", ...listed.split("\n")], options);
+  await install(folder);
+}
+
+async function install(folder: string): Promise<void> {
+  const standards = join(folder, SUBMODULE, "standards");
+  const script = join(standards, "update.ts");
   if (!existsSync(script)) return;
-  const lock = [`--lock=${join(folder, STANDARDS, "deno.lock")}`, "--frozen"];
-  await need([Deno.execPath(), "run", "-A", "--no-config", ...lock, script, "--install"], options);
+  const lock = [`--lock=${join(standards, "deno.lock")}`, "--frozen"];
+  await need([Deno.execPath(), "run", "-A", "--no-config", ...lock, script, "--install"], {
+    cwd: folder,
+    seconds: SECONDS,
+  });
 }

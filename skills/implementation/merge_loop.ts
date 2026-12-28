@@ -62,6 +62,7 @@ import {
   worktrees,
 } from "../shared/commands.ts";
 import { merge, messageFor, ready, warnIfGone } from "./merge.ts";
+import { moveWithSubmodules } from "./prepare.ts";
 import { onSignals } from "../shared/signals.ts";
 
 const ACCEPTABLE: readonly string[] = REVIEWS.map((name) =>
@@ -183,7 +184,8 @@ async function checkAndMerge(
     console.log(
       `Round ${round}: ${main} is at ${await need(["git", "rev-parse", "--short", main])}`,
     );
-    await bringIn(branch, main);
+    // Git leaves the submodules at their old commits, which `ready` would take for a change.
+    await moveWithSubmodules(Deno.cwd(), () => bringIn(branch, main));
     await ready(branch, main, { allowUnfinished: true });
     await stopUnlessDone(branch);
     if (await check(branch, main, checks) && !await moved(main)) {

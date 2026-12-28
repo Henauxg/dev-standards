@@ -78,6 +78,15 @@ test("a branch that only the remote has stops the script", async (project) => {
   assert.equal(await project.git(project.main, "branch", "--list", "feat/theirs"), "");
 });
 
+test("a branch that was deleted on the remote can come again", async (project, folder) => {
+  await project.git(project.main, "push", "-q", "origin", "main:refs/heads/feat/hex/grids");
+  await project.git(project.remote, "update-ref", "-d", "refs/heads/feat/hex/grids");
+  await project.git(project.main, "rev-parse", "refs/remotes/origin/feat/hex/grids");
+
+  await add(project);
+  assert(exists(folder));
+});
+
 test("a worktree leaves, and its branch stays", async (project, folder) => {
   await add(project);
   const remove = project.script(SCRIPT, "remove", "feat/hex/grids");
@@ -105,6 +114,11 @@ test("a worktree with work in it stays", async (project, folder) => {
   await write(folder, { [SKILL]: "mine\n" });
   assertIncludes(await project.fails(project.main, ...remove), `git ignores them:\n${SKILL}`);
   await write(folder, { [SKILL]: "a\n" });
+  const manifest = join(folder, "docs/standards/dev-standards.json");
+  const text = await Deno.readTextFile(manifest);
+  await Deno.writeTextFile(manifest, "");
+  assertIncludes(await project.fails(project.main, ...remove), "worktree: ");
+  await Deno.writeTextFile(manifest, text);
   await project.run(project.main, ...remove);
 });
 
@@ -115,6 +129,57 @@ test("a locked worktree whose folder is gone is explained", async (project, fold
 
   const remove = project.script(SCRIPT, "remove", "feat/hex/grids");
   assertIncludes(await project.fails(project.main, ...remove), "git worktree unlock");
+});
+
+test("an open branch merges after an update of the standards", async (project, folder) => {
+  const other = join(project.path, "main-other");
+  await add(project);
+  await add(project, "feat/other");
+  await project.commit(other, { more: "x\n" }, "More");
+  await project.commit(join(project.path, "source"), { "skills/a/SKILL.md": "newer\n" });
+  await project.git(join(folder, "dev-standards"), "pull", "-q", "origin", "main");
+  await project.commit(folder, {}, "Update dev-standards");
+  const merge = "skills/implementation/merge.ts";
+  await project.run(project.main, ...project.script(merge, "feat/hex/grids"));
+
+  const status = "skills/implementation-status/implementation_status.ts";
+  await project.run(other, ...project.script(status, "start", "More"));
+  for (const step of ["implement", "review", "review-standard"]) {
+    await project.run(other, ...project.script(status, "set", step, "done"));
+  }
+  // The check passes only with the new standards.
+  await write(project.path, {
+    "check.ts": `Deno.exit(Deno.readTextFileSync("${SKILL}") === "newer\\n" ? 0 : 1);`,
+  });
+  const check = `deno run -A --no-config '${join(project.path, "check.ts").replaceAll("\\", "/")}'`;
+  const loop = project.script("skills/implementation/merge_loop.ts", "feat/other");
+  await project.run(project.main, ...loop, "--check", check);
+  assert.equal(await project.git(project.remote, "show", "main:more"), "x");
+});
+
+test("a merge that replaces the copies by the submodule installs it", async (project, folder) => {
+  // The main checkout has committed copies, and the branch has the submodule instead.
+  await project.git(project.main, "rm", "-q", "--cached", "dev-standards", ".gitmodules");
+  await project.git(project.main, "config", "--remove-section", "submodule.dev-standards");
+  await Deno.remove(join(project.main, "dev-standards"), { recursive: true });
+  await Deno.remove(join(project.main, ".gitmodules"));
+  await Deno.remove(join(project.main, ".git/modules"), { recursive: true });
+  await project.commit(project.main, {
+    ".gitignore": "x\n",
+    "docs/standards/develop.md": "old\n",
+    [SKILL]: "old\n",
+  });
+  await project.git(project.main, "push", "-q");
+  await add(project);
+  await project.git(folder, "rm", "-r", "-q", "docs/standards", ".claude/skills");
+  const url = join(project.path, "source").replaceAll("\\", "/");
+  await project.git(folder, "submodule", "add", "-q", url, "dev-standards");
+  await project.commit(folder, { ".gitignore": "/docs/standards/\n/.claude/skills/\n" }, "Switch");
+
+  const merge = project.script("skills/implementation/merge.ts", "feat/hex/grids");
+  await project.run(project.main, ...merge);
+  assert.equal(await Deno.readTextFile(join(project.main, SKILL)), "a\n");
+  assert.equal(await project.git(project.main, "status", "--porcelain"), "");
 });
 
 test("a merge downloads no submodule that the main checkout lacks", async (project, folder) => {

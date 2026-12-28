@@ -133,15 +133,29 @@ export async function workIn(worktree: string, submodules: Submodules): Promise<
   return work;
 }
 
+/** The files that the manifest names. Throws a `Stop` if its text cannot be read. */
+function filesIn(manifest: string): Readonly<Record<string, unknown>> {
+  const text = decode(Deno.readFileSync(manifest));
+  let about: unknown;
+  try {
+    about = JSON.parse(text);
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new Stop(`${manifest} cannot be read: ${error.message}`, { cause: error });
+  }
+  if (!isRecord(about) || !isRecord(about.files)) {
+    throw new Stop(`${manifest} cannot be read: it names no files`);
+  }
+  return about.files;
+}
+
 /** The copies of dev-standards that differ from the installed version, where git ignores them. */
 async function editedCopies(worktree: string): Promise<string[]> {
   const manifest = join(worktree, MANIFEST);
   if (statOf(manifest) === null) return [];
   // `git status` already covers committed copies.
   if (await need(["git", "ls-files", "--", MANIFEST], { cwd: worktree }) !== "") return [];
-  const about: unknown = JSON.parse(decode(Deno.readFileSync(manifest)));
-  if (!isRecord(about) || !isRecord(about.files)) throw new Stop(`${manifest} cannot be read`);
-  const files = Object.entries(about.files)
+  const files = Object.entries(filesIn(manifest))
     .filter(([path]) => statOf(join(worktree, path)) !== null);
   if (files.length === 0) return [];
   const stdin = files.map(([path]) => `${path}\n`).join("");

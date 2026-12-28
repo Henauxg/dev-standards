@@ -532,6 +532,15 @@ async function moveSubmodule(
   const commit = (await git(["rev-parse", "FETCH_HEAD^{commit}"], inSubmodule)).trim() as Commit;
   const files = await copiesOf(commit, inSubmodule);
   const settings = await settingsToMove(await copiesOf(recorded, inSubmodule), files);
+  if (settings !== null && !force) {
+    const edited = await git(["status", "--porcelain", "--", ROOT_SETTINGS]);
+    if (edited !== "") {
+      throw new UpdateError(
+        `${ROOT_SETTINGS} has uncommitted changes. Commit or restore it first, or pass --force to ` +
+          "drop them.",
+      );
+    }
+  }
   const shown = (await git(["log", "-1", "--format=%h (%s)", commit], inSubmodule)).trim();
   await stageVersion(commit);
   try {
@@ -548,9 +557,12 @@ async function moveSubmodule(
     await Deno.writeTextFile(ROOT_SETTINGS, text);
     await git(["add", "--", ROOT_SETTINGS]);
   }
-  return commit === recorded
-    ? `Already the same as dev-standards ${shown}.`
-    : `Moved the submodule to dev-standards ${shown}. Commit it.`;
+  if (commit === recorded) {
+    return settings === null
+      ? `Already the same as dev-standards ${shown}.`
+      : `Copied ${ROOT_SETTINGS} from dev-standards ${shown}. Commit it.`;
+  }
+  return `Moved the submodule to dev-standards ${shown}. Commit it.`;
 }
 
 async function stageVersion(commit: Commit): Promise<void> {

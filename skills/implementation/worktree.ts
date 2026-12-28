@@ -58,7 +58,8 @@ async function add(branch: Branch): Promise<string> {
   const folder = await folderFor(branch);
   if (existsSync(folder)) throw new Stop(`${folder} exists already`);
   await need(["git", "fetch", "-q", "origin"], { seconds: FETCH_SECONDS });
-  if (await commitOf(`refs/remotes/origin/${branch}`) !== null) {
+  // The local list of its branches can still have one that was deleted there.
+  if (await need(["git", "ls-remote", "origin", `refs/heads/${branch}`]) !== "") {
     throw new Stop(`origin already has a branch ${branch}`);
   }
   const main = await mainBranch();
@@ -66,7 +67,7 @@ async function add(branch: Branch): Promise<string> {
     seconds: ADD_SECONDS,
   });
   try {
-    await prepare(folder, { init: true });
+    await prepare(folder);
   } catch (error) {
     throw new Stop(`${folder} was created, but it is not ready: ${messageOf(error)}`, {
       cause: error,
