@@ -550,7 +550,11 @@ async function moveSubmodule(
       await stageVersion(recorded);
     } catch (second) {
       // Print any error, because the first one must still be thrown.
-      console.error(`The submodule stays at the new version: ${messageOf(second)}`);
+      console.error(
+        `The submodule may not be back at its old version. Check it with \`git status\`: ${
+          messageOf(second)
+        }`,
+      );
     }
     throw error;
   }
