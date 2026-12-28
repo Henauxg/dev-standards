@@ -584,10 +584,10 @@ async function write(texts: Texts, root: string): Promise<boolean> {
   }
   // Ctrl+C must restore the files too.
   const interrupt = new AbortController();
-  const stop = () => interrupt.abort();
+  const stop = (): void => interrupt.abort();
   Deno.addSignalListener("SIGINT", stop);
   try {
-    const isDone = await isWritten(texts, interrupt.signal).catch(async (first) => {
+    const isDone = await isWritten(texts, interrupt.signal).catch(async (first: unknown) => {
       try {
         await restore(before, root);
       } catch (error) {
@@ -631,7 +631,7 @@ async function hasHelper(interrupt: AbortSignal): Promise<boolean> {
   } catch (error) {
     if (!(error instanceof HackError)) throw error;
     throw new HackError(
-      "Cargo cannot read the files after the change, so the script restored them. Change the " +
+      "Cargo cannot read the files after the change, so the script restores them. Change the " +
         `dependency on \`${NAME}\` in this crate by hand. It belongs under\n${TABLE}\n` +
         error.message,
       { cause: error },

@@ -410,7 +410,7 @@ test("nothing is changed when Cargo cannot read the result", async (project) => 
   const table = TABLE.replaceAll('"', '\\"').replaceAll("'", '"');
   await project.commit({ "crates/two/Cargo.toml": manifest("two", `${table}\n`) });
   const said = await project.refused();
-  assertIncludes(said, "the script restored them");
+  assertIncludes(said, "the script restores them");
   assertIncludes(said, "crates");
   await project.assertUnchanged();
   assert(!project.has("crates/workspace_hack"));

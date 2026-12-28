@@ -78,8 +78,8 @@ async function cargoTest(
   const child = startCargo(["test", ...args, "--", ...filters], folder, "piped", signal);
   const stdout: Uint8Array[] = [];
   const all: Uint8Array[] = [];
-  const into = (...lists: Uint8Array[][]) =>
-    new WritableStream<Uint8Array>({ write: (chunk) => lists.forEach((list) => list.push(chunk)) });
+  const into = (...lists: Uint8Array[][]): WritableStream<Uint8Array> =>
+    new WritableStream({ write: (chunk) => lists.forEach((list) => list.push(chunk)) });
   // The signal also ends the reading: a test that hangs outlives cargo, and keeps its output open.
   const read = Promise.all([
     child.stdout.pipeTo(into(stdout, all), { signal }),

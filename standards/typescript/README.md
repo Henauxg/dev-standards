@@ -7,7 +7,7 @@ These thirteen rules apply to scripts, command-line programs and tests. The code
 | [1. Use Deno, not Node](#1-use-deno-not-node) | review |
 | [2. Write TypeScript, not JavaScript](#2-write-typescript-not-javascript) | review |
 | [3. Format, lint and check with Deno](#3-format-lint-and-check-with-deno) | tools; review for the reasons of ignored rules |
-| [4. Describe the data with types](#4-describe-the-data-with-types) | tools for `any`, `!` and return types; review for the rest |
+| [4. Describe the data with types](#4-describe-the-data-with-types) | tools for `any`, `!` and most return types; review for the rest |
 | [5. Make invalid states unrepresentable](#5-make-invalid-states-unrepresentable) | review; tools for missing cases |
 | [6. Do not hide errors](#6-do-not-hide-errors) | review; tools for empty blocks |
 | [7. Wait for every promise](#7-wait-for-every-promise) | review |
@@ -54,9 +54,9 @@ Import the [shared recipes](../just/README.md#typescript-code), and add a `deno.
 
 ## 4. Describe the data with types
 
-- Use an `interface` with `readonly` fields for values that belong together. Use a `Map` or a `Record` when the keys are not known until the program runs. A `Record` can also have a union as its keys, such as `Record<State, string>`, because TypeScript then reports a missing key.
+- Use an `interface` with `readonly` fields for values that belong together. Use a `Map` or a `Record` when the keys are not known until the program runs, or to look up a text that the program reads. A `Record` can also have a union as its keys, such as `Record<State, string>`, because TypeScript then reports a missing key.
 - Declare the lists, sets and maps that a function only reads as `readonly T[]`, `ReadonlySet` and `ReadonlyMap`.
-- Declare the return type of each function. The lint rules do not report a missing one on an arrow function inside another function.
+- Declare the return type of each function that has a name. A function that is passed directly to a call needs none. The lint rules do not report a missing one on an arrow function inside another function.
 - Use `unknown` instead of `any` for a value of unknown type, such as the result of `JSON.parse`. Check it and convert it to a type of the program as soon as you read it:
 
   ```ts
@@ -78,7 +78,7 @@ Import the [shared recipes](../just/README.md#typescript-code), and add a `deno.
   ```
 
 - Do not use `as` to give a value a type, because TypeScript trusts it without a check. Three uses are fine: `as const`, `as unknown`, and the creation of an id (rule 5). Any other use needs a comment with the reason.
-- A function that returns `value is T` must check every field, because TypeScript trusts it too. `Array.isArray` gives an `any[]`, so declare the result as `readonly unknown[]`.
+- A function that returns `value is T` must check every field, because TypeScript trusts it too. `Array.isArray` gives an `any[]`, so declare the result as `readonly unknown[]`, or pass its items to a function that takes `unknown`.
 
 ## 5. Make invalid states unrepresentable
 
@@ -111,7 +111,7 @@ Use `Promise.all` for work that can run at the same time.
 ## 8. Avoid shared mutable state
 
 - Define only constants at the top level of a module, and give lists, sets and maps there a read-only type. Pass a function what it needs as parameters, and return its results. Only a value that a listener for a signal or for `unload` needs can change there, with a comment that says so.
-- A regular expression with the flag `g` or `y` keeps its position in `lastIndex`. If it is at the top level, set `lastIndex` before each `exec` or `test`.
+- A regular expression with the flag `g` or `y` keeps its position in `lastIndex`. If it is at the top level, set `lastIndex` before the first `exec` or `test` of each search.
 - Importing a module must have no side effects. Start the work of a program at the end of its file, with `if (import.meta.main) await main();`. A test file can look for the programs that it needs, to decide which tests to ignore.
 
 ## 9. Pass booleans by name
@@ -143,7 +143,7 @@ report:
 
 - Pass the arguments as a list to `Deno.Command`. Do not use `shell: true` of `node:child_process`, because the shell can split or change the arguments.
 - Check the exit code, because `Deno.Command` does not throw an error when the program fails. If the exit code does not matter, give the reason in a comment.
-- Set a time limit with `signal: AbortSignal.timeout(...)`. If a program has none, give the reason in a comment. `outputSync` ignores the limit without an error, so use `await` with `output`. A program that a test starts needs no limit if the test runner ends slow tests.
+- Set a time limit with `signal: AbortSignal.timeout(...)`. If a program has none, give the reason in a comment. `outputSync` ignores the limit without an error, so use `await` with `output`. That method also waits for the programs that the command started, if they keep its output open, so the wait can last longer than the limit. A program that a test starts needs no limit if the test runner ends slow tests.
 
 ## 13. Write tests with `Deno.test`
 

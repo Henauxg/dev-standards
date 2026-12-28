@@ -142,7 +142,7 @@ class Copy {
     const files: string[] = [];
     for (const line of linesOf(listed)) {
       const [about = "", from = ""] = line.split("\t");
-      const [mode, , blob] = about.split(" ");
+      const [mode = "", , blob = ""] = about.split(" ");
       const path = from.replace(/^standards/, "docs/standards").replace(
         /^skills/,
         ".claude/skills",

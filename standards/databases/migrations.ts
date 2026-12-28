@@ -254,7 +254,7 @@ function movedFrom(
   gone: Files,
   base: Files,
 ): ReadonlyMap<string, string> {
-  const isSame = (old: string, path: string) => gone.get(old) === now.get(path);
+  const isSame = (old: string, path: string): boolean => gone.get(old) === now.get(path);
   // Two folders can have the same file, so each file has one match, the surest first.
   const matches: readonly ((old: string, path: string) => boolean)[] = [
     (old, path) => hasSameName(old, path) && isSame(old, path),
@@ -299,7 +299,7 @@ function hasSameName(one: string, other: string): boolean {
 
 function needsUnchanged(broken: ReadonlyMap<string, string>, main: string): void {
   if (broken.size === 0) return;
-  const lines = [...broken.keys()].sort().map((path) => `  ${path} was ${broken.get(path)}\n`);
+  const lines = [...broken].sort().map(([path, what]) => `  ${path} was ${what}\n`);
   throw new MigrationError(
     `${main} already has these migrations, so they must not change:\n${lines.join("")}` +
       "If a database already has one of them, sqlx can stop the program when it starts.\n" +

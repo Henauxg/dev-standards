@@ -254,7 +254,7 @@ test("a folder that moved is not taken for a removed one", async (project) => {
     "db/two/0002_titles.sql": NEW,
   });
   await project.git(project.work, "merge", "-q", "origin/main");
-  for (const [removed, moved] of [["one", "two"], ["two", "one"]]) {
+  for (const [removed, moved] of [["one", "two"], ["two", "one"]] as const) {
     await project.git(project.work, "rm", "-q", "-r", `db/${removed}`);
     await project.git(project.work, "mv", `db/${moved}`, "sql");
     assert.equal(await check(project, "sql"), "", `without db/${removed}`);

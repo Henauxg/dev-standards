@@ -307,7 +307,10 @@ function codeOf(error: unknown): unknown {
   return error instanceof Error && "code" in error ? error.code : undefined;
 }
 
-/** The plan in the file, or `null` if there is no file. Any error in its text means that it holds none. */
+/**
+ * The plan in the file, or `null` if there is no file. Any error in its text means that it holds
+ * none.
+ */
 async function read(path: string): Promise<Plan | null> {
   let bytes: Uint8Array;
   try {

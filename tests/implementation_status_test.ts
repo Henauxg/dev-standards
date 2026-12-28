@@ -82,7 +82,7 @@ async function rows(project: Project): Promise<ReadonlyMap<string, string>> {
   return new Map(shown.map((line) => {
     const cells = line.split("|").map((cell) => cell.trim());
     assert.equal(cells.length, 5, line);
-    const [, icon, step = "", note] = cells;
+    const [, icon = "", step = "", note = ""] = cells;
     return [step, `${icon} ${note}`];
   }));
 }

@@ -193,7 +193,7 @@ export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** The commit that git finds under the name, or `null` if it finds none. */
+/** The commit that git finds under the name, or `null` if it finds none or cannot tell. */
 export async function commitOf(name: string): Promise<Commit | null> {
   return await ask(["git", "rev-parse", "--verify", "-q", `${name}^{commit}`]) as Commit | null;
 }
@@ -213,7 +213,9 @@ export function local(main: string): Branch {
   return main.replace(/^origin\//, "") as Branch;
 }
 
-/** Whether the history of one commit or branch has the other in it. Also `false` if git cannot tell. */
+/**
+ * Whether the history of one commit or branch has the other in it. Also `false` if git cannot tell.
+ */
 export async function holds(newer: string, older: string): Promise<boolean> {
   return await ask(["git", "merge-base", "--is-ancestor", older, newer]) !== null;
 }
