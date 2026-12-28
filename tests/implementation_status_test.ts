@@ -583,7 +583,6 @@ test("a record that cannot be read is named", async (project) => {
     { runs: ["x"] },
     { runs: { x: "yes" } },
     { passed: { x: 1 } },
-    { limited: 1 },
     { failure: 1 },
   ];
   const damaged = [

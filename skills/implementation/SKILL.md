@@ -146,7 +146,7 @@ implementation_status.ts run check-slow -- just check-slow
 
 If they find a bug, fix it, send the fix to the agent of `/review`, and run only the slow
 tests that the fix affects. Then record the step with `set check-slow done "<what you ran
-again>"`. All of them run again before the merge (step 6).
+again>"`. All of them then run again before the merge (step 6).
 
 Use a new agent for each review, and run them one after the other. A new agent has
 not seen the work, so it can find mistakes that the session that wrote the code
@@ -166,7 +166,7 @@ misses.
    only the tests of the changed crates or modules and the interface tests of the
    changed screens, even if the fix mode asks for more. Run them directly, without
    `implementation_status.ts run checks`, because the table would then show the checks
-   as done. Because the code changed, `merge_loop.ts` runs every check before the merge.
+   as done. `merge_loop.ts` runs the checks that the fixes need before the merge (step 5).
 3. **Commit, record the pass, and send the fixes back** to the same agent. Answer each
    finding by its number, including the recommendations that the agent says you can leave:
    - "fixed";
@@ -204,10 +204,28 @@ Sort the problems that remain after the reviews:
 ## 5. Check the final state
 
 `merge_loop.ts` merges the default branch into the branch and runs the checks (step 6), so
-do not run them before you ask the user about the merge. If the code changed since every
-check passed, for example because of the review fixes, the script runs all of them. Until
-then, the table shows that the checks must run again. If only the default branch changed,
-the script runs the fewer checks that `docs/standards/just/README.md` describes.
+do not run them before you ask the user about the merge. For each command of the checks,
+the script looks at what changed since the command last passed with `run`:
+
+- **Nothing:** the command does not run again.
+- **Only Markdown files of the branch:** `just check` runs instead.
+- **Only the default branch:** the fewer checks that `docs/standards/just/README.md`
+  describes run instead.
+- **Both:** `just check` and these fewer checks run instead.
+- **Anything else**, such as the code that a review fixed: the command runs again.
+
+The command itself runs again, instead of these checks, if it is `just check` and the docs
+changed, or if the project does not have the recipes that would run.
+
+If you recorded the checks with `set checks done` on these files, no command runs.
+Otherwise, every command runs again in two cases:
+
+- A step other than a review failed after the commands passed, even if that step is now
+  `done`.
+- The step `checks` is not `done` on these files, and nothing else is left to run.
+
+The table shows that the checks must run again after any change to the branch, even if
+fewer checks are enough.
 
 If you use `merge.ts`, or if another person merges the branch, merge the default branch
 into the branch and run every check yourself before you ask.
@@ -220,8 +238,8 @@ alone and alongside other tests, on this branch and on the default branch.
 
 ## 6. Merge or ask
 
-Without `auto`, stop here and ask the user whether to merge. If the code changed since
-every check last ran, say that they run again before the merge.
+Without `auto`, stop here and ask the user whether to merge. If the branch changed since
+the checks passed, say which checks run before the merge (step 5).
 
 With `auto`, merge, push, and remove the branch and its worktree, but only if all
 these conditions are met:
@@ -263,10 +281,11 @@ branch changes in the meantime, it starts again.
   all sessions. The others wait, and print the branch and the process that they are
   waiting for. If that process hangs, tell the user. Do not stop a merge that you
   did not start.
-- `--check` gives the command that runs every check. Without it, the script runs
-  `just check`. If the project has other tests that this change needs, such as interface
-  tests, include them, and `check-slow` too: `--check "just check test-window check-slow"`.
-  The script does not use a shell, so do not write `&&`.
+- `--check` gives a command to run before the merge. Without it, the script runs only
+  `just check`. Repeat it for each command that you ran in step 4, with the same words,
+  because the script only recognizes the same command:
+  `--check "just check test-window" --check "just check-slow"`. The script does not use a
+  shell, so do not write `&&`.
 - If the branch has several commits, pass the commit message with `-F <file>`.
 - If the script stops, nothing was merged. If it stopped because the default branch kept
   changing, tell the user. If it reports a conflict or a failed check:
@@ -288,7 +307,8 @@ branch changes in the meantime, it starts again.
 - `merge.ts <branch>` merges without running any checks. Use it only for a branch with
   a known failure. `merge_loop.ts` can merge such a branch only if you recorded the
   failure with `set checks done` and the code has not changed since. If the default
-  branch has changed, `merge_loop.ts` runs every check again and stops at the failure.
+  branch has changed, `merge_loop.ts` runs the command with the known failure again and
+  stops at the failure.
 - If some steps are not done, `merge.ts` lists them. Pass `--unfinished` only if the
   user agreed to merge without them. Run `merge.ts` in the background too, because it can
   take several minutes to remove a large worktree.
@@ -329,8 +349,8 @@ user asks.
 Start with a few lines on what the user needs to know: what they can do now that
 they could not do before, the important problems that the reviews found, what was not
 checked, and the remaining questions, each with your recommendation. If the Checks
-row of the table says that some tests only ran on an earlier default branch, say
-which ones.
+row of the table says that some checks only passed on an earlier default branch or before
+the docs changed, say which ones.
 
 Then follow `/implementation-status` without an argument, and show its output: the
 table and the lines under it.

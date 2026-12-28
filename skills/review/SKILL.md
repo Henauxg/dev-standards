@@ -87,7 +87,7 @@ see by reading.
 
 When you check the fixes of an earlier pass, build and lint only the crates that the fixes
 change, and run only the tests that the fixes affect. The `implementation` skill runs
-every check again before it merges.
+the checks that the fixes need before it merges.
 
 If you cannot run a step, for example because a tool is missing or the base does not
 build, say so in the report.

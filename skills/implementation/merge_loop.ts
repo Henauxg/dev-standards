@@ -5,10 +5,21 @@
  *     deno run -A --no-config merge_loop.ts <branch> [-F <message file, or - for the input>]
  *                                           [--check "just check"] [--accept <review>]
  *
- * `--check` is the command that runs every check. If the default branch moves after it passed, the
- * script only runs `just check-merge`, and `just test-crate <crate>` for each crate the branch
- * changes. Every check runs again when the branch itself changed since, after a check that
- * failed, and in a project without these two recipes.
+ * `--check` is the command that runs every check. Repeat it if they take several commands. A command
+ * that `implementation_status.ts run` recorded as passed on the same files does not run again.
+ *
+ * Fewer checks run if only this changed since a command passed:
+ *
+ * - The default branch: `just check-merge`, and `just test-crate <crate>` for each crate the branch
+ *   changes.
+ * - Markdown files of the branch: `just check`.
+ * - Both: all of these.
+ *
+ * The command itself runs again instead if other files of the branch changed, if the docs changed and
+ * it is `just check`, or if the project lacks the recipes that would replace it. Before version 2.38
+ * of git, it also runs again if the default branch moved. After a failure in any step other than a
+ * review, every command runs again. If `set checks done` recorded the checks on the same files, no
+ * command runs.
  *
  * It merges nothing when the branch conflicts with the default one, when a check fails, when another
  * step of the plan is not done, or when the default branch still moves in the last round.
@@ -33,12 +44,12 @@ import { parseArgs } from "node:util";
 import {
   accept,
   folder as recordsFolder,
-  limitChecks,
+  noteChecks,
+  type Plan,
   planOf,
   REVIEWS,
   type RunOptions,
   runStep,
-  sameChange,
   sameTree,
   shellLine,
   type Step,
@@ -49,6 +60,7 @@ import { find as findScope, packages } from "../review/scope.ts";
 import {
   ask,
   type Branch,
+  type Commit,
   commitOf,
   firstWorktree,
   holds,
@@ -73,7 +85,8 @@ const USAGE = `usage: merge_loop.ts <branch> [-F <file>] [--check <command>] [--
 Checks a branch and merges it, and starts again when the default branch moved meanwhile.
 
   -F, --file <file>    the file with the commit message, or - for standard input
-  --check <command>    the command that runs every check (default: "just check")
+  --check <command>    a command to run before the merge (default: "just check"). Repeat it for
+                       several. One that already passed on the same files does not run again
   --accept <review>    a failed review whose open findings the user accepted. Repeat it for several:
                        ${ACCEPTABLE.join(", ")}
   --rounds N           how often to start (default: 5)
@@ -82,9 +95,17 @@ Checks a branch and merges it, and starts again when the default branch moved me
 const LATER: ReadonlySet<string> = new Set(["Checks", "Merge", "CI"]);
 const TURN_SECONDS = 1;
 
+// The recipes of `just` that the script runs by itself.
+const CHECK = "check";
+const CHECK_MERGE = "check-merge";
+const TEST_CRATE = "test-crate";
+const JUST_CHECK = `just ${CHECK}`;
+/** For git, every file but the documentation. */
+const CODE: readonly string[] = [":(top)", ":(top,exclude,icase)*.md"];
+
 interface Checks {
-  /** The command that runs all of them, as one line. */
-  readonly every: string;
+  /** The commands that run all of them, one line each. */
+  readonly every: readonly string[];
   /** How often to start. */
   readonly rounds: number;
   /** The seconds between two looks at the default branch. */
@@ -112,8 +133,8 @@ async function mergeLoop(
   await need(["git", "fetch", "-q", "origin"]);
   const main = await mainBranch();
   if (!main.startsWith("origin/")) throw new Stop("origin has no default branch");
-  const every = shellLine(checkWords(checks.every));
-  if (every === "") throw new Stop(NO_CHECK);
+  const every = [...new Set(checks.every.map((line) => shellLine(checkWords(line))))];
+  if (every.includes("")) throw new Stop(NO_CHECK);
   // Stop before the wait for what can already be checked. The turn checks all of it again.
   await worktreeOf(branch, main);
   const text = await messageFor(branch, main, file);
@@ -268,30 +289,25 @@ async function nameIn(path: string): Promise<string> {
 
 /** Runs the checks that the branch still needs. False when the default branch moved first. */
 async function check(branch: Branch, main: string, checks: Checks): Promise<boolean> {
-  const step = (await planOf(branch)).steps.get("Checks");
-  if (step !== undefined && await areDone(step, checks.every)) return true;
-  const crates = await cratesToTest(step, main, checks.every);
-  const lines = crates === null
-    ? [checks.every, ...await failedOnThisCode(step, checks.every)]
-    : ["just check-merge", ...crates.map((crate) => `just test-crate ${crate}`)];
-  // If fewer checks can follow this run, do not stop it when the default branch moves. If each move
-  // restarted it, it might never finish.
-  const isToTheEnd = crates === null && await hasRecipes();
-  for (const line of lines) {
+  const start = await need(["git", "rev-parse", "HEAD"]);
+  const known = await recipes();
+  const { commands, note } = await checksLeft(await planOf(branch), main, checks.every, known);
+  for (const { line, isShort } of commands) {
     console.log(`Running ${line}`);
+    // If fewer checks can follow this one, do not stop it when the default branch moves. If each
+    // move restarted it, it might never finish.
+    const isToTheEnd = known.canShorten && !isShort;
     const code = await runCheck(branch, line, {
       watch: { giveUp: async () => !isToTheEnd && await moved(main), every: checks.look },
-      coversAll: line === checks.every,
+      // After a failure, every command runs, so the last one to pass ends the failure.
+      coversAll: line === checks.every.at(-1),
     });
     if (code === null) return false;
     if (code !== 0) throw new Stop(`\`${line}\` failed: fix it, commit, and run this again`);
+    // The next command must not pass on other files than this one did.
+    if (!await sameTree(start, "HEAD")) stopIfLeft(["Checks: run again: the code changed since"]);
   }
-  if (crates !== null) {
-    const tests = crates.length > 0 ? ` and the tests of ${crates.join(", ")}` : "";
-    const note =
-      `\`just check-merge\`${tests} passed; \`${checks.every}\` did on an earlier ${main}`;
-    await limitChecks(branch, note);
-  }
+  if (note !== null) await noteChecks(branch, note);
   return true;
 }
 
@@ -316,28 +332,158 @@ async function runCheck(
   }
 }
 
-async function areDone(step: Step, everyCheck: string): Promise<boolean> {
-  if (step.state !== "done" || !await sameTree(step.commit, "HEAD")) return false;
+/** What changed since a command passed. */
+interface Changed {
+  readonly docs: boolean;
+  readonly main: boolean;
+}
+
+/**
+ * What changed since the command last passed. `null` if the code changed too, if the command never
+ * passed, or if git cannot tell.
+ */
+async function changedSince(plan: Plan, main: string, line: string): Promise<Changed | null> {
+  const found: Changed[] = [];
+  // In any step, because the slow tests have a step of their own.
+  for (const { ran } of plan.steps.values()) {
+    const commit = ran?.passed.get(line);
+    const changed = commit === undefined ? null : await changedAfter(commit, main);
+    if (changed !== null) found.push(changed);
+  }
+  const count = ({ docs, main }: Changed): number => Number(docs) + Number(main);
+  return found.sort((one, other) => count(one) - count(other))[0] ?? null;
+}
+
+/**
+ * What changed between the commit and HEAD. `null` if the branch changed more than its docs, or if
+ * git cannot tell.
+ */
+async function changedAfter(commit: Commit, main: string): Promise<Changed | null> {
+  if (await sameTree(commit, "HEAD")) return { docs: false, main: false };
+  const isBehind = !await holds(commit, main);
+  // The files of the commit with the default branch merged into it. Before version 2.38, git cannot
+  // tell, and the command runs again.
+  const files = isBehind ? await ask(["git", "merge-tree", "--write-tree", commit, main]) : commit;
+  if (files === null) return null;
+  if (await sameTree(files, "HEAD")) return { docs: false, main: isBehind };
+  const diff = ["git", "diff", "--quiet", "--no-ext-diff", "--ignore-submodules=none"] as const;
+  const isSameCode = await ask([...diff, files, "HEAD", "--", ...CODE]) !== null;
+  return isSameCode ? { docs: true, main: isBehind } : null;
+}
+
+interface CheckCommand {
+  readonly line: string;
+  /** Whether it is one of the shorter checks for a default branch that moved. */
+  readonly isShort: boolean;
+}
+
+interface Left {
+  readonly commands: readonly CheckCommand[];
+  /** Says why these are enough, or `null` when every check passes on this very code. */
+  readonly note: string | null;
+}
+
+/** The commands to run. */
+async function checksLeft(
+  plan: Plan,
+  main: string,
+  every: readonly string[],
+  { canCheckDocs, canShorten }: Recipes,
+): Promise<Left> {
+  const step = plan.steps.get("Checks");
+  const isRecorded = step?.state === "done" && await sameTree(step.commit, "HEAD");
   // A step set by hand holds a failure that is known.
-  return step.ran === null || step.ran.limited || step.ran.runs.get(everyCheck) === true;
+  if (isRecorded && step.ran === null) return { commands: [], note: null };
+  const failed = await failedOnThisCode(step, every);
+  const all: Left = { commands: [...every, ...failed].map(inWhole), note: null };
+  if (step?.state === "failed" || (step?.failure ?? null) !== null || failed.length > 0) return all;
+
+  const whole: string[] = [];
+  const earlier = new Map<string, Changed>();
+  for (const line of every) {
+    const changed = await changedSince(plan, main, line);
+    const canCheckDocsInstead = canCheckDocs && line !== JUST_CHECK;
+    if (
+      changed === null || (changed.docs && !canCheckDocsInstead) || (changed.main && !canShorten)
+    ) {
+      whole.push(line);
+    } else if (changed.docs || changed.main) earlier.set(line, changed);
+  }
+  const isBehind = [...earlier.values()].some((changed) => changed.main);
+
+  const instead: string[] = [];
+  if ([...earlier.values()].some(({ docs }) => docs) && !whole.some(runsCheck)) {
+    const changed = await changedSince(plan, main, JUST_CHECK);
+    // `just check` passed on these docs, so the shorter checks are enough for it too.
+    if (isBehind && changed?.main && !changed.docs) earlier.set(JUST_CHECK, changed);
+    else instead.push(JUST_CHECK);
+  }
+  let crates: string[] = [];
+  if (isBehind) {
+    instead.push(`just ${CHECK_MERGE}`);
+    const found = await cratesToTest();
+    if (found === null) return all;
+    crates = found;
+  }
+  const commands: CheckCommand[] = [];
+  for (const line of [...instead, ...crates.map((crate) => `just ${TEST_CRATE} ${crate}`)]) {
+    // The note names it as passed now.
+    earlier.delete(line);
+    const changed = await changedSince(plan, main, line);
+    const hasPassed = changed !== null && !changed.docs && !changed.main;
+    if (!hasPassed && !whole.includes(line)) {
+      commands.push({ line, isShort: line !== JUST_CHECK });
+    }
+  }
+  commands.push(...whole.map(inWhole));
+  if (commands.length === 0 && !isRecorded) return all;
+  if (earlier.size === 0) return { commands, note: null };
+
+  const tests = crates.length > 0 ? ` and the tests of ${crates.join(", ")}` : "";
+  const passed = `${quoted([...new Set([...instead, ...whole])])}${tests} passed`;
+  return { commands, note: [passed, ...earlierNotes(earlier, main)].join("; ") };
+}
+
+function inWhole(line: string): CheckCommand {
+  return { line, isShort: false };
+}
+
+/** For each reason, the commands that passed before. */
+function earlierNotes(earlier: ReadonlyMap<string, Changed>, main: string): string[] {
+  const linesOf = new Map<string, string[]>();
+  for (const [line, changed] of earlier) {
+    const reasons = [
+      ...(changed.main ? [`on an earlier ${main}`] : []),
+      ...(changed.docs ? ["before the docs changed"] : []),
+    ];
+    const when = reasons.join(" and ");
+    linesOf.set(when, [...linesOf.get(when) ?? [], line]);
+  }
+  return [...linesOf].map(([when, lines]) => `${quoted(lines)} did ${when}`);
+}
+
+function quoted(lines: readonly string[]): string {
+  return lines.map((line) => `\`${line}\``).join(", ");
+}
+
+/** Whether the command runs `just check`, alone or before other recipes. */
+function runsCheck(line: string): boolean {
+  const [program, recipe] = checkWords(line);
+  return program === "just" && recipe === CHECK;
 }
 
 /** What failed on this very code stays recorded until it passes. */
-async function failedOnThisCode(step: Step | undefined, everyCheck: string): Promise<string[]> {
+async function failedOnThisCode(
+  step: Step | undefined,
+  every: readonly string[],
+): Promise<string[]> {
   const ran = step?.ran ?? null;
   if (step === undefined || ran === null || !await sameTree(step.commit, "HEAD")) return [];
-  return [...ran.runs].flatMap(([line, passed]) => passed || line === everyCheck ? [] : [line]);
+  return [...ran.runs].flatMap(([line, passed]) => passed || every.includes(line) ? [] : [line]);
 }
 
-/** The crates whose tests are enough, beside `check-merge`. `null` when every check must run. */
-async function cratesToTest(
-  step: Step | undefined,
-  main: string,
-  everyCheck: string,
-): Promise<string[] | null> {
-  const passedAt = step?.ran?.passed.get(everyCheck);
-  if (passedAt === undefined || !await hasRecipes()) return null;
-  if (!await sameChange(main, "HEAD", passedAt)) return null;
+/** The crates that the branch changes. `null` when that is not known. */
+async function cratesToTest(): Promise<string[] | null> {
   const changed = await findScope(undefined);
   if (changed.unread.length > 0) return null;
   if (changed.crates.length === 0) return [];
@@ -348,10 +494,21 @@ async function cratesToTest(
   return changed.crates.map(({ name }) => name).filter((name) => members.has(name));
 }
 
-/** Whether both recipes exist. If `just` does not answer, every check runs, as without them. */
-async function hasRecipes(): Promise<boolean> {
-  const recipes = (await ask(["just", "--summary"]) ?? "").split(/\s+/);
-  return ["check-merge", "test-crate"].every((name) => recipes.includes(name));
+/** What the project's recipes allow. */
+interface Recipes {
+  /** `just check` can stand for another check after a change to the docs. */
+  readonly canCheckDocs: boolean;
+  /** Fewer checks are enough when the default branch moved. */
+  readonly canShorten: boolean;
+}
+
+/** If `just` does not answer, every check runs, as without the recipes. */
+async function recipes(): Promise<Recipes> {
+  const found = new Set((await ask(["just", "--summary"]) ?? "").split(/\s+/));
+  return {
+    canCheckDocs: found.has(CHECK),
+    canShorten: found.has(CHECK_MERGE) && found.has(TEST_CRATE),
+  };
 }
 
 // The arguments
@@ -411,7 +568,7 @@ function readArguments(): Arguments | number {
       options: {
         help: { type: "boolean", short: "h" },
         file: { type: "string", short: "F" },
-        check: { type: "string", default: "just check" },
+        check: { type: "string", multiple: true, default: [JUST_CHECK] },
         accept: { type: "string", multiple: true, default: [] },
         rounds: { type: "string", default: "5" },
         look: { type: "string", default: "60" },

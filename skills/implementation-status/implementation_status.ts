@@ -131,8 +131,6 @@ export interface Ran {
   readonly runs: ReadonlyMap<string, boolean>;
   /** Where each one last passed, on older code too. */
   readonly passed: ReadonlyMap<string, Commit>;
-  /** Fewer checks than all of them were enough. */
-  readonly limited: boolean;
 }
 
 export interface Step {
@@ -143,8 +141,8 @@ export interface Step {
   /** `null` for a step that was set by hand. */
   readonly ran: Ran | null;
   /**
-   * The note of a failure set by hand on this code. Among the commands, only one that covers the
-   * whole step ends it.
+   * The note of a failure set by hand on this code. Among the commands, only one that passes after
+   * every other check of the step ends it.
    */
   readonly failure: string | null;
 }
@@ -178,7 +176,6 @@ function stepFrom(about: unknown): Step {
       [line, at],
     ) => [line, textFrom(at) as Commit]),
   );
-  const limited = booleanFrom("limited" in about ? about.limited : false);
   const state = stateFrom(about.state);
   // An older copy of this script saves no `failure`. A failed step without a failed command was
   // then set by hand.
@@ -187,7 +184,7 @@ function stepFrom(about: unknown): Step {
     state,
     note,
     commit: about.commit as Commit,
-    ran: runs.size > 0 ? { runs, passed, limited } : null,
+    ran: runs.size > 0 ? { runs, passed } : null,
     failure: "failure" in about ? textFrom(about.failure) : byHand,
   };
 }
@@ -241,7 +238,6 @@ function stepRecord({ state, note, commit, ran, failure }: Step): Record<string,
     ...(ran === null
       ? {}
       : { runs: Object.fromEntries(ran.runs), passed: Object.fromEntries(ran.passed) }),
-    ...(ran?.limited ? { limited: true } : {}),
     ...(failure === null ? {} : { failure }),
   };
 }
@@ -437,7 +433,10 @@ export interface RunOptions {
    * started. Ctrl+C then does not reach it: pass a `signal`.
    */
   readonly watch?: Watch;
-  /** When such a command passes, it also ends a failure set by hand. */
+  /**
+   * Every check of the step has passed once this command passes, so it also ends a failure set by
+   * hand.
+   */
   readonly coversAll?: boolean;
   /**
    * Ends the command once aborted. `runStep` then records nothing, and throws the signal's reason.
@@ -606,7 +605,8 @@ export async function runStep(
     const plan = await recorded(branch) ?? await newPlan(branch, branch);
     const { coversAll = false } = options;
     const after = await afterRun(plan.steps.get(name), line, commit, code, { coversAll });
-    await write({ ...withStep(plan, name, after), changed: now() });
+    const changed = { ...withStep(plan, name, after), changed: now() };
+    await write(code === 0 ? changed : withoutPasses(changed));
   }
 
   const how = code === 0 ? "passed" : `failed, exit code ${code}`;
@@ -616,6 +616,15 @@ export async function runStep(
   console.log(lines.slice(-SHOWN_LINES).join("\n"));
   console.log(`The whole output: ${log}`);
   return 1;
+}
+
+/** After a failure, no command counts as passed, in any step. */
+function withoutPasses(plan: Plan): Plan {
+  const steps = [...plan.steps].map(([name, step]) => {
+    const ran = step.ran === null ? null : { ...step.ran, passed: new Map<string, Commit>() };
+    return [name, { ...step, ran }] as const;
+  });
+  return { ...plan, steps: new Map(steps) };
 }
 
 /** The step once this command ended with this code. */
@@ -634,7 +643,7 @@ async function afterRun(
   const passed = new Map<string, Commit>(
     passes && failure === null ? [...before?.ran?.passed ?? [], [line, commit]] : [],
   );
-  const ran: Ran = { runs, passed, limited: false };
+  const ran: Ran = { runs, passed };
   const failed = [...runs].filter(([, wentWell]) => !wentWell).map(([one]) => `\`${one}\``);
   if (failed.length > 0 || failure !== null) {
     const said = [failure ?? "", failed.length > 0 ? `${failed.join(", ")} failed` : ""];
@@ -645,15 +654,14 @@ async function afterRun(
 }
 
 /** Says that the checks which just passed are enough, though they are not all of them. */
-export async function limitChecks(branch: Branch, note: string): Promise<void> {
+export async function noteChecks(branch: Branch, note: string): Promise<void> {
   using _lock = await alone();
   const plan = await planOf(branch);
   const checks = plan.steps.get("Checks");
   if (checks === undefined || checks.ran === null) {
     throw new Stop("the checks were set by hand, and ran no command");
   }
-  const limited = { ...checks, note, ran: { ...checks.ran, limited: true } };
-  await write(withStep(plan, "Checks", limited));
+  await write(withStep(plan, "Checks", { ...checks, note }));
 }
 
 /**
@@ -697,8 +705,11 @@ export async function setStep(
   }
   using _lock = await alone();
   const plan = await recorded(branch) ?? await newPlan(branch, branch);
-  const changed = await setByHand(plan, name, state, note, commit);
-  await write({ ...withStep(plan, name, changed), changed: now(), ended: false });
+  const after = await setByHand(plan, name, state, note, commit);
+  const changed = { ...withStep(plan, name, after), changed: now(), ended: false };
+  // A finding of a review says nothing about the commands.
+  const isCheckFailure = state === "failed" && !REVIEWS.includes(name);
+  await write(isCheckFailure ? withoutPasses(changed) : changed);
 }
 
 async function setByHand(
@@ -747,7 +758,7 @@ async function ownChange(main: string, commit: string): Promise<string | null> {
   return patch?.split(" ")[0] ?? null;
 }
 
-export async function sameChange(main: string, one: string, other: string): Promise<boolean> {
+async function sameChange(main: string, one: string, other: string): Promise<boolean> {
   if (await sameTree(one, other)) return true;
   const change = await ownChange(main, one);
   return change !== null && change === await ownChange(main, other);
