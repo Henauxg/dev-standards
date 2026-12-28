@@ -23,7 +23,7 @@ when the user has a decision to make.
 
 ## The scripts
 
-Five scripts do the mechanical steps. They require Deno 2.9 or later. Run each one with
+Six scripts do the mechanical steps. They require Deno 2.9 or later. Run each one with
 `deno run -A --no-config <path of the script>`. The commands below leave out this part.
 `<skills>` is the folder that contains this skill's folder, usually `.claude/skills`.
 
@@ -70,8 +70,8 @@ implementation_status.ts set merge waiting "waits for your answer"
   important step, such as testing the change in the app.
 - The script tracks the merge, the push and CI automatically.
 
-The other scripts are `merge_loop.ts` and `merge.ts` (step 6) and `repeat_test.ts`
-(step 5) in `<skills>/implementation/`, and `<skills>/review/scope.ts`, which
+The other scripts are `worktree.ts` (step 1), `repeat_test.ts` (step 5), and
+`merge_loop.ts` and `merge.ts` (step 6) in `<skills>/implementation/`, and `<skills>/review/scope.ts`, which
 `/review` uses. Run a script with `--help` to see its arguments.
 
 ## 1. Read how the project works
@@ -81,13 +81,15 @@ the project's `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md`. If they conflict wi
 this skill, follow them.
 
 Unless they say otherwise, name the branch `feat/<topic>`, `fix/<topic>` or
-`docs/<topic>`. Create it from `origin`, because the local default branch may be
-out of date:
+`docs/<topic>`. Create it in a new worktree with this script:
 
 ```sh
-git fetch origin
-git worktree add --no-track -b <branch> ../<project>-<topic> origin/main
+worktree.ts add <branch>
 ```
+
+The script starts from `origin`, because the local default branch may be out of date. It
+creates the worktree in `../<project>-<topic>`, and downloads the submodules, which git
+leaves empty. If dev-standards is one of them, it also installs the standards and the skills.
 
 ## 2. Decide what to build
 

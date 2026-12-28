@@ -120,6 +120,12 @@ export class Temp implements AsyncDisposable {
     return [Deno.execPath(), "run", "-A", "--no-config", ...preload, join(ROOT, script), ...args];
   }
 
+  /** Lets git clone a submodule from a folder, which it refuses by default. */
+  async allowLocalSubmodules(): Promise<void> {
+    await write(this.path, { gitconfig: '[protocol "file"]\n\tallow = always\n' });
+    this.env.GIT_CONFIG_GLOBAL = join(this.path, "gitconfig");
+  }
+
   /** Has the scripts run this TypeScript code in place of the program of that name. */
   async standIn(name: string, code: string): Promise<void> {
     await Deno.mkdir(this.tools, { recursive: true });
@@ -163,6 +169,11 @@ export class Project extends Temp {
 /** Its real path, because the scripts print paths as git does, without links or short names. */
 async function newFolder(): Promise<string> {
   return await Deno.realPath(await Deno.makeTempDir({ prefix: "dev-standards-" }));
+}
+
+/** The real files of this repository, by their paths in it. */
+export function realFiles(...paths: readonly string[]): Files {
+  return Object.fromEntries(paths.map((path) => [path, Deno.readTextFileSync(join(ROOT, path))]));
 }
 
 export function exists(path: string): boolean {

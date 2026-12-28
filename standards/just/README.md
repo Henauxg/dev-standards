@@ -40,6 +40,13 @@ CI runs the remaining tests after the push. If this is not enough for a project,
 
 `just update-workspace-hack` sets up the crate `workspace_hack`, or updates it after a change to the dependencies. `just fmt` formats the code and the new migrations, and `just update-standard` updates the project's copy of this repository.
 
+Two recipes manage the worktrees:
+
+| Recipe | What it does |
+| --- | --- |
+| `add-worktree <branch>` | Creates the branch from the newest default branch, in a new worktree. For `feat/topic`, the worktree is the folder `<project>-topic` beside the main checkout. The recipe also downloads the submodules, and installs the standards if they are one of them. |
+| `remove-worktree <branch>` | Removes the worktree of the branch, and keeps the branch. It stops if the worktree or a submodule has work that would be lost. |
+
 ## Python code
 
 If a Rust project also has Python code, import `python.just` as well, and add its recipes to the shared ones:

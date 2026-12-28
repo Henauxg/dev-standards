@@ -5,6 +5,7 @@
  *                                                  (main without one)
  *     deno run -A --no-config update.ts --check    says when main has a newer version, and changes
  *                                                  nothing
+ *     deno run -A --no-config update.ts --install  copies the version of the submodule
  *
  * `standards/` goes to `docs/standards/` and `skills/` to `.claude/skills/`. A project that keeps
  * skills in `.agents/skills/` too, for other agents, gets a link there to each one. A `rustfmt.toml`
@@ -12,6 +13,10 @@
  * The copy is staged, for the user to commit. `docs/standards/dev-standards.json` keeps what was
  * copied, so that the next update finds what the project changed since, and removes what
  * dev-standards dropped.
+ *
+ * A project can have dev-standards as the submodule `dev-standards` instead. Git then ignores the
+ * copies, and `--install` makes them in each checkout, from the version that the submodule has. An
+ * update moves the submodule and stages that.
  *
  * It also prints suggestions for a few things that the project's setup lacks.
  * `docs/dev-standards-declined.toml` lists the suggestions that the user declined, one per line, as a
@@ -23,7 +28,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { basename, extname } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { parseArgs } from "node:util";
 
 // deno-lint-ignore no-import-prefix -- a project has no import map for this file
@@ -38,6 +43,9 @@ const FOLDERS: ReadonlyMap<string, string> = new Map([
 ]);
 /** The file of a skill in a project, with the name of its folder. */
 const SKILL = /^\.claude\/skills\/(?:.*\/)?([^/]+)\/SKILL\.md$/s;
+/** Where a project that has dev-standards as a submodule keeps it. */
+const SUBMODULE = "dev-standards";
+const SUBMODULE_MODE = "160000";
 const LINKS = ".agents/skills";
 const LINK_MODE = "120000";
 // rustfmt reads the root's settings. They are no link: Git on Windows makes none by default.
@@ -56,12 +64,13 @@ const SECONDS = 60;
 const FETCH_SECONDS = 600;
 const CHECK_SECONDS = 10;
 
-const USAGE = `usage: update.ts [--check] [--force] [--source <repository>] [ref]
+const USAGE = `usage: update.ts [--check | --install] [--force] [--source <repository>] [ref]
 
 Copies dev-standards into this project, staged.
 
   ref                     tag, branch or full commit hash (default: main)
   --check                 change nothing, and say when main is newer
+  --install               copy the version of the submodule dev-standards, which git ignores
   --force                 drop the project's own changes
   --source <repository>   another repository to copy from
   -h, --help              show this text`;
@@ -90,19 +99,21 @@ interface Manifest {
 // Git
 
 interface GitOptions {
+  readonly cwd?: string;
   readonly stdin?: string;
   readonly seconds?: number;
 }
 
 async function git(
   args: readonly [string, ...string[]],
-  { stdin, seconds = SECONDS }: GitOptions = {},
+  { cwd, stdin, seconds = SECONDS }: GitOptions = {},
 ): Promise<string> {
   const limit = AbortSignal.timeout(seconds * 1000);
   let child: Deno.ChildProcess;
   try {
     child = new Deno.Command("git", {
       args: [...args],
+      ...(cwd === undefined ? {} : { cwd }),
       env: { GIT_TERMINAL_PROMPT: "0" },
       stdin: stdin === undefined ? "inherit" : "piped",
       stdout: "piped",
@@ -209,10 +220,10 @@ async function read(path: string, { fatal }: { readonly fatal: boolean }): Promi
   }
 }
 
-/** Each file the project gets, by its path there. */
-async function filesOf(commit: Commit, copied: Files): Promise<Files> {
+/** The standards and the skills of the commit, by their paths in a project. */
+async function copiesOf(commit: Commit, options: GitOptions = {}): Promise<Map<string, Entry>> {
   const files = new Map<string, Entry>();
-  const listed = await git(["ls-tree", "-r", "-z", commit, "--", ...FOLDERS.keys()]);
+  const listed = await git(["ls-tree", "-r", "-z", commit, "--", ...FOLDERS.keys()], options);
   for (const [path, entry] of entriesOf(listed).map(pathAndEntry)) {
     const slash = path.indexOf("/");
     const folder = FOLDERS.get(path.slice(0, slash));
@@ -220,6 +231,12 @@ async function filesOf(commit: Commit, copied: Files): Promise<Files> {
     files.set(`${folder}${path.slice(slash)}`, entry);
   }
   if (files.size === 0) throw new UpdateError(`${commit} has no standards or skills`);
+  return files;
+}
+
+/** Each file the project gets, by its path there. */
+async function filesOf(commit: Commit, copied: Files): Promise<Files> {
+  const files = await copiesOf(commit);
   if (await git(["ls-files", "--", LINKS]) !== "") {
     for (const [path, link] of await linksTo(files)) files.set(path, link);
   }
@@ -395,10 +412,160 @@ async function refuseChanges(
   }
 }
 
+// The submodule
+
+/** The commit of dev-standards that the project records, or `null` if it has no such submodule. */
+async function recordedCommit(): Promise<Commit | null> {
+  const entry = (await stagedFiles([SUBMODULE])).get(SUBMODULE);
+  return entry?.mode === SUBMODULE_MODE ? entry.blob as Commit : null;
+}
+
+/** Copies the version that the project records from the submodule, where git ignores the copies. */
+async function install({ force }: UpdateOptions): Promise<string[]> {
+  if (await recordedCommit() === null) {
+    throw new UpdateError(
+      `the project has no submodule ${SUBMODULE}, so there is nothing to install`,
+    );
+  }
+  const inSubmodule = { cwd: SUBMODULE };
+  await git(["submodule", "update", "-q", "--init", "--", SUBMODULE], { seconds: FETCH_SECONDS });
+  const commit = (await git(["rev-parse", "HEAD"], inSubmodule)).trim() as Commit;
+  const files = await copiesOf(commit, inSubmodule);
+  const copied: Files = (await readManifest())?.files ?? new Map();
+  const places = placesOf([...copied.keys(), ...files.keys()]);
+  const committed = [...(await stagedFiles(places)).keys()].filter((path) => files.has(path));
+  if (committed.length > 0) {
+    throw new UpdateError(
+      "The project has committed copies too. Remove them first with `git rm -r`, because the " +
+        `submodule replaces them:\n${placesOf(committed).join("\n")}`,
+    );
+  }
+  if (!force) await refuseEdits(copied, files);
+
+  for (const path of copied.keys()) if (!files.has(path)) await removeCopy(path);
+  for (const [folder, target] of FOLDERS) {
+    // Git writes `skills/a` at `.claude/skills/a` when the prefix is `.claude/`.
+    const prefix = `${join(Deno.cwd(), dirname(target))}/`;
+    const listed = await git(
+      ["ls-tree", "-r", "-z", "--name-only", commit, "--", folder],
+      inSubmodule,
+    );
+    await git(["checkout-index", "-q", "-f", "-z", "--stdin", `--prefix=${prefix}`], {
+      ...inSubmodule,
+      stdin: listed,
+    });
+  }
+  await Deno.writeTextFile(MANIFEST, manifestText({ commit, files }));
+  const shown = (await git(["log", "-1", "--format=%h (%s)", commit], inSubmodule)).trim();
+  return [`Installed dev-standards ${shown}.`, await ignoreReminder(places)];
+}
+
+/** Stops the script if the copy would replace a file that differs from the last copy. */
+async function refuseEdits(copied: Files, files: Files): Promise<void> {
+  const present = [...new Set([...copied.keys(), ...files.keys()])].filter(existsSync);
+  if (present.length === 0) return;
+  const hashes = await git(["hash-object", "--stdin-paths"], { stdin: `${present.join("\n")}\n` });
+  const blobs = hashes.trimEnd().split("\n");
+  const edited = present.filter((path, at) =>
+    blobs[at] !== copied.get(path)?.blob && blobs[at] !== files.get(path)?.blob
+  );
+  if (edited.length > 0) {
+    throw new UpdateError(
+      "These copies were edited, and git does not track them. Make the change in dev-standards, " +
+        `or pass --force to drop it:\n${edited.sort().join("\n")}`,
+    );
+  }
+}
+
+/** Removes a file that dev-standards dropped, and the folders that it leaves empty. */
+async function removeCopy(path: string): Promise<void> {
+  try {
+    await Deno.remove(path);
+  } catch (error) {
+    if (!isMissing(error)) throw error;
+  }
+  const kept = new Set(FOLDERS.values());
+  for (let folder = dirname(path); !kept.has(folder); folder = dirname(folder)) {
+    if (!existsSync(folder)) continue;
+    if ([...Deno.readDirSync(folder)].length > 0) return;
+    await Deno.remove(folder);
+  }
+}
+
+/** The lines that `.gitignore` lacks for git to ignore the copies, or nothing. */
+async function ignoreReminder(places: readonly string[]): Promise<string> {
+  const listed = await git(["ls-files", "-o", "-z", "--exclude-standard", "--", ...places]);
+  if (listed === "") return "";
+  const folders = [...FOLDERS.values()].filter((folder) => listed.includes(`${folder}/`));
+  return "Git does not ignore the copies yet. Add these lines to .gitignore. If the project has " +
+    "skills of its own, name the folders of the copied skills instead of the whole folder:\n" +
+    folders.map((folder) => `/${folder}/`).join("\n");
+}
+
+/** Moves the submodule to another version, staged, and has that version copy itself. */
+async function moveSubmodule(
+  recorded: Commit,
+  source: string,
+  ref: string,
+  { force }: UpdateOptions,
+): Promise<string> {
+  await git(["submodule", "update", "-q", "--init", "--", SUBMODULE], { seconds: FETCH_SECONDS });
+  const inSubmodule = { cwd: SUBMODULE };
+  const changed = (await git(["status", "--porcelain"], inSubmodule)).trimEnd();
+  if (changed !== "") {
+    throw new UpdateError(
+      `The submodule ${SUBMODULE} has uncommitted changes. Commit or restore them first:\n${changed}`,
+    );
+  }
+  await git(["fetch", "-q", "--no-tags", source, ref], { ...inSubmodule, seconds: FETCH_SECONDS });
+  const commit = (await git(["rev-parse", "FETCH_HEAD^{commit}"], inSubmodule)).trim() as Commit;
+  const files = await copiesOf(commit, inSubmodule);
+  const settings = await settingsToMove(await copiesOf(recorded, inSubmodule), files);
+  const shown = (await git(["log", "-1", "--format=%h (%s)", commit], inSubmodule)).trim();
+  await git(["checkout", "-q", "--detach", commit], inSubmodule);
+  await git(["add", "--", SUBMODULE]);
+  if (settings !== null) {
+    const text = await git(["cat-file", "blob", settings.blob], inSubmodule);
+    await Deno.writeTextFile(ROOT_SETTINGS, text);
+    await git(["add", "--", ROOT_SETTINGS]);
+  }
+  await installWith(`${SUBMODULE}/standards`, { force });
+  return commit === recorded
+    ? `Already the same as dev-standards ${shown}.`
+    : `Moved the submodule to dev-standards ${shown}. Commit it.`;
+}
+
+/** The new rustfmt settings, if the project's root has the standard's old ones. */
+async function settingsToMove(old: Files, files: Files): Promise<Entry | null> {
+  const found = (await stagedFiles([ROOT_SETTINGS])).get(ROOT_SETTINGS);
+  const settings = files.get(SETTINGS);
+  if (found === undefined || settings === undefined || isSame(found, settings)) return null;
+  return isSame(found, old.get(SETTINGS)) ? settings : null;
+}
+
+/** Runs the script of the new version, because it can copy something that this one does not. */
+async function installWith(standards: string, { force }: UpdateOptions): Promise<void> {
+  const lock = [`--lock=${standards}/deno.lock`, "--frozen"];
+  const options = force ? ["--force"] : [];
+  const { success } = await new Deno.Command(Deno.execPath(), {
+    args: ["run", "-A", "--no-config", ...lock, `${standards}/update.ts`, "--install", ...options],
+    stdin: "null",
+    signal: AbortSignal.timeout(FETCH_SECONDS * 1000),
+  }).spawn().status;
+  if (!success) throw new UpdateError("the new version could not be installed");
+}
+
 /** The line that says main has something newer, or nothing. */
 async function check(source: string): Promise<string> {
   const manifest = await readManifest();
   if (manifest === null) return "";
+  const recorded = await recordedCommit();
+  if (recorded !== null && recorded !== manifest.commit) {
+    return "The copies of dev-standards are not of the version that the submodule has. Run " +
+      "this command to copy them again:\n" +
+      `deno run -A --no-config --lock=${SUBMODULE}/standards/deno.lock --frozen ` +
+      `${SUBMODULE}/standards/update.ts --install`;
+  }
   const listed = await git(["ls-remote", source, "refs/heads/main"], { seconds: CHECK_SECONDS });
   const newest = listed.trim().replace(/\s.*$/s, "") as Commit;
   if (newest === "") throw new UpdateError(`${source} has no main branch`);
@@ -519,9 +686,12 @@ async function cargoReminder(copied: Files): Promise<string> {
   ) {
     return "";
   }
+  // Without its copies, a new clone of a project with the submodule must still build.
+  const line = await recordedCommit() === null
+    ? `include = ["../${CARGO_SETTINGS}"]`
+    : `include = [{ path = "../${CARGO_SETTINGS}", optional = true }]`;
   return "Cargo does not read the shared settings yet. Add this line at the top of " +
-    `${settings}, and remove the settings that the shared file has too:\n` +
-    `include = ["../${CARGO_SETTINGS}"]`;
+    `${settings}, and remove the settings that the shared file has too:\n${line}`;
 }
 
 /** Whether these settings of Cargo include the shared ones. */
@@ -602,7 +772,7 @@ async function rulesReminder(): Promise<string> {
 interface Arguments {
   readonly ref: string;
   readonly source: string;
-  readonly check: boolean;
+  readonly mode: "check" | "install" | "update";
   readonly force: boolean;
 }
 
@@ -613,6 +783,7 @@ function readArguments(): Arguments | number {
       allowPositionals: true,
       options: {
         check: { type: "boolean", default: false },
+        install: { type: "boolean", default: false },
         force: { type: "boolean", default: false },
         source: { type: "string", default: SOURCE },
         help: { type: "boolean", short: "h", default: false },
@@ -622,8 +793,13 @@ function readArguments(): Arguments | number {
       console.log(USAGE);
       return 0;
     }
-    if (positionals.length <= 1) return { ...values, ref: positionals[0] ?? "main" };
-    console.error(`${USAGE}\n\nupdate: give one ref`);
+    if (values.install && (values.check || positionals.length > 0)) {
+      throw new Error("--install takes neither --check nor a ref");
+    }
+    if (positionals.length > 1) throw new Error("give one ref");
+    const mode = values.install ? "install" : values.check ? "check" : "update";
+    const { source, force } = values;
+    return { mode, source, force, ref: positionals[0] ?? "main" };
   } catch (error) {
     console.error(`${USAGE}\n\nupdate: ${messageOf(error)}`);
   }
@@ -639,12 +815,24 @@ async function main(): Promise<number> {
   if (typeof given === "number") return given;
   try {
     Deno.chdir((await git(["rev-parse", "--show-toplevel"])).trim());
-    if (!given.check) say([await update(given.source, given.ref, { force: given.force })]);
+    const { mode, source, ref, force } = given;
+    if (mode === "install") {
+      say(await install({ force }));
+      return 0;
+    }
+    if (mode === "update") {
+      const recorded = await recordedCommit();
+      say([
+        recorded === null
+          ? await update(source, ref, { force })
+          : await moveSubmodule(recorded, source, ref, { force }),
+      ]);
+    }
     // An older copy of this script, which does not say it, may have made the last update.
     const manifest = await readManifest();
     say(await reminders(manifest?.files ?? new Map()));
     // Last, because only this needs the network.
-    if (given.check) say([await check(given.source)]);
+    if (mode === "check") say([await check(source)]);
   } catch (error) {
     if (!(error instanceof UpdateError)) throw error;
     console.error(`dev-standards: ${error.message}`);

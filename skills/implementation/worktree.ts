@@ -1,0 +1,128 @@
+/**
+ * Adds a worktree for a branch, ready to use, or removes one.
+ *
+ *     deno run -A --no-config worktree.ts add <branch>
+ *     deno run -A --no-config worktree.ts remove <branch>
+ *
+ * `add` creates the branch from the newest default branch, in a folder beside the main checkout. The
+ * worktree gets its submodules, which git leaves empty. In a project that has dev-standards as a
+ * submodule, it also gets the standards and the skills.
+ *
+ * `remove` keeps the branch. It stops if the worktree or one of its submodules has work that is
+ * nowhere else. Git alone refuses every worktree with submodules, and with `--force`, it checks
+ * nothing.
+ *
+ * It needs every permission, because Deno does not limit the programs that it starts, such as
+ * git.
+ */
+
+import { existsSync } from "node:fs";
+import { basename, dirname, join, normalize } from "node:path";
+import { parseArgs } from "node:util";
+
+import {
+  type Branch,
+  commitOf,
+  firstWorktree,
+  mainBranch,
+  messageOf,
+  need,
+  Stop,
+  worktrees,
+} from "../shared/commands.ts";
+import { onSignals } from "../shared/signals.ts";
+import { removeWorktree, warnIfGone } from "./merge.ts";
+import { prepare } from "./prepare.ts";
+
+const USAGE = `usage: worktree.ts add <branch>
+       worktree.ts remove <branch>
+
+  add      creates the branch from the default branch, and a worktree that is ready to use
+  remove   removes the branch's worktree if no work would be lost, and keeps the branch`;
+const FETCH_SECONDS = 600;
+const ADD_SECONDS = 600;
+
+/** Beside the main checkout: `../project-topic` for the branch `feat/topic`. */
+async function folderFor(branch: Branch): Promise<string> {
+  const first = normalize(await firstWorktree());
+  const topic = branch.slice(branch.indexOf("/") + 1).replaceAll("/", "-");
+  return join(dirname(first), `${basename(first)}-${topic}`);
+}
+
+async function add(branch: Branch): Promise<string> {
+  if (await commitOf(`refs/heads/${branch}`) !== null) {
+    throw new Stop(`the branch ${branch} exists already`);
+  }
+  const folder = await folderFor(branch);
+  if (existsSync(folder)) throw new Stop(`${folder} exists already`);
+  await need(["git", "fetch", "-q", "origin"], { seconds: FETCH_SECONDS });
+  const main = await mainBranch();
+  await need(["git", "worktree", "add", "-q", "--no-track", "-b", branch, folder, main], {
+    seconds: ADD_SECONDS,
+  });
+  try {
+    await prepare(folder, { init: true });
+  } catch (error) {
+    throw new Stop(`${folder} was created, but it is not ready: ${messageOf(error)}`, {
+      cause: error,
+    });
+  }
+  return `Created ${branch} from ${main}, in ${folder}`;
+}
+
+async function remove(branch: Branch): Promise<string> {
+  const folder = (await worktrees()).get(branch);
+  if (folder === undefined) throw new Stop(`${branch} is checked out nowhere`);
+  const first = await firstWorktree();
+  if (folder === first) {
+    throw new Stop(`${branch} is in the main checkout, which git cannot remove`);
+  }
+  // The folder this process is in may go.
+  Deno.chdir(first);
+  await removeWorktree(normalize(folder));
+  return `Removed ${normalize(folder)}. The branch ${branch} stays.`;
+}
+
+type Action = (branch: Branch) => Promise<string>;
+const ACTIONS: ReadonlyMap<string, Action> = new Map([["add", add], ["remove", remove]]);
+
+/** What to do, or the exit code if the script printed its help or refused the arguments. */
+function readArguments(): (() => Promise<string>) | number {
+  try {
+    const { values, positionals } = parseArgs({
+      allowPositionals: true,
+      options: { help: { type: "boolean", short: "h" } },
+    });
+    if (values.help) {
+      console.log(USAGE);
+      return 0;
+    }
+    const [name, branch, ...others] = positionals;
+    const action = name === undefined ? undefined : ACTIONS.get(name);
+    if (action === undefined) throw new Error("give `add` or `remove`");
+    if (branch === undefined || others.length > 0) throw new Error("give one branch");
+    return () => action(branch as Branch);
+  } catch (error) {
+    console.error(`${USAGE}\n\nworktree: ${messageOf(error)}`);
+    return 2;
+  }
+}
+
+async function main(): Promise<number> {
+  // A signal ends the script at once, unless it was started to ignore it.
+  await onSignals([], () => {});
+  const act = readArguments();
+  if (typeof act === "number") return act;
+  const here = Deno.cwd();
+  try {
+    console.log(await act());
+  } catch (error) {
+    if (!(error instanceof Stop)) throw error;
+    console.error(`worktree: ${error.message}`);
+    return 1;
+  }
+  warnIfGone(here);
+  return 0;
+}
+
+if (import.meta.main) Deno.exitCode = await main();

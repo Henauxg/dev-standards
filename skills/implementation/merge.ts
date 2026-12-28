@@ -39,6 +39,7 @@ import {
   worktrees,
 } from "../shared/commands.ts";
 import { onSignals } from "../shared/signals.ts";
+import { prepare } from "./prepare.ts";
 import { submodulesOf, workIn } from "./submodules.ts";
 
 const USAGE = `usage: merge.ts <branch> [-F <file>] [--unfinished]
@@ -151,7 +152,8 @@ async function record(branch: Branch, commit: Commit): Promise<string[]> {
   return [];
 }
 
-async function removeWorktree(folder: string): Promise<void> {
+/** Removes the worktree. Throws a `Stop` if that would lose work in it or in a submodule. */
+export async function removeWorktree(folder: string): Promise<void> {
   const submodules = await submodulesOf(folder);
   const work = await workIn(folder, submodules ?? { folders: [], repositories: [] });
   if (work.length > 0) {
@@ -196,11 +198,13 @@ async function cleanUp(
   // The folder this process is in may go.
   Deno.chdir(folders.first);
   const checkout = folders.of.get(name);
-  await attempt(
+  const isMoved = await attempt(
     checkout === undefined
       ? need(["git", "fetch", "-q", ".", `${commit}:refs/heads/${name}`])
       : need(["git", "merge", "-q", "--ff-only", commit], { cwd: checkout }),
   );
+  // Git leaves the submodules at their old commits, which the next merge would take for a change.
+  if (isMoved && checkout !== undefined) await attempt(prepare(checkout, { init: false }));
   const home = folders.of.get(branch);
   let isFree = true;
   if (home === folders.first) isFree = await attempt(need(["git", "switch", "-q", name]));

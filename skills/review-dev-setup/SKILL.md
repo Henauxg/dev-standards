@@ -31,7 +31,12 @@ review. If the user names another branch, review that one.
 git worktree add --detach ../<project>-setup origin/main
 ```
 
-If the project has no `docs/standards/`, say so, give the link to the
+If the project has dev-standards as a submodule, git ignores `docs/standards/`, so the new
+worktree does not have it. Run `just install-dev-standards` in the worktree. At the end,
+remove the worktree with `git worktree remove --force`, because git refuses to remove a
+worktree with submodules without it.
+
+If the project has no `docs/standards/` and no such submodule, say so, give the link to the
 [instructions](https://github.com/Henauxg/dev-standards#use-it-in-a-project), remove the
 worktree and stop.
 

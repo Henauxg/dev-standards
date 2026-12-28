@@ -65,6 +65,9 @@ These are the differences from the `implementation` skill:
    deno run -A --no-config --lock=docs/standards/deno.lock --frozen docs/standards/update.ts
    ```
 
+   - If the project has dev-standards as a submodule, the script moves the submodule and
+     stages that, instead of copied files. In the rest of this step, "the copy" is then the
+     submodule. To see what changed, run `git diff --submodule=diff origin/main -- dev-standards`.
    - If the script says that the copy is already the same, remove the worktree and the
      branch. Report that, with any other line that the script printed, and stop.
    - If the script fails, remove the worktree and the branch, report its message, and

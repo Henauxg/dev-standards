@@ -335,9 +335,7 @@ test("a worktree whose folder is gone does not stop it", async (project) => {
  * first.
  */
 async function withSubmodules(project: Project): Promise<string> {
-  // Git clones no submodule from a folder without this.
-  await write(project.path, { gitconfig: '[protocol "file"]\n\tallow = always\n' });
-  project.env.GIT_CONFIG_GLOBAL = join(project.path, "gitconfig");
+  await project.allowLocalSubmodules();
   for (const name of ["inner", "outer"]) {
     await project.commit(await project.repo(name), { text: "one\n", ".gitignore": "built\n" });
   }
@@ -376,6 +374,25 @@ test("a worktree with submodules leaves", async (project) => {
   assert(!exists(project.work));
   assert.equal(await branches(project), "main");
   assertLacks(await project.git(project.main, "worktree", "list"), "\n");
+});
+
+test("the main checkout gets the new version of a submodule", async (project) => {
+  await withSubmodules(project);
+  await merge(project);
+  await project.git(project.main, "submodule", "update", "-q", "--init", "--recursive");
+  const source = join(project.path, "outer");
+  await project.commit(source, { text: "two\n" });
+
+  await project.git(project.main, "worktree", "add", "-q", "-b", "feat/x", project.work);
+  await project.git(project.work, "submodule", "update", "-q", "--init");
+  const outer = join(project.work, "libs/outer");
+  await project.git(outer, "fetch", "-q");
+  await project.git(outer, "checkout", "-q", "--detach", "origin/main");
+  await project.commit(project.work, {}, "Newer outer");
+
+  assertIncludes(await merge(project), REMOVED);
+  assert.equal(await project.git(project.main, "status", "--porcelain"), "");
+  assert.equal(await Deno.readTextFile(join(project.main, "libs/outer/text")), "two\n");
 });
 
 test("a worktree with uncommitted files in a submodule stays", async (project) => {
