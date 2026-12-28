@@ -171,6 +171,36 @@ fn process_shape(shape: Shape) {
 Exception: only some variants matter, and a `match` reads more clearly than an
 `if let`.
 
+### Do not compare text to decide what to do
+
+Use an enum, a `bool` or an ID to decide what the code does, instead of
+comparing a label, a message or a name. The compiler checks a type, but it
+cannot find a typo or a missing case in a text.
+
+```rust
+// Bad
+if change.place == "The book" {
+    show_title(book);
+} else {
+    show_chapter(change);
+}
+
+// Good
+match change.place {
+    Place::Book => show_title(book),
+    Place::Chapter => show_chapter(change),
+}
+```
+
+If the text comes from outside the program, such as a file, a command line or a
+network message, parse it into a type once, where the program reads it
+([api_design.md](api_design.md#declare-a-reusable-string-once)). Only the code
+that does this conversion can compare the text, for example to recognize a file
+by its name.
+
+You can compare text that is itself the data, for example to search, to sort or
+to find duplicates.
+
 ### Prefer a `for` loop to an unclear combinator chain
 
 - Avoid long, complex combinator chains.
