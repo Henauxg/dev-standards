@@ -180,8 +180,8 @@ misses.
    each finding without an answer again, as a valid finding of the new pass. If that agent
    is no longer available, start a new one and also give it the earlier findings and your
    answers.
-4. **Stop** after a pass without any valid finding, or after five passes. If you reject
-   every finding of a pass, send your answers back too. The agent's reply counts as a pass.
+4. **Stop** after a pass without any valid finding, or after five passes. If a pass has
+   findings but none is valid, send your answers back too. The agent's reply counts as a pass.
    After the fifth pass, stop without sending them. Record the review as `done` only if
    its last pass had no valid finding. Otherwise, record it as `failed`, and say in the
    note what remains or that the last fix was not reviewed. Report each finding you
