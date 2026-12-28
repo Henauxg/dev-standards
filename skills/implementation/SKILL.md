@@ -71,8 +71,9 @@ implementation_status.ts set merge waiting "waits for your answer"
 - The script tracks the merge, the push and CI automatically.
 
 The other scripts are `worktree.ts` (step 1), `repeat_test.ts` (step 5), and
-`merge_loop.ts` and `merge.ts` (step 6) in `<skills>/implementation/`, and `<skills>/review/scope.ts`, which
-`/review` uses. Run a script with `--help` to see its arguments.
+`merge_loop.ts` and `merge.ts` (step 6) in `<skills>/implementation/`, and
+`<skills>/review/scope.ts`, which `/review` uses. Run a script with `--help` to see its
+arguments.
 
 ## 1. Read how the project works
 
