@@ -274,7 +274,10 @@ function real(path: string): string {
   }
 }
 
-async function runOnWindows(command: Command, { hidden }: { hidden: boolean }): Promise<number> {
+async function runOnWindows(
+  command: Command,
+  { hidden }: { readonly hidden: boolean },
+): Promise<number> {
   const kernel32 = Deno.dlopen("kernel32", KERNEL32).symbols;
   const interrupted = timeIsUp();
   let desktop: string | null = null;
@@ -348,6 +351,7 @@ async function runShown({ program, words }: Command): Promise<number> {
       stderr: "inherit",
     }).spawn();
   } catch (error) {
+    // Any error: each system has its own for a program that it cannot run.
     throw new SystemError(error instanceof Error ? error.message : String(error), { cause: error });
   }
   // No timeout: only the caller knows how long the command takes.
@@ -388,6 +392,7 @@ function isProgram(path: string): boolean {
   try {
     accessSync(path, constants.X_OK);
   } catch {
+    // Any error: a program that cannot be looked at cannot be run either.
     return false;
   }
   try {

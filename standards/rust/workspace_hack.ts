@@ -38,7 +38,7 @@ Sets up or updates the crate ${NAME}.
 
 // These builds must not get the features and the libraries of the desktop programs: a phone app, a
 // web page, and a server that is linked statically for any Linux.
-const NOT_FOR = [
+const NOT_FOR: readonly string[] = [
   'target_os = "android"',
   'target_os = "ios"',
   'target_family = "wasm"',
@@ -262,8 +262,9 @@ function rankOf(target: Readonly<Record<string, unknown>>): number | null {
 }
 
 async function needsHakari(): Promise<void> {
+  const signal = AbortSignal.timeout(SECONDS * 1000);
   try {
-    const signal = AbortSignal.timeout(SECONDS * 1000);
+    // Only whether it starts matters, because later commands report any other failure.
     await new Deno.Command("cargo-hakari", { args: ["--version"], signal }).output();
   } catch (error) {
     if (!isMissing(error)) throw error;
@@ -316,6 +317,7 @@ async function leftOut(workspace: Workspace): Promise<ReadonlySet<string>> {
   try {
     about = parseToml(text);
   } catch (error) {
+    // Any error: the parser cannot read the text.
     throw new HackError(
       `${SETTINGS} cannot be read: ${
         messageOf(error).trim()
@@ -335,7 +337,8 @@ async function leftOut(workspace: Workspace): Promise<ReadonlySet<string>> {
   const names = new Set<string>();
   for (const table of [about["final-excludes"], about["traversal-excludes"]]) {
     if (!isRecord(table) || !Array.isArray(table["workspace-members"])) continue;
-    for (const member of table["workspace-members"]) names.add(String(member));
+    const members: readonly unknown[] = table["workspace-members"];
+    for (const member of members) names.add(String(member));
   }
   // The parser gives a wrong name for one with an escape such as `\U00000061`.
   const unknown = [...names].filter((name) => workspace.crates.every((one) => one.name !== name));
@@ -349,6 +352,7 @@ async function leftOut(workspace: Workspace): Promise<ReadonlySet<string>> {
 /** Has cargo-hakari read the settings, because the parser here accepts a key that is there twice. */
 async function needsReadableSettings(): Promise<void> {
   const done = await cargo(["hakari", "generate", "--diff"]);
+  // It also fails when the crate is out of date, and a later command reports any other failure.
   if (done.code !== 0 && done.errors.includes("error deserializing Hakari config")) {
     throw new HackError(done.errors.trim());
   }
@@ -582,18 +586,31 @@ async function write(texts: Texts, root: string): Promise<boolean> {
   const interrupt = new AbortController();
   const stop = () => interrupt.abort();
   Deno.addSignalListener("SIGINT", stop);
-  let isDone = false;
   try {
-    for (const [path, text] of texts) {
-      await Deno.mkdir(dirname(path), { recursive: true });
-      await Deno.writeTextFile(path, text);
-    }
-    isDone = await hasHelper(interrupt.signal);
-  } finally {
+    const isDone = await isWritten(texts, interrupt.signal).catch(async (first) => {
+      try {
+        await restore(before, root);
+      } catch (error) {
+        // Any error: thrown, it would hide the first one.
+        const paths = [...before.keys()].join("\n");
+        console.error(`workspace_hack: ${messageOf(error)}. Check these files by hand:\n${paths}`);
+      }
+      throw first;
+    });
     if (!isDone) await restore(before, root);
+    return isDone;
+  } finally {
     Deno.removeSignalListener("SIGINT", stop);
   }
-  return isDone;
+}
+
+/** Writes the files. Returns whether the workspace then has the helper crate. */
+async function isWritten(texts: Texts, interrupt: AbortSignal): Promise<boolean> {
+  for (const [path, text] of texts) {
+    await Deno.mkdir(dirname(path), { recursive: true });
+    await Deno.writeTextFile(path, text);
+  }
+  return await hasHelper(interrupt);
 }
 
 async function restore(
@@ -710,6 +727,7 @@ async function main(): Promise<number> {
     }
     isCheck = values.check;
   } catch (error) {
+    // Any error: it is about the arguments.
     console.error(`${USAGE}\n\nworkspace_hack: ${messageOf(error)}`);
     return 2;
   }

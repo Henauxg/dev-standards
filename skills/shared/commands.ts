@@ -43,7 +43,7 @@ export function decode(bytes: Uint8Array): string {
   return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 }
 
-/** The programs that did not end yet. */
+/** The programs that did not end yet. The listener that ends them needs it. */
 const running = new Set<Deno.ChildProcess>();
 
 /** Ends them when the script is ended, so that a push does not go on without it. */
@@ -52,7 +52,7 @@ function endRunning(): void {
     try {
       child.kill();
     } catch {
-      // It has just ended.
+      // Any error: this one has just ended, and the others must still be ended.
     }
   }
 }
@@ -82,9 +82,8 @@ async function run([name, ...args]: Command, options: Options): Promise<Ran> {
   running.add(child);
   let done: Ended | null;
   try {
-    const ended = outputOf(child, limit);
-    if (stdin !== undefined) await write(child.stdin, stdin);
-    done = await ended;
+    const written = stdin === undefined ? undefined : write(child.stdin, stdin);
+    [done] = await Promise.all([outputOf(child, limit), written]);
   } finally {
     running.delete(child);
   }
@@ -177,6 +176,7 @@ export async function lock(path: string, without: string): Promise<Deno.FsFile |
   try {
     if (await file.tryLock(EXCLUSIVE)) return file;
   } catch (error) {
+    // Any error: each system has its own for a drive without locks.
     console.error(`${without}: ${path} cannot be locked: ${messageOf(error)}`);
     return file;
   }
@@ -193,6 +193,7 @@ export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The commit that git finds under the name, or `null` if it finds none. */
 export async function commitOf(name: string): Promise<Commit | null> {
   return await ask(["git", "rev-parse", "--verify", "-q", `${name}^{commit}`]) as Commit | null;
 }
@@ -212,7 +213,7 @@ export function local(main: string): Branch {
   return main.replace(/^origin\//, "") as Branch;
 }
 
-/** Whether the history of one commit or branch has the other in it. */
+/** Whether the history of one commit or branch has the other in it. Also `false` if git cannot tell. */
 export async function holds(newer: string, older: string): Promise<boolean> {
   return await ask(["git", "merge-base", "--is-ancestor", older, newer]) !== null;
 }

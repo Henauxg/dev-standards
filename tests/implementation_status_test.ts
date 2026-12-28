@@ -24,7 +24,11 @@ const PASSES = typescript("void 0");
 
 type Fields = Readonly<Record<string, unknown>>;
 
-function test(name: string, fn: (project: Project) => Promise<void>, ignore = false): void {
+function test(
+  name: string,
+  fn: (project: Project) => Promise<void>,
+  { ignore = false }: { readonly ignore?: boolean } = {},
+): void {
   Deno.test({
     name,
     ignore,
@@ -536,7 +540,7 @@ test("a run that ignores a hangup goes on after one", async (project) => {
 
   assertIncludes(await project.run(project.work, ...ignoring), "passed in");
   assert.match(await row(project, "Checks"), /^✅/);
-}, ON_WINDOWS);
+}, { ignore: ON_WINDOWS });
 
 test("a plan that an older script saved is read", async (project) => {
   const tip = await project.commit(project.work, { new: "x\n" });
@@ -607,7 +611,7 @@ test("a new plan clears those that ended long ago", async (project) => {
   await Deno.writeTextFile(log, "");
   await project.git(project.main, "switch", "-q", "-c", "feat/y");
 
-  const isKept = async (days: number, { ended }: { ended: boolean }): Promise<boolean> => {
+  const isKept = async (days: number, { ended }: { readonly ended: boolean }): Promise<boolean> => {
     await save(project, { ...plan, ended });
     await setWrittenDaysAgo(project, days);
     await statusInMain(project, "start", "Next");
@@ -636,7 +640,7 @@ test("a plan that another process reads is cleared after it", async (project) =>
     close();
   }
   assert(!exists(recordOf(project)));
-}, !ON_WINDOWS);
+}, { ignore: !ON_WINDOWS });
 
 /**
  * Opens the file as most programs do on Windows, which then deletes it for nobody. Deno opens a

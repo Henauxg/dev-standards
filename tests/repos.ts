@@ -12,9 +12,14 @@ const SECONDS = 300;
 
 /** Whether the program can be started. A test that needs it passes `ignore: !HAS_CARGO`. */
 export function has(program: string): boolean {
+  const command = new Deno.Command(program, {
+    args: ["--version"],
+    stdout: "null",
+    stderr: "null",
+  });
   try {
-    new Deno.Command(program, { args: ["--version"], stdout: "null", stderr: "null" }).outputSync();
-    return true;
+    // No time limit, which `outputSync` ignores: these programs only print their version.
+    return command.outputSync().success;
   } catch (error) {
     if (error instanceof Deno.errors.NotFound) return false;
     throw error;
@@ -63,6 +68,7 @@ export class Temp implements AsyncDisposable {
   }
 
   async [Symbol.asyncDispose](): Promise<void> {
+    let last: unknown;
     // Windows keeps a folder for a moment after the last program in it ended.
     for (let left = 20; left > 0; left--) {
       try {
@@ -70,10 +76,11 @@ export class Temp implements AsyncDisposable {
         return;
       } catch (error) {
         if (error instanceof Deno.errors.NotFound) return;
+        last = error;
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
     }
-    console.error(`${this.path} could not be deleted`);
+    console.error(`${this.path} could not be deleted: ${last}`);
   }
 
   /** What the command printed and its exit code, whatever they are. */

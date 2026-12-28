@@ -307,6 +307,7 @@ function codeOf(error: unknown): unknown {
   return error instanceof Error && "code" in error ? error.code : undefined;
 }
 
+/** The plan in the file, or `null` if there is no file. Any error in its text means that it holds none. */
 async function read(path: string): Promise<Plan | null> {
   let bytes: Uint8Array;
   try {
@@ -323,6 +324,7 @@ async function read(path: string): Promise<Plan | null> {
   }
 }
 
+/** The branch's plan, or `null` if none is recorded. */
 export async function recorded(branch: Branch): Promise<Plan | null> {
   return await read(await recordPath(branch));
 }
@@ -509,11 +511,12 @@ async function runCommand(
   { watch, signal }: RunOptions,
 ): Promise<number | null> {
   signal?.throwIfAborted();
-  const aborted = new Promise<never>((_, reject) => {
-    signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
-  });
   const running = await launch(command, log, { apart: watch !== undefined && !onWindows });
   try {
+    signal?.throwIfAborted();
+    const aborted = new Promise<never>((_, reject) => {
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
     // No time limit but `watch`: only whoever runs the checks knows how long they take.
     const ended = watch === undefined ? running.code : watched(running, watch);
     return await Promise.race([ended, aborted]);
@@ -531,9 +534,8 @@ async function endLeft(running: Running, watch: Watch | undefined): Promise<void
   try {
     await end(running);
   } catch (reason) {
-    if (!(reason instanceof Stop)) throw reason;
-    // Thrown, it would hide the first error.
-    console.error(reason.message);
+    // Any error: thrown, it would hide the first one.
+    console.error(messageOf(reason));
   }
 }
 
@@ -721,10 +723,12 @@ async function setByHand(
 
 // What git and CI say now
 
+/** The hash of the commit's files, or `null` if git cannot tell. */
 async function commitTree(commit: string): Promise<string | null> {
   return await ask(["git", "rev-parse", "--verify", "-q", `${commit}^{tree}`]);
 }
 
+/** Whether both commits have the same files. Also `false` if git cannot tell. */
 export async function sameTree(one: string, other: string): Promise<boolean> {
   const tree = await commitTree(one);
   return tree !== null && tree === await commitTree(other);
@@ -969,7 +973,10 @@ function table(plan: Plan, rows: readonly Row[]): string {
   ].join("\n");
 }
 
-/** What the project's copy of dev-standards says about itself, such as that it is behind. */
+/**
+ * What the project's copy of dev-standards says about itself, such as that it is behind, or `null`
+ * without a copy or an answer.
+ */
 async function newerStandards(): Promise<string | null> {
   const top = await ask(["git", "rev-parse", "--show-toplevel"]);
   if (top === null) return null;
@@ -1187,6 +1194,7 @@ async function main(): Promise<number> {
   try {
     request = readRequest(Deno.args);
   } catch (error) {
+    // Any error: it is about the arguments.
     console.error(`${USAGE}\n\nimplementation-status: ${messageOf(error)}`);
     return 2;
   }

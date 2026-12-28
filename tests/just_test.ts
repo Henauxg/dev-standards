@@ -6,6 +6,7 @@ import {
   assertIncludes,
   assertLacks,
   exists,
+  fields,
   type Files,
   has,
   HAS_CARGO,
@@ -490,7 +491,7 @@ test("TypeScript code is checked beside Rust code", async (project) => {
 
 test("a project's own settings can turn lint rules off and on", async (project) => {
   const settings = {
-    ...JSON.parse(denoSettings(COMPILER_OPTIONS)),
+    ...fields(JSON.parse(denoSettings(COMPILER_OPTIONS))),
     lint: { rules: { exclude: ["eqeqeq"], include: ["no-console"] } },
   };
   await project.commit({
@@ -537,18 +538,17 @@ test("the compiler options are those at the project's root", async (project) => 
 });
 
 test("Deno knows each lint rule of the TypeScript standard", async (project) => {
-  const { rules } = JSON.parse(
-    await project.temp.run(project.folder, "deno", "lint", "--rules", "--json"),
-  );
-  const known = new Map<string, readonly string[]>(
-    rules.map(({ code, tags }: { code: string; tags: readonly string[] }) => [code, tags]),
-  );
+  const said = await project.temp.run(project.folder, "deno", "lint", "--rules", "--json");
+  const { rules } = fields(JSON.parse(said));
+  assert(Array.isArray(rules));
+  const known = new Map(rules.map(fields).map(({ code, tags }) => [code, tags]));
   const list = await Deno.readTextFile(join(ROOT, "standards/typescript/lint_rules.txt"));
   const names = list.split("\n").filter((line) => line !== "" && !line.startsWith("#"));
   assert(names.length > 0);
   for (const name of names) {
-    assert(known.has(name), `${name} is unknown`);
-    assert(!known.get(name)?.includes("recommended"), `${name} is recommended already`);
+    const tags = known.get(name);
+    assert(Array.isArray(tags), `${name} is unknown`);
+    assert(!tags.includes("recommended"), `${name} is recommended already`);
   }
 });
 

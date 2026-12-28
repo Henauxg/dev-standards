@@ -32,10 +32,12 @@ import { parse as parseToml } from "jsr:@std/toml@1.0.11";
 const SOURCE = "https://github.com/Henauxg/dev-standards";
 const MANIFEST = "docs/standards/dev-standards.json";
 const DECLINED = "docs/dev-standards-declined.toml";
-const FOLDERS: Readonly<Record<string, string>> = {
-  standards: "docs/standards",
-  skills: ".claude/skills",
-};
+const FOLDERS: ReadonlyMap<string, string> = new Map([
+  ["standards", "docs/standards"],
+  ["skills", ".claude/skills"],
+]);
+/** The file of a skill in a project, with the name of its folder. */
+const SKILL = /^\.claude\/skills\/(?:.*\/)?([^/]+)\/SKILL\.md$/s;
 const LINKS = ".agents/skills";
 const LINK_MODE = "120000";
 // rustfmt reads the root's settings. They are no link: Git on Windows makes none by default.
@@ -111,9 +113,11 @@ async function git(
     if (isMissing(error)) throw new UpdateError("git is not installed", { cause: error });
     throw error;
   }
-  const read = Promise.all([bytesOf(child.stdout, limit), bytesOf(child.stderr, limit)]);
-  if (stdin !== undefined) await write(child.stdin, stdin);
-  const [stdout, stderr] = await read;
+  const [stdout, stderr] = await Promise.all([
+    bytesOf(child.stdout, limit),
+    bytesOf(child.stderr, limit),
+    stdin === undefined ? undefined : write(child.stdin, stdin),
+  ]);
   const { success } = await child.status;
   if (stdout === null || stderr === null || (limit.aborted && !success)) {
     throw new UpdateError(`git ${args[0]} took too long`);
@@ -164,7 +168,7 @@ function entriesOf(listed: string): string[] {
 }
 
 /** The paths of the index that match one of the patterns, or all of them without a pattern. */
-async function tracked(...patterns: string[]): Promise<string[]> {
+async function tracked(...patterns: readonly string[]): Promise<string[]> {
   return entriesOf(await git(["ls-files", "-z", "--", ...patterns]));
 }
 
@@ -208,10 +212,12 @@ async function read(path: string, { fatal }: { readonly fatal: boolean }): Promi
 /** Each file the project gets, by its path there. */
 async function filesOf(commit: Commit, copied: Files): Promise<Files> {
   const files = new Map<string, Entry>();
-  const listed = await git(["ls-tree", "-r", "-z", commit, "--", ...Object.keys(FOLDERS)]);
+  const listed = await git(["ls-tree", "-r", "-z", commit, "--", ...FOLDERS.keys()]);
   for (const [path, entry] of entriesOf(listed).map(pathAndEntry)) {
     const slash = path.indexOf("/");
-    files.set(`${FOLDERS[path.slice(0, slash)]}${path.slice(slash)}`, entry);
+    const folder = FOLDERS.get(path.slice(0, slash));
+    if (folder === undefined) throw new Error(`git listed ${path}, which was not asked for`);
+    files.set(`${folder}${path.slice(slash)}`, entry);
   }
   if (files.size === 0) throw new UpdateError(`${commit} has no standards or skills`);
   if (await git(["ls-files", "--", LINKS]) !== "") {
@@ -237,9 +243,9 @@ async function rootSettings(copied: Files): Promise<Entry | null> {
 async function linksTo(files: Files): Promise<Files> {
   const links = new Map<string, Entry>();
   for (const path of files.keys()) {
-    if (path.startsWith(`${FOLDERS.skills}/`) && path.endsWith("/SKILL.md")) {
-      const skill = path.split("/").at(-2);
-      const target = `../../${FOLDERS.skills}/${skill}`;
+    const [, skill] = SKILL.exec(path) ?? [];
+    if (skill !== undefined) {
+      const target = `../../.claude/skills/${skill}`;
       // `-w` keeps the link's text in the repository, where the index looks for it.
       const blob = (await git(["hash-object", "-w", "--stdin"], { stdin: target })).trim();
       links.set(`${LINKS}/${skill}`, { mode: LINK_MODE, blob });
@@ -265,7 +271,7 @@ function differing(one: Files, other: Files): string[] {
 
 /** What the copy replaces whole: a skill's or a standard's folder, or a file beside them. */
 function placesOf(paths: Iterable<string>): string[] {
-  const folders = [...Object.values(FOLDERS), LINKS].map((folder) => `${folder}/`);
+  const folders = [...FOLDERS.values(), LINKS].map((folder) => `${folder}/`);
   const places = new Set<string>();
   for (const path of paths) {
     if (path === ROOT_SETTINGS) {
@@ -297,6 +303,7 @@ function entryFrom(about: unknown): Entry {
   throw new Error(`${JSON.stringify(about)} is no mode and blob`);
 }
 
+/** The manifest, or `null` if there is none. Any error in its text means that it cannot be read. */
 async function readManifest(): Promise<Manifest | null> {
   let bytes: Uint8Array;
   try {
@@ -393,7 +400,7 @@ async function check(source: string): Promise<string> {
   const manifest = await readManifest();
   if (manifest === null) return "";
   const listed = await git(["ls-remote", source, "refs/heads/main"], { seconds: CHECK_SECONDS });
-  const newest = listed.trim().split(/\s/)[0] as Commit;
+  const newest = listed.trim().replace(/\s.*$/s, "") as Commit;
   if (newest === "") throw new UpdateError(`${source} has no main branch`);
   const root = await rootSettings(manifest.files);
   // An older version of this script copies this one, but does not replace the link.
@@ -599,7 +606,7 @@ interface Arguments {
   readonly force: boolean;
 }
 
-/** The arguments, or the exit code when there is nothing to do. */
+/** The arguments, or the exit code after the help or after any error, which is about them. */
 function readArguments(): Arguments | number {
   try {
     const { values, positionals } = parseArgs({

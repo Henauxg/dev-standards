@@ -24,7 +24,7 @@ const SETTINGS_100 = { "standards/rust/rustfmt.toml": "max_width = 100\n" };
 const SETTINGS_90 = { "standards/rust/rustfmt.toml": "max_width = 90\n" };
 
 /** The command that the documentation gives, for the project's own copy of the script. */
-const OWN_COPY = [
+const OWN_COPY: readonly string[] = [
   ...["run", "-A", "--no-config", "--lock=docs/standards/deno.lock", "--frozen"],
   "docs/standards/update.ts",
 ];

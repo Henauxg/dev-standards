@@ -64,7 +64,9 @@ import {
 import { merge, messageFor, ready, warnIfGone } from "./merge.ts";
 import { onSignals } from "../shared/signals.ts";
 
-const ACCEPTABLE = REVIEWS.map((name) => name.toLowerCase().replaceAll(" ", "-"));
+const ACCEPTABLE: readonly string[] = REVIEWS.map((name) =>
+  name.toLowerCase().replaceAll(" ", "-")
+);
 const USAGE = `usage: merge_loop.ts <branch> [-F <file>] [--check <command>] [--accept <review>]
                      [--rounds N] [--look SECONDS]
 
@@ -212,10 +214,12 @@ async function bringIn(branch: Branch, main: string): Promise<void> {
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
     const files = await ask(["git", "diff", "--name-only", "--diff-filter=U"]);
+    // It fails if git had not begun the merge.
     await ask(["git", "merge", "--abort"]);
     if (files === null || files === "") throw error;
     throw new Stop(
       `${main} conflicts with ${branch}: merge it by hand, then run this again\n${files}`,
+      { cause: error },
     );
   }
 }
@@ -344,6 +348,7 @@ async function cratesToTest(
   return changed.crates.map(({ name }) => name).filter((name) => members.has(name));
 }
 
+/** Whether both recipes exist. If `just` does not answer, every check runs, as without them. */
 async function hasRecipes(): Promise<boolean> {
   const recipes = (await ask(["just", "--summary"]) ?? "").split(/\s+/);
   return ["check-merge", "test-crate"].every((name) => recipes.includes(name));
@@ -351,6 +356,7 @@ async function hasRecipes(): Promise<boolean> {
 
 // The arguments
 
+/** The words of the check. Any error means that the line cannot be read. */
 function checkWords(line: string): string[] {
   try {
     return shellWords(line);
@@ -364,7 +370,7 @@ export function shellWords(line: string): string[] {
   const words: string[] = [];
   // `null` between two words, because a pair of quotes alone is an empty word.
   let word: string | null = null;
-  let quote = "";
+  let quote: "" | "'" | '"' = "";
   for (let at = 0; at < line.length; at++) {
     const char = line.charAt(at);
     if (char === "\\" && quote !== "'") {
@@ -397,7 +403,7 @@ interface Arguments {
   readonly accepted: readonly string[];
 }
 
-/** The arguments, or the exit code when there is nothing to do. */
+/** The arguments, or the exit code after the help or after any error, which is about them. */
 function readArguments(): Arguments | number {
   try {
     const { values, positionals } = parseArgs({

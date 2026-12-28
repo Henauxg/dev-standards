@@ -19,7 +19,7 @@ typescript_standard := trim_start_match(replace(source_directory(), '\', '/'), r
 # settings that are nearest to the file.
 [private]
 check-deno-options: needs-deno-settings
-    deno run --quiet --frozen --config {{ deno_settings }} --check {{ quote(typescript_standard / "compiler_options.ts") }}
+    deno run --quiet --no-prompt --frozen --config {{ deno_settings }} --check {{ quote(typescript_standard / "compiler_options.ts") }}
 
 # The second `deno lint` checks the rules that the project's settings include, because
 # `--rules-include` replaces them.

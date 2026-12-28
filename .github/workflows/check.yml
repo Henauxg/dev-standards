@@ -44,6 +44,7 @@ jobs:
         with:
           deno-version: v2.x
       - run: nix-build standards/python/tools.nix --arg pkgs 'import <nixpkgs> { }' --out-link nix-tools
+      # The tests need every permission, because they start the scripts and programs such as git.
       - run: PYTHON_TOOLS="$PWD/nix-tools/bin" deno run -A tests/run.ts "Python code is checked"
       - run: nix-build standards/databases/tools.nix --arg pkgs 'import <nixpkgs> { }' --out-link nix-sql-tools
       - run: SQL_TOOLS="$PWD/nix-sql-tools/bin" deno run -A tests/run.ts migrations_test

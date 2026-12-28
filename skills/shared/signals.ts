@@ -36,13 +36,15 @@ function ignoredSignals(): bigint {
     return BigInt(`0x${mask ?? "0"}`);
   }
   const args = ["-o", "sigignore=", "-p", String(Deno.pid)];
+  let done: Deno.CommandOutput;
   try {
-    // No time limit, because `outputSync` ignores it.
-    const { stdout } = new Deno.Command("ps", { args, stderr: "null" }).outputSync();
-    const mask = new TextDecoder().decode(stdout).trim();
-    return /^[0-9a-f]+$/i.test(mask) ? BigInt(`0x${mask}`) : 0n;
+    // `onSignals` needs the answer before the first `await`. So it has no time limit, which
+    // `outputSync` ignores.
+    done = new Deno.Command("ps", { args, stderr: "null" }).outputSync();
   } catch (error) {
     if (error instanceof Deno.errors.NotFound) return 0n;
     throw error;
   }
+  const mask = new TextDecoder().decode(done.stdout).trim();
+  return done.success && /^[0-9a-f]+$/i.test(mask) ? BigInt(`0x${mask}`) : 0n;
 }

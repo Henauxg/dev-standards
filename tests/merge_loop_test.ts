@@ -419,7 +419,7 @@ test("a merge that fails without a conflict is undone", async (project) => {
 test("a default branch that never rests ends it", async (project) => {
   await built(project);
   const moves = theirs(project);
-  await just(project, { check: [moves], "check-merge": Array(5).fill(moves) });
+  await just(project, { check: [moves], "check-merge": Array.from({ length: 5 }, () => moves) });
 
   assertIncludes(await refused(project, "--rounds", "3"), "moved in each of the 3 rounds");
   assert.deepEqual(asked(project), ["check", "check-merge", "check-merge"]);

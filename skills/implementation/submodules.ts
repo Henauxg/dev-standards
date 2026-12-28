@@ -140,7 +140,7 @@ async function localCommits(repository: string): Promise<LocalCommits> {
   for (const remote of linesOf(await inRepository(repository, ["remote"]))) {
     try {
       const listed = linesOf(await inRepository(repository, ["ls-remote", remote]));
-      fetched.push(...listed.map((line) => line.split(/\s/)[0] as Commit));
+      fetched.push(...listed.map((line) => line.replace(/\s.*$/, "") as Commit));
     } catch (error) {
       if (!(error instanceof Stop)) throw error;
       isCertain = false;

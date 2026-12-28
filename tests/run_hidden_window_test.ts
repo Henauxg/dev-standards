@@ -6,7 +6,7 @@ import { assertIncludes, type Command, exists, has, ON_WINDOWS, PROGRAMS, Temp }
 
 const SCRIPT = "standards/window_tests/run_hidden_window.ts";
 const DENO = Deno.execPath();
-const WORDS = [
+const WORDS: readonly string[] = [
   "a b",
   'say "hi"',
   "C:\\folder\\",

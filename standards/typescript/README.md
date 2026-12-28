@@ -47,15 +47,16 @@ Import the [shared recipes](../just/README.md#typescript-code), and add a `deno.
 
 - Under `exclude`, list build folders, folders that contain other worktrees, the files copied from dev-standards, and the code of web pages, here `web`. `deno check` also reads the files that git ignores, and `deno lint` also reads `.js` files.
 - Keep `include`. Without it, Deno also formats Markdown, JSON, HTML and CSS files.
-- Keep all the `compilerOptions`. Deno cannot read them from a shared file, so `just check-ts` fails if one is missing. With `noUncheckedIndexedAccess`, the type of `list[0]` includes `undefined`, so the code must handle an empty list.
+- Keep all the `compilerOptions`. Deno cannot read them from a shared file, so `just check-ts` fails if one is missing. With `noUncheckedIndexedAccess`, the type of `list[0]` includes `undefined`, so the code must handle an empty list. TypeScript does not report an `undefined` in a template string, so check the value first.
 - `just check-ts` uses the lint rules that Deno recommends and those in [lint_rules.txt](lint_rules.txt).
 - Fix the code if you can, and ignore a lint rule only if you cannot. An ignore comment must apply to a single line, name the rule and give a reason: `// deno-lint-ignore no-explicit-any -- <reason>`. To turn a rule off in the whole project, rename `deno.json` to `deno.jsonc`, list the rule under `lint.rules.exclude`, and give the reason in a comment there.
 - Add `* text=auto eol=lf` to `.gitattributes`, because `deno fmt --check` refuses Windows line endings.
 
 ## 4. Describe the data with types
 
-- Use an `interface` with `readonly` fields for values that belong together. Use a `Map` or a `Record` only when the keys are not known until the program runs.
+- Use an `interface` with `readonly` fields for values that belong together. Use a `Map` or a `Record` when the keys are not known until the program runs. A `Record` can also have a union as its keys, such as `Record<State, string>`, because TypeScript then reports a missing key.
 - Declare the lists, sets and maps that a function only reads as `readonly T[]`, `ReadonlySet` and `ReadonlyMap`.
+- Declare the return type of each function. The lint rules do not report a missing one on an arrow function inside another function.
 - Use `unknown` instead of `any` for a value of unknown type, such as the result of `JSON.parse`. Check it and convert it to a type of the program as soon as you read it:
 
   ```ts
@@ -77,6 +78,7 @@ Import the [shared recipes](../just/README.md#typescript-code), and add a `deno.
   ```
 
 - Do not use `as` to give a value a type, because TypeScript trusts it without a check. Three uses are fine: `as const`, `as unknown`, and the creation of an id (rule 5). Any other use needs a comment with the reason.
+- A function that returns `value is T` must check every field, because TypeScript trusts it too. `Array.isArray` gives an `any[]`, so declare the result as `readonly unknown[]`.
 
 ## 5. Make invalid states unrepresentable
 
@@ -90,15 +92,15 @@ Import the [shared recipes](../just/README.md#typescript-code), and add a `deno.
   ```
 
 - Handle the cases with a `switch`, and let TypeScript report a missing one. If every case returns, the function's return type is enough. Otherwise, end with `default: throw new Error(...)`, and put `value satisfies never` in the message.
-- Give an id, such as a commit hash, a type of its own, so that TypeScript refuses any other string in its place: `type Commit = string & { readonly kind: "commit" }`. Use `as Commit` only where the id enters the program, for example where you read the output of git.
+- Give an id, such as a commit hash, a type of its own, so that TypeScript refuses any other string in its place: `type Commit = string & { readonly kind: "commit" }`. Use `as Commit` only where the id enters the program, for example where you read the output of git. The value must already be a `string`, because `as Commit` also accepts `undefined`.
 
 ## 6. Do not hide errors
 
-- Put only the lines that can throw the error in the `try` block.
-- Handle only the error that you expect, and throw every other one again: `if (!(error instanceof Deno.errors.NotFound)) throw error;`. If any error has the same meaning for the program, say so in a comment.
+- Put only the lines that can throw the error in the `try` block. A `return` of the result can stay there.
+- Handle only the error that you expect, and throw every other one again: `if (!(error instanceof Deno.errors.NotFound)) throw error;`. If any error has the same meaning for the program, say so in a comment or in the function's documentation.
 - If a `catch` block throws a new error, keep the original one: `throw new Error("...", { cause: error })`.
 - If a function returns `null` or `undefined` on error, say so in its documentation. The caller must handle it differently from an empty result.
-- Code in a `finally` block must not throw an error that hides the original one.
+- Code in a `finally` block must not throw an error that hides the original one. Catch the error there and print it.
 
 ## 7. Wait for every promise
 
@@ -108,8 +110,9 @@ Use `Promise.all` for work that can run at the same time.
 
 ## 8. Avoid shared mutable state
 
-- Define only constants at the top level of a module, and give lists, sets and maps there a read-only type. Pass a function what it needs as parameters, and return its results. Only a value that a signal listener needs can change there, with a comment that says so.
-- Importing a module must have no side effects. Start the work of a program at the end of its file, with `if (import.meta.main) await main();`.
+- Define only constants at the top level of a module, and give lists, sets and maps there a read-only type. Pass a function what it needs as parameters, and return its results. Only a value that a listener for a signal or for `unload` needs can change there, with a comment that says so.
+- A regular expression with the flag `g` or `y` keeps its position in `lastIndex`. If it is at the top level, set `lastIndex` before each `exec` or `test`.
+- Importing a module must have no side effects. Start the work of a program at the end of its file, with `if (import.meta.main) await main();`. A test file can look for the programs that it needs, to decide which tests to ignore.
 
 ## 9. Pass booleans by name
 
@@ -139,8 +142,8 @@ report:
 ## 12. Start other programs safely
 
 - Pass the arguments as a list to `Deno.Command`. Do not use `shell: true` of `node:child_process`, because the shell can split or change the arguments.
-- Check the exit code. `Deno.Command` does not throw an error when the program fails.
-- Set a time limit with `signal: AbortSignal.timeout(...)`. If a program has none, give the reason in a comment. `outputSync` ignores the limit without an error, so use `await` with `output`.
+- Check the exit code, because `Deno.Command` does not throw an error when the program fails. If the exit code does not matter, give the reason in a comment.
+- Set a time limit with `signal: AbortSignal.timeout(...)`. If a program has none, give the reason in a comment. `outputSync` ignores the limit without an error, so use `await` with `output`. A program that a test starts needs no limit if the test runner ends slow tests.
 
 ## 13. Write tests with `Deno.test`
 

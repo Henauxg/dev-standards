@@ -321,6 +321,11 @@ test("without a commit in common nothing is formatted", async (project) => {
   await assertSkipped(project, project.work, "HEAD and origin/main have no commit in common");
 });
 
+test("a failure of git is no reason to skip the migrations", async (project) => {
+  await project.git(project.work, "switch", "-q", "--orphan", "other");
+  assertIncludes(await refused(project), "migrations: fatal:");
+});
+
 // The pinned sqlfluff, with the settings of the standard.
 
 const HAS_SQLFLUFF = (Deno.env.get("SQL_TOOLS") ?? "") !== "" || has("uv");

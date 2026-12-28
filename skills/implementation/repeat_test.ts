@@ -90,6 +90,7 @@ async function cargoTest(
   } catch (error) {
     if (!signal.aborted) throw error;
   }
+  // The caller looks for the test in the output, because another one may have failed.
   await child.status;
   interrupted.signal.throwIfAborted();
   if (signal.aborted) {
@@ -99,14 +100,20 @@ async function cargoTest(
 }
 
 function startCargo(
-  args: string[],
+  args: readonly string[],
   cwd: string,
   stderr: "piped" | "inherit",
   signal: AbortSignal,
 ): Deno.ChildProcess {
   signal.throwIfAborted();
   try {
-    return new Deno.Command("cargo", { args, cwd, stdout: "piped", stderr, signal }).spawn();
+    return new Deno.Command("cargo", {
+      args: [...args],
+      cwd,
+      stdout: "piped",
+      stderr,
+      signal,
+    }).spawn();
   } catch (error) {
     if (isMissing(error)) throw new Stop("cargo is not installed", { cause: error });
     throw error;
@@ -244,7 +251,7 @@ interface Arguments {
   readonly extra: readonly string[];
 }
 
-/** The arguments, or the exit code when there is nothing to do. */
+/** The arguments, or the exit code after the help or after any error, which is about them. */
 function readArguments(): Arguments | number {
   const dashes = Deno.args.indexOf("--");
   const ours = dashes === -1 ? Deno.args : Deno.args.slice(0, dashes);

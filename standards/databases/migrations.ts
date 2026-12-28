@@ -94,9 +94,8 @@ async function run(
     if (!(error instanceof Deno.errors.NotFound)) throw error;
     throw new MigrationError(`${name} is not installed`, { cause: error });
   }
-  const ended = child.output();
-  if (stdin !== undefined) await write(child.stdin, stdin);
-  const done = await ended;
+  const written = stdin === undefined ? undefined : write(child.stdin, stdin);
+  const [done] = await Promise.all([child.output(), written]);
   if (limit.aborted && !done.success) {
     throw new MigrationError(`${name} did not end in ${seconds} seconds`);
   }
@@ -127,6 +126,7 @@ async function git(args: readonly [string, ...string[]], options?: Options): Pro
 // The branches
 
 async function defaultBranch(): Promise<string> {
+  // It fails without a default branch, and then prints nothing.
   const head = await run(["git", "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"]);
   for (const name of [head.output.trim(), "origin/main", "origin/master"]) {
     if (name !== "" && await isCommit(name)) return name;
@@ -146,7 +146,8 @@ async function mergeBase(main: string): Promise<Commit> {
     throw new SkipError("this clone is shallow. Run `git fetch --unshallow`");
   }
   const done = await run(["git", "merge-base", "HEAD", main]);
-  if (done.code !== 0) throw new SkipError(`HEAD and ${main} have no commit in common`);
+  if (done.code === 1) throw new SkipError(`HEAD and ${main} have no commit in common`);
+  if (done.code !== 0) throw new MigrationError(done.errors.trim() || "git merge-base failed");
   return done.output.trim() as Commit;
 }
 
@@ -196,7 +197,12 @@ async function migrationsNow(): Promise<Files> {
     await git(["-c", "core.safecrlf=false", "update-index", ...options], { stdin, env });
     return filesFrom(await git(["ls-files", "-s", "-z"], { env }));
   } finally {
-    await Deno.remove(folder, { recursive: true });
+    try {
+      await Deno.remove(folder, { recursive: true });
+    } catch (error) {
+      // Any error: thrown, it would hide the one of git.
+      console.error(`migrations: ${folder} could not be deleted: ${messageOf(error)}`);
+    }
   }
 }
 
@@ -419,6 +425,7 @@ async function main(): Promise<number> {
     folders = positionals;
     options = values;
   } catch (error) {
+    // Any error: it is about the arguments.
     console.error(`${USAGE}\n\nmigrations: ${messageOf(error)}`);
     return 2;
   }

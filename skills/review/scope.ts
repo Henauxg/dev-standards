@@ -180,7 +180,7 @@ async function ofPullRequest(number: string, root: string): Promise<Target> {
     throw new Stop(`gh said nothing readable of pull request ${number}: ${said}`);
   }
   await need(["git", "fetch", "-q", "origin", about.baseRefName]);
-  const main = await need(["git", "rev-parse", "FETCH_HEAD"]);
+  const main = await need(["git", "rev-parse", "FETCH_HEAD"]) as Commit;
   await need(["git", "fetch", "-q", "origin", `pull/${number}/head`]);
   const head = await need(["git", "rev-parse", "FETCH_HEAD"]) as Commit;
   return between(`Pull request ${number}, ${about.title}`, await common(main, head), head, root);
@@ -434,7 +434,7 @@ async function describe(scope: Scope): Promise<string> {
   return said.join("\n");
 }
 
-/** The target, or the exit code when there is nothing to do. */
+/** The target, or the exit code after the help or after any error, which is about the arguments. */
 function readTarget(): { readonly target: string | undefined } | number {
   try {
     const { values, positionals } = parseArgs({
