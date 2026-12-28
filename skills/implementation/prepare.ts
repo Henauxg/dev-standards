@@ -31,18 +31,19 @@ export async function moveWithSubmodules(
   await move();
   if (!existsSync(join(folder, ".gitmodules"))) return;
   try {
-    await followMove(folder, { hadStandards });
+    await updateSubmodules(folder, { hadStandards });
   } catch (error) {
     // The next run would show the old submodule as an uncommitted file, which nobody should commit.
     throw new Stop(
-      `the submodules of ${folder} are still at their old commits. Run \`git submodule update\` ` +
-        `there, and do not commit them: ${messageOf(error)}`,
+      `the submodules of ${folder} are still at their old commits. Run ` +
+        `\`git submodule update --recursive\` there, and do not commit them: ${messageOf(error)}`,
       { cause: error },
     );
   }
+  await install(folder);
 }
 
-async function followMove(
+async function updateSubmodules(
   folder: string,
   { hadStandards }: { readonly hadStandards: boolean },
 ): Promise<void> {
@@ -55,7 +56,6 @@ async function followMove(
   const listed = await need(["git", "submodule", "foreach", "-q", 'echo "$sm_path"'], options);
   if (listed === "") return;
   await need([...UPDATE, "--recursive", "--", ...listed.split("\n")], options);
-  await install(folder);
 }
 
 async function install(folder: string): Promise<void> {
@@ -63,8 +63,20 @@ async function install(folder: string): Promise<void> {
   const script = join(standards, "update.ts");
   if (!existsSync(script)) return;
   const lock = [`--lock=${join(standards, "deno.lock")}`, "--frozen"];
-  await need([Deno.execPath(), "run", "-A", "--no-config", ...lock, script, "--install"], {
-    cwd: folder,
-    seconds: SECONDS,
-  });
+  const command = [
+    Deno.execPath(),
+    "run",
+    "-A",
+    "--no-config",
+    ...lock,
+    script,
+    "--install",
+  ] as const;
+  try {
+    await need(command, { cwd: folder, seconds: SECONDS });
+  } catch (error) {
+    throw new Stop(`dev-standards could not be installed in ${folder}: ${messageOf(error)}`, {
+      cause: error,
+    });
+  }
 }

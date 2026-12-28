@@ -221,7 +221,7 @@ async function bringIn(branch: Branch, main: string): Promise<void> {
     await ask(["git", "merge", "--abort"]);
     if (files === null || files === "") throw error;
     const byHand = existsSync(".gitmodules")
-      ? "merge it by hand, run `git submodule update` before any `git add`, then run this again"
+      ? "merge it by hand, run `git submodule update --recursive` before any `git add`, then run this again"
       : "merge it by hand, then run this again";
     throw new Stop(
       `${main} conflicts with ${branch}: ${byHand}\n${files}`,

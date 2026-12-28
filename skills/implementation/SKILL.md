@@ -214,8 +214,9 @@ the script runs the fewer checks that `docs/standards/just/README.md` describes.
 
 If you use `merge.ts`, or if another person merges the branch, merge the default branch
 into the branch and run every check yourself before you ask. If the project has submodules,
-run `git submodule update` right after `git merge`, before any `git add`. Git leaves them at
-their old commits, and `git add -A` would undo their updates.
+run `git submodule update --recursive` right after `git merge`, before any `git add`. Git
+leaves them at their old commits, and `git add -A` would undo their updates. If
+dev-standards is one of them, also run `just install-dev-standards` before the checks.
 
 A failure is a known failure only if it also happens on the default branch.
 

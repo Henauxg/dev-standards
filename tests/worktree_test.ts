@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { cp } from "node:fs/promises";
 import { join } from "node:path";
 
-import { assertIncludes, exists, has, Project, realFiles, ROOT, write } from "./repos.ts";
+import {
+  assertIncludes,
+  assertLacks,
+  exists,
+  has,
+  Project,
+  realFiles,
+  ROOT,
+  write,
+} from "./repos.ts";
 
 const SCRIPT = "skills/implementation/worktree.ts";
 const SKILL = ".claude/skills/a/SKILL.md";
@@ -156,9 +165,14 @@ test("an open branch merges after an update of the standards", async (project, f
   const source = join(project.path, "source");
   await Deno.rename(source, `${source}-gone`);
   const said = await project.fails(project.main, ...loop, "--check", check);
-  assertIncludes(said, "Run `git submodule update` there");
+  assertIncludes(said, "`git submodule update --recursive` there");
   await Deno.rename(`${source}-gone`, source);
   await project.git(other, "submodule", "update", "-q");
+  await write(other, { [SKILL]: "mine\n" });
+  const edited = await project.fails(project.main, ...loop, "--check", check);
+  assertIncludes(edited, "These copies were edited");
+  assertLacks(edited, "git submodule update");
+  await write(other, { [SKILL]: "a\n" });
   await project.run(project.main, ...loop, "--check", check);
   assert.equal(await project.git(project.remote, "show", "main:more"), "x");
 });
@@ -176,7 +190,7 @@ test("a conflict asks to update the submodules by hand", async (project, folder)
 
   const loop = project.script("skills/implementation/merge_loop.ts", "feat/hex/grids");
   const said = await project.fails(project.main, ...loop, "--check", "deno --version");
-  assertIncludes(said, "run `git submodule update` before any `git add`");
+  assertIncludes(said, "run `git submodule update --recursive` before any `git add`");
 });
 
 test("a merge that replaces the copies by the submodule installs it", async (project, folder) => {
