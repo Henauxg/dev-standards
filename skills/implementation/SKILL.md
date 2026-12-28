@@ -156,8 +156,9 @@ misses.
    path of the skill to follow, the branch's worktree, and the plan as the intent.
    Tell it to report without fixing: it must not change anything in the worktree, it
    must use a copy for its experiments, and it must include its questions and any
-   missing tools in the report. Tell it which choices the user made. Do not give your
-   own opinion of the code or say where you expect a bug.
+   missing tools in the report. Tell it to number its findings, including the
+   recommendations, and to continue the numbering in later passes. Tell it which choices
+   the user made. Do not give your own opinion of the code or say where you expect a bug.
 2. **Check each finding** against the code. Fix the valid ones as described in the
    skill's fix mode, and add a test for each bug. For the others, write down why
    you reject them. If a finding needs a decision, ask the user. After the fixes, run
@@ -165,14 +166,18 @@ misses.
    changed screens, even if the fix mode asks for more. Run them directly, without
    `implementation_status.ts run checks`, because the table would then show the checks
    as done. Because the code changed, `merge_loop.ts` runs every check before the merge.
-3. **Commit, record the pass, and send the fixes back** to the same agent, with your
-   reasons for the findings you rejected. The agent checks the fixes and looks for new
-   problems that they cause. If that agent is no longer available, start a new one and
-   also give it the earlier findings and your reasons.
-4. **Stop** after a pass without any valid finding, or after five passes. Record the
-   review as `done` only if its last pass had no valid finding. Otherwise, record it as
-   `failed`, and say in the note what remains or that the last fix was not reviewed.
-   Report each finding you rejected, with the reason (step 7).
+3. **Commit, record the pass, and send the fixes back** to the same agent, with an
+   answer to each finding by its number: "fixed", "rejected" with the reason, or "asked
+   the user". Answer the recommendations too, even if the agent says that you can leave
+   them. The agent checks the fixes and looks for new problems that they cause. Tell it
+   to report each finding without an answer again, as a valid finding of the new pass.
+   If that agent is no longer available, start a new one and also give it the earlier
+   findings and your answers.
+4. **Stop** after a pass without any valid finding, or after five passes. If you reject
+   every finding of a pass, send your answers back before you stop. Record the review as
+   `done` only if its last pass had no valid finding. Otherwise, record it as `failed`,
+   and say in the note what remains or that the last fix was not reviewed. Report each
+   finding you rejected, with the reason (step 7).
 
 Do a review yourself, with its `fix` argument, if the session cannot start an agent,
 or if the part of the change that it covers is only a few lines with an obvious

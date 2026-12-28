@@ -181,6 +181,10 @@ crates/core/src/rules.rs:42  api_design.md, "Do not panic"
   Fix: return `Option<&Rule>`, and let the caller decide.
 ```
 
+If the code can do or show something wrong, report the finding as a bug, whatever rule
+the code breaks. Give an example of an input that causes the bug. Never report a bug as a
+recommendation.
+
 Say when a finding is only a recommendation (an API design rule on application code). At
 the end, give the number of findings for each file of the standard, and list separately
 the findings that need a decision (see below).
