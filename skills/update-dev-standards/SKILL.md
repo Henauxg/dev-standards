@@ -102,8 +102,8 @@ These are the differences from the `implementation` skill:
 5. **Run the checks**, and fix what the new version reports in the project's code. Do
    not turn off a lint to make a check pass.
 6. **Review only the project's own changes.** The copied files were already reviewed in
-   dev-standards. Leave out `docs/standards/dev-standards.json`, the files that it lists,
-   and the copies that the update deleted. Tell any reviewer you start to do the same.
+   dev-standards. Leave out the submodule, `docs/standards/dev-standards.json`, the files
+   that it lists, and the copies that the update deleted. Tell any reviewer you start to do the same.
    Record a review with `skip` if it has nothing to cover.
 7. **Merge** with a message that says what the update changes for the project, without a
    list of the copied files. Pass it with `-F <file>` even if the branch has only one

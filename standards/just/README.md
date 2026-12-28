@@ -16,7 +16,7 @@ default:
     @just --list
 ```
 
-If the project has dev-standards [as a submodule](https://github.com/Henauxg/dev-standards#use-a-submodule), write `import?` instead of `import` for each shared file.
+If the project has dev-standards [as a submodule](https://github.com/Henauxg/dev-standards#use-a-submodule), import the shared files from `dev-standards/standards/just/` instead of `docs/standards/just/`. `just install-dev-standards` then makes the project's copies.
 
 Define `default` in the project's own `justfile`, because `just` without arguments runs the first recipe of that file.
 

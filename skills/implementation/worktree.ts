@@ -30,6 +30,7 @@ import {
   type Branch,
   commitOf,
   firstWorktree,
+  holds,
   mainBranch,
   messageOf,
   need,
@@ -81,12 +82,14 @@ async function createBranch(branch: Branch, folder: string): Promise<string> {
 
 /** Checks out the branch in the folder, from `origin` if only that has it. Returns its source. */
 async function checkOutBranch(branch: Branch, folder: string): Promise<string> {
+  const remote = `origin/${branch}`;
+  const hasRemote = await commitOf(`refs/remotes/${remote}`) !== null;
   if (await commitOf(`refs/heads/${branch}`) !== null) {
     await addWorktree([folder, branch]);
-    return "the local branch";
+    const isBehind = hasRemote && !await holds(branch, remote);
+    return isBehind ? `the local branch, which lacks commits of ${remote}` : "the local branch";
   }
-  const remote = `origin/${branch}`;
-  if (await commitOf(`refs/remotes/${remote}`) === null) {
+  if (!hasRemote) {
     throw new Stop(`there is no branch ${branch}, here or on origin`);
   }
   await addWorktree(["--track", "-b", branch, folder, remote]);
@@ -115,30 +118,48 @@ async function add(branch: Branch, { isExisting }: Options): Promise<string> {
 
 async function update(branch: Branch): Promise<string> {
   const folder = await worktreeOf(branch);
+  const inFolder = { cwd: folder, seconds: FETCH_SECONDS };
   const files = await uncommitted(folder);
   if (files.length > 0) {
     throw new Stop(`${normalize(folder)} has uncommitted files:\n${files.join("\n")}`);
   }
   await need(["git", "fetch", "-q", "origin"], { seconds: FETCH_SECONDS });
+  if (existsSync(join(folder, ".gitmodules"))) {
+    // If both sides moved a submodule, git needs the commits of both to take the newer one.
+    await need(["git", "submodule", "foreach", "-q", "git fetch -q origin"], inFolder);
+  }
   const main = await mainBranch();
   let conflicts = "";
-  await moveWithSubmodules(folder, async () => {
-    try {
-      await need(["git", "merge", "-q", "--no-edit", main], { cwd: folder });
-    } catch (error) {
-      if (!(error instanceof Stop)) throw error;
-      const unmerged = ["git", "diff", "--name-only", "--diff-filter=U"] as const;
-      conflicts = await need(unmerged, { cwd: folder });
-      if (conflicts === "") throw error;
-    }
-  });
-  if (conflicts !== "") {
-    throw new Stop(
-      `${main} conflicts with ${branch}. Resolve these files in ${normalize(folder)}, then run ` +
-        `\`git add\` and \`git commit\` there:\n${conflicts}`,
-    );
+  try {
+    await moveWithSubmodules(folder, async () => {
+      try {
+        await need(["git", "merge", "-q", "--no-edit", main], inFolder);
+      } catch (error) {
+        if (!(error instanceof Stop)) throw error;
+        conflicts = await conflictsIn(folder, main, branch);
+        if (conflicts === "") throw error;
+      }
+    });
+  } catch (error) {
+    if (!(error instanceof Stop) || conflicts === "") throw error;
+    throw new Stop(`${conflicts}\n\nAlso, ${messageOf(error)}`, { cause: error });
   }
+  if (conflicts !== "") throw new Stop(conflicts);
   return `Merged ${main} into ${branch}, in ${normalize(folder)}`;
+}
+
+/** What the open merge leaves to do, or nothing if no file conflicts. */
+async function conflictsIn(folder: string, main: string, branch: Branch): Promise<string> {
+  const files = await need(["git", "diff", "--name-only", "--diff-filter=U"], { cwd: folder });
+  if (files === "") return "";
+  const unmerged = await need(["git", "ls-files", "-u"], { cwd: folder });
+  const hint = /^160000 /m.test(unmerged)
+    ? " For a submodule, check out the commit to keep in it before `git add`."
+    : "";
+  return `${main} conflicts with ${branch}, and the merge is open. Resolve these files in ` +
+    `${
+      normalize(folder)
+    }, then run \`git add\` and \`git commit --no-edit\` there.${hint}\n${files}`;
 }
 
 async function worktreeOf(branch: Branch): Promise<string> {

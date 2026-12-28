@@ -121,6 +121,10 @@ update-worktree branch:
 remove-worktree branch:
     {{ worktree_script }} remove '{{ branch }}'
 
+# Copies the standards and the skills of the submodule dev-standards into this checkout. Run it again after a pull.
+install-dev-standards:
+    deno run -A --no-config --lock=dev-standards/standards/deno.lock --frozen dev-standards/standards/update.ts --install
+
 # Copies the coding standards and the skills of dev-standards, staged: its main branch, or a tag, a branch or a full commit hash.
 update-standard ref="main":
     {{ locked_script }}update.ts '{{ ref }}'

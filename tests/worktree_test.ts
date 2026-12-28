@@ -108,6 +108,12 @@ test("an existing branch gets a ready worktree", async (project, folder) => {
     "origin/feat/theirs",
   );
 
+  await project.run(project.main, ...project.script(SCRIPT, "remove", "feat/theirs"));
+  await project.commit(other, { code: "newer\n" });
+  await project.git(other, "push", "-q", "origin", "feat/theirs");
+  const behind = await project.run(project.main, ...existing("feat/theirs"));
+  assertIncludes(behind, "which lacks commits of origin/feat/theirs");
+
   assertIncludes(await project.fails(project.main, ...existing("feat/none")), "there is no branch");
   const remove = project.script(SCRIPT, "remove", "--existing", "feat/theirs");
   assertIncludes(await project.fails(project.main, ...remove), "usage:");
@@ -229,12 +235,44 @@ test("a merge by hand keeps the new standards", async (project, folder) => {
   await project.commit(project.main, { code: "theirs\n" });
   await project.git(project.main, "push", "-q");
   const said = await project.fails(folder, ...update);
-  assertIncludes(said, "there:\ncode");
+  assertIncludes(said, "there.\ncode");
   assert.equal(await Deno.readTextFile(join(folder, SKILL)), "newest\n");
   await project.commit(folder, { code: "both\n" }, "Merge");
   const recorded = await project.git(folder, "rev-parse", "HEAD:dev-standards");
   assert.equal(recorded, await project.git(folder, "rev-parse", "origin/main:dev-standards"));
   assert.notEqual(recorded, newest);
+});
+
+test("a merge takes the newer standards when both sides moved them", async (project, folder) => {
+  await add(project);
+  const source = join(project.path, "source");
+  await project.commit(source, { "skills/a/SKILL.md": "first\n" });
+  await project.git(join(folder, "dev-standards"), "pull", "-q", "origin", "main");
+  await project.commit(folder, {}, "First");
+  await project.commit(source, { "skills/a/SKILL.md": "second\n" });
+  await project.git(join(project.main, "dev-standards"), "pull", "-q", "origin", "main");
+  await project.commit(project.main, {}, "Second");
+  await project.git(project.main, "push", "-q");
+
+  await project.run(folder, ...project.script(SCRIPT, "update", "feat/hex/grids"));
+  assert.equal(await Deno.readTextFile(join(folder, SKILL)), "second\n");
+  assert.equal(await project.git(folder, "status", "--porcelain"), "");
+});
+
+test("a merge names its conflicts also when the submodules fail", async (project, folder) => {
+  await add(project);
+  const url = join(project.path, "source").replaceAll("\\", "/");
+  for (const [place, name] of [[folder, "mine"], [project.main, "theirs"]] as const) {
+    await project.git(place, "submodule", "add", "-q", url, name);
+    await project.commit(place, {}, name);
+  }
+  await project.git(project.main, "push", "-q");
+
+  const update = project.script(SCRIPT, "update", "feat/hex/grids");
+  const said = await project.fails(folder, ...update);
+  assertIncludes(said, "the merge is open");
+  assertIncludes(said, "\n.gitmodules");
+  assertIncludes(said, "Also, the submodules of");
 });
 
 test("a conflict names the command that merges by hand", async (project, folder) => {
@@ -297,10 +335,11 @@ Deno.test({
   ignore: !HAS_JUST,
   fn: async () => {
     const readme = (await Deno.readTextFile(join(ROOT, "README.md"))).replaceAll("\r\n", "\n");
-    const [, block] = /```just\n([^`]*install-dev-standards:[^]*?)```/.exec(readme) ?? [];
-    assert(block !== undefined, "README.md shows no recipe");
+    const [, block] = /```just\n(.*?)\n {3}```/s.exec(readme) ?? [];
+    assert(block !== undefined, "README.md shows no justfile");
     await using project = await Project.of({
-      justfile: block.replaceAll(/^ {3}/gm, ""),
+      // A recipe that needs a shared one must not keep just from starting.
+      justfile: `${block.replaceAll(/^ {3}/gm, "")}\n\ncheck: check-rust\n`,
       ".gitignore": "/docs/standards/\n/.claude/skills/\n/.agents/skills/\n",
     });
     await project.allowLocalSubmodules();
@@ -316,6 +355,8 @@ Deno.test({
     const clone = join(project.path, "clone");
     await project.git(project.path, "clone", "-q", project.remote, clone);
 
+    assertIncludes(await project.fails(clone, "just"), "rust.just");
+    await project.git(clone, "submodule", "update", "-q", "--init");
     await project.run(clone, "just", "install-dev-standards");
     await project.run(clone, "just", "add-worktree", "feat/one");
     const folder = join(project.path, "clone-one");

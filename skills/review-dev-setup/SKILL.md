@@ -34,9 +34,11 @@ deno run -A --no-config <skills>/implementation/worktree.ts add review/setup
 If the user names another branch, review that one: pass `--existing <branch>` instead. If that
 branch already has a worktree, read the files there.
 
-At the end of the review, run the same script with `remove <branch>` from the main checkout.
-Then delete `review/setup` with `git branch -D review/setup`. Do not remove a worktree or a
-branch that you did not create.
+Where a step below says to remove the worktree, and at the end of the review, run the same
+script with `remove <branch>` from the main checkout. Then delete `review/setup` with
+`git branch -D review/setup`. If an earlier review left this branch, delete it before you
+start, because it can be out of date. Do not remove another worktree or branch that you did
+not create.
 
 If the project has no `docs/standards/`, say so, give the link to the
 [instructions](https://github.com/Henauxg/dev-standards#use-it-in-a-project), remove the
