@@ -87,6 +87,7 @@ Import the [shared recipes](../just/README.md#typescript-code), and add a `deno.
 ## 5. Make invalid states unrepresentable
 
 - Use a union such as `"done" | "failed"` instead of a `string` for a value from a fixed set. Do not use `enum`, because a union does the same with ordinary strings.
+- Use a union, a `boolean` or an id to decide what the code does, instead of comparing a `string` such as a label, a message or a name. TypeScript checks the values of a union, but it cannot find a typo or a missing case in a `string`. If the text comes from outside the program, convert it once, where the program reads it. You can compare text that is itself the data, for example to search or to sort.
 - If each case has different data, use a union of types that share a field such as `kind`, instead of one type with optional fields:
 
   ```ts
