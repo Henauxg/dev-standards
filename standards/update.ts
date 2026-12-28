@@ -49,8 +49,10 @@ const SUBMODULE = "dev-standards";
 const SUBMODULE_MODE = "160000";
 const LINKS = ".agents/skills";
 const LINK_MODE = "120000";
-/** Where a project with the submodule gets each folder. Other agents get copies, not links, because
- * Git on Windows makes none by default. */
+/**
+ * Where a project with the submodule gets each folder. Other agents get copies and not links, because
+ * git on Windows makes no links by default.
+ */
 const INSTALLED: readonly (readonly [string, string])[] = [...FOLDERS, ["skills", LINKS]];
 // rustfmt reads the root's settings. They are no link: Git on Windows makes none by default.
 const SETTINGS = "docs/standards/rust/rustfmt.toml";
