@@ -682,6 +682,10 @@ test("a command named by the user runs to its end and once", async (project) => 
 
   assert(exists(done));
   assert.deepEqual(asked(project), ["check", "check-merge", "check-merge"]);
+  assertIncludes(
+    await project.run(project.main, ...project.script(STATUS)),
+    "`just check-merge` passed; `just check` did on an earlier origin/main",
+  );
 });
 
 test("the shorter checks end early when the default branch moves", async (project) => {

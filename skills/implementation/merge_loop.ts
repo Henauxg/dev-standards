@@ -399,8 +399,10 @@ async function checksLeft(
   const earlier = new Map<string, Changed>();
   for (const line of every) {
     const changed = await changedSince(plan, main, line);
-    const isDocsCheck = canCheckDocs && line !== JUST_CHECK;
-    if (changed === null || (changed.docs && !isDocsCheck) || (changed.main && !canShorten)) {
+    const canCheckDocsInstead = canCheckDocs && line !== JUST_CHECK;
+    if (
+      changed === null || (changed.docs && !canCheckDocsInstead) || (changed.main && !canShorten)
+    ) {
       whole.push(line);
     } else if (changed.docs || changed.main) earlier.set(line, changed);
   }
@@ -422,6 +424,8 @@ async function checksLeft(
   }
   const commands: CheckCommand[] = [];
   for (const line of [...instead, ...crates.map((crate) => `just ${TEST_CRATE} ${crate}`)]) {
+    // The note names it as passed now.
+    earlier.delete(line);
     const changed = await changedSince(plan, main, line);
     const hasPassed = changed !== null && !changed.docs && !changed.main;
     if (!hasPassed && !whole.includes(line)) {
