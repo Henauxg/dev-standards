@@ -307,7 +307,8 @@ branch changes in the meantime, it starts again.
   several worktrees share a build folder, for example through `CARGO_TARGET_DIR`,
   keep that folder outside all of them.
 - Uncommitted files in the worktree or in a submodule normally stop the script before the
-  merge. With `merge_loop.ts`, an edited copy of dev-standards that git ignores can do so too. After the merge, the script checks the worktree again. It keeps the worktree and
+  merge. With `merge_loop.ts`, an edited copy of dev-standards that git ignores can do so
+  too. After the merge, the script checks the worktree again. It keeps the worktree and
   prints what it found in these cases:
   - there are uncommitted files that are new, or that git's settings hid before the merge;
   - a submodule has commits or stashes that are not on its remote, or that may not be
