@@ -51,17 +51,6 @@ approve the merge. The plan is "Update dev-standards".
 If you were started as an agent, you cannot ask the user. Finish what does not depend
 on the answer, then end your report with the question and your recommendation.
 
-If the project has dev-standards as a submodule, these points differ in the steps below:
-
-- The script stages the new version of the submodule instead of copied files. Commit that as
-  "the copy".
-- To read the diff of the copied files, run
-  `git -C dev-standards diff "$(git rev-parse origin/main:dev-standards)" -- standards skills`.
-- Leave the submodule out of the reviews.
-- To remove the worktree, run `worktree.ts remove <branch>` of the `implementation` skill
-  from the main checkout, because git refuses to remove a worktree with submodules without
-  `--force`. Then delete the branch with `git branch -D <branch>`.
-
 These are the differences from the `implementation` skill:
 
 1. **Create the branch** `docs/update-dev-standards` and its worktree. If the branch
@@ -69,8 +58,13 @@ These are the differences from the `implementation` skill:
    may have stopped. Do not change the branch. Report its last commit, its uncommitted
    files and what `/implementation-status docs/update-dev-standards` shows. Recommend
    continuing it or removing it, and stop.
+
+   Where a step below says to remove the worktree and the branch, run `worktree.ts remove
+   docs/update-dev-standards` from the main checkout, then
+   `git branch -D docs/update-dev-standards`.
 2. **Copy the new version.** In the worktree, run this command. A tag, a branch or a full
-   commit hash can follow it.
+   commit hash can follow it. If the project has dev-standards as a submodule, the script
+   stages the new version of the submodule instead of copied files.
 
    ```sh
    deno run -A --no-config --lock=docs/standards/deno.lock --frozen docs/standards/update.ts
@@ -94,7 +88,8 @@ These are the differences from the `implementation` skill:
    `implementation` skill, read the worktree's copy of it, and use the worktree's copy
    of its scripts from now on. Still run `merge_loop.ts` from the main checkout.
 4. **Adapt the project.** Read the diff of the copied files, except for generated files
-   such as `uv.lock` and `dev-standards.json`. Then:
+   such as `uv.lock` and `dev-standards.json`. `git diff --submodule=diff origin/main` also
+   shows the files of a submodule. Then:
    - Do what the script asks for.
    - If the update renames or removes a recipe, a file or a heading, or changes a tool
      that the project must install, correct what the project says about it, for example

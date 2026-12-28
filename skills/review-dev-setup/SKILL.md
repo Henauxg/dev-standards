@@ -23,26 +23,22 @@ The review does not change the project.
 ## 1. Prepare the review
 
 Review the latest version of the default branch, because the local checkout can be out of
-date and `/implementation` starts from that version. Run `git fetch origin`, then read the
-files in a temporary worktree of `origin/main`. Remove the worktree at the end of the
-review. If the user names another branch, review that one.
+date and `/implementation` starts from that version. Read the files in a temporary worktree,
+which this script creates from `origin`. `<skills>` is the folder that contains this skill's
+folder, usually `.claude/skills`.
 
 ```sh
-git worktree add --detach ../<project>-setup origin/main
+deno run -A --no-config <skills>/implementation/worktree.ts add review/setup
 ```
 
-If the project has dev-standards as a submodule, git ignores `docs/standards/`, so the new
-worktree does not have it. Run these commands in the worktree:
+If the user names another branch, review that one: pass `--existing <branch>` instead. If that
+branch already has a worktree, read the files there.
 
-```sh
-git submodule update --init dev-standards
-deno run -A --no-config --lock=dev-standards/standards/deno.lock --frozen dev-standards/standards/update.ts --install
-```
+At the end of the review, run the same script with `remove <branch>` from the main checkout.
+Then delete `review/setup` with `git branch -D review/setup`. Do not remove a worktree or a
+branch that you did not create.
 
-At the end, remove the worktree with `git worktree remove --force`, because git refuses to
-remove a worktree with submodules without it.
-
-If the project has no `docs/standards/` and no such submodule, say so, give the link to the
+If the project has no `docs/standards/`, say so, give the link to the
 [instructions](https://github.com/Henauxg/dev-standards#use-it-in-a-project), remove the
 worktree and stop.
 
