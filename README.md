@@ -83,15 +83,16 @@ Without `--check`, it copies main, or the tag, the branch or the full commit has
 
 ## Use a submodule
 
-A project can have this repository as a submodule instead of a copy. The project's repository then contains only a link to one version. Git ignores the copies of the standards and the skills in `docs/standards/` and `.claude/skills/`, and `just install-dev-standards` makes them in each clone and each worktree. Agents and recipes find the files at the same paths as in the other projects.
+A project can have this repository as a submodule instead of a copy. The project's repository then contains only a link to one version. `just install-dev-standards` copies the standards to `docs/standards/` in each clone and each worktree, and the skills to `.claude/skills/` for Claude Code and `.agents/skills/` for other agents, such as Codex. Git ignores these copies. Agents and recipes find the files at the same paths as in the other projects.
 
-1. If the project already has committed copies, remove them with `git rm -r docs/standards`, and run `git rm -r .claude/skills/<folder>` for each folder that was copied, including `shared`.
+1. If the project already has committed copies, remove them with `git rm -r docs/standards`, and run `git rm -r .claude/skills/<folder>` for each folder that was copied, including `shared`. If the project has links to them in `.agents/skills/`, remove those too.
 2. Run `git submodule add https://github.com/Henauxg/dev-standards dev-standards`. The submodule must have this name.
-3. Add these lines to `.gitignore`. If the project has skills of its own, replace the second line with one line for each folder that dev-standards has in `skills/`, including `shared`:
+3. Add these lines to `.gitignore`. If the project has skills of its own, replace the line of their folder with one line for each folder that dev-standards has in `skills/`, including `shared`:
 
    ```
    /docs/standards/
    /.claude/skills/
+   /.agents/skills/
    ```
 
 4. Put this in the project's `justfile`. The recipe requires just 1.44 or later.
@@ -139,7 +140,6 @@ These points differ from a project with a copy:
 - **Remove a worktree:** Git refuses to remove a worktree with a submodule, unless you pass `--force`. With `--force`, git does not check whether work would be lost. `just remove-worktree <branch>` first checks that no work would be lost. Run it from the main checkout.
 - **Update:** `/update-dev-standards` and `just update-standard` work as with a copy. They move the submodule to the new version from its own remote, stage that, and make the copies again. After you pull such an update, run `just install-dev-standards`. Until you do, `update.ts --check` says that the copies are not of the submodule's version. In the main checkout, `merge_loop.ts` installs the new version itself.
 - **Edited copies:** Git does not track the copies, so the script stops if one of them was edited. Make the change in this repository. To drop an edit, delete the file and run `just install-dev-standards` again.
-- **Skills for other agents:** the script does not add links in `.agents/skills/`.
 - **Nix:** the settings for a Nix shell in the pages of the standards do not work, because a flake does not contain the files that git ignores.
 
 ## Work on this repository

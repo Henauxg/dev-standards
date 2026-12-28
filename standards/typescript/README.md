@@ -32,7 +32,7 @@ Import the [shared recipes](../just/README.md#typescript-code), and add a `deno.
 
 ```json
 {
-  "exclude": ["target", ".claude", "docs/standards", "web"],
+  "exclude": ["target", ".agents", ".claude", "docs/standards", "web"],
   "fmt": { "include": ["**/*.ts"], "lineWidth": 100 },
   "compilerOptions": {
     "exactOptionalPropertyTypes": true,

@@ -23,7 +23,7 @@ function test(name: string, fn: (project: Project, folder: string) => Promise<vo
   Deno.test(name, async () => {
     await using project = await Project.of({
       code: "old\n",
-      ".gitignore": "/docs/standards/\n/.claude/skills/\n",
+      ".gitignore": "/docs/standards/\n/.claude/skills/\n/.agents/skills/\n",
     });
     await project.allowLocalSubmodules();
     const source = await project.repo("source");
@@ -212,7 +212,9 @@ test("a merge that replaces the copies by the submodule installs it", async (pro
   await project.git(folder, "rm", "-r", "-q", "docs/standards", ".claude/skills");
   const url = join(project.path, "source").replaceAll("\\", "/");
   await project.git(folder, "submodule", "add", "-q", url, "dev-standards");
-  await project.commit(folder, { ".gitignore": "/docs/standards/\n/.claude/skills/\n" }, "Switch");
+  await project.commit(folder, {
+    ".gitignore": "/docs/standards/\n/.claude/skills/\n/.agents/skills/\n",
+  }, "Switch");
 
   const merge = project.script("skills/implementation/merge.ts", "feat/hex/grids");
   await project.run(project.main, ...merge);
@@ -241,7 +243,7 @@ Deno.test({
     assert(block !== undefined, "README.md shows no recipe");
     await using project = await Project.of({
       justfile: block.replaceAll(/^ {3}/gm, ""),
-      ".gitignore": "/docs/standards/\n/.claude/skills/\n",
+      ".gitignore": "/docs/standards/\n/.claude/skills/\n/.agents/skills/\n",
     });
     await project.allowLocalSubmodules();
     const source = await project.repo("source");

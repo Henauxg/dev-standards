@@ -15,8 +15,9 @@
  * dev-standards dropped.
  *
  * A project can have dev-standards as the submodule `dev-standards` instead. Git then ignores the
- * copies, and `--install` makes them in each checkout, from the version that the submodule has. An
- * update moves the submodule and stages that.
+ * copies, and `--install` makes them in each checkout, from the version that the submodule has. It also
+ * copies the skills to `.agents/skills/`, for other agents. An update moves the submodule and stages
+ * that.
  *
  * It also prints suggestions for a few things that the project's setup lacks.
  * `docs/dev-standards-declined.toml` lists the suggestions that the user declined, one per line, as a
@@ -48,6 +49,9 @@ const SUBMODULE = "dev-standards";
 const SUBMODULE_MODE = "160000";
 const LINKS = ".agents/skills";
 const LINK_MODE = "120000";
+/** Where a project with the submodule gets each folder. Other agents get copies, not links, because
+ * Git on Windows makes none by default. */
+const INSTALLED: readonly (readonly [string, string])[] = [...FOLDERS, ["skills", LINKS]];
 // rustfmt reads the root's settings. They are no link: Git on Windows makes none by default.
 const SETTINGS = "docs/standards/rust/rustfmt.toml";
 const ROOT_SETTINGS = "rustfmt.toml";
@@ -232,6 +236,15 @@ async function copiesOf(commit: Commit, options: GitOptions = {}): Promise<Map<s
   }
   if (files.size === 0) throw new UpdateError(`${commit} has no standards or skills`);
   return files;
+}
+
+/** What an installation of the commit makes, by its paths in a project. */
+async function installedFrom(commit: Commit, options: GitOptions = {}): Promise<Files> {
+  const files = await copiesOf(commit, options);
+  const skills = `${FOLDERS.get("skills")}/`;
+  const forOthers = [...files].filter(([path]) => path.startsWith(skills))
+    .map(([path, entry]) => [`${LINKS}/${path.slice(skills.length)}`, entry] as const);
+  return new Map([...files, ...forOthers]);
 }
 
 /** Each file the project gets, by its path there. */
@@ -423,7 +436,7 @@ async function recordedCommit(): Promise<Commit | null> {
 /** The copies that the last installation made. A manifest of committed copies names other files too. */
 async function installed(): Promise<Files> {
   const files = (await readManifest())?.files ?? new Map<string, Entry>();
-  const folders = [...FOLDERS.values()].map((folder) => `${folder}/`);
+  const folders = INSTALLED.map(([, target]) => `${target}/`);
   return new Map([...files].filter(([path]) => folders.some((folder) => path.startsWith(folder))));
 }
 
@@ -437,11 +450,10 @@ async function install({ force }: UpdateOptions): Promise<string[]> {
   const inSubmodule = { cwd: SUBMODULE };
   await git(["submodule", "update", "-q", "--init", "--", SUBMODULE], { seconds: FETCH_SECONDS });
   const commit = (await git(["rev-parse", "HEAD"], inSubmodule)).trim() as Commit;
-  const files = await copiesOf(commit, inSubmodule);
+  const files = await installedFrom(commit, inSubmodule);
   const copied = await installed();
   const places = placesOf([...copied.keys(), ...files.keys()]);
-  const committed = [...(await stagedFiles([...places, MANIFEST])).keys()]
-    .filter((path) => files.has(path) || copied.has(path) || path === MANIFEST);
+  const committed = [...(await stagedFiles([...places, MANIFEST])).keys()];
   if (committed.length > 0) {
     throw new UpdateError(
       "The project has committed copies too. Remove them first with `git rm -r`, because the " +
@@ -451,7 +463,7 @@ async function install({ force }: UpdateOptions): Promise<string[]> {
   if (!force) await refuseEdits(copied, files);
 
   for (const path of copied.keys()) if (!files.has(path)) await removeCopy(path);
-  for (const [folder, target] of FOLDERS) {
+  for (const [folder, target] of INSTALLED) {
     // Git writes `skills/a` at `.claude/skills/a` when the prefix is `.claude/`.
     const prefix = `${join(Deno.cwd(), dirname(target))}/`;
     const listed = await git(
@@ -492,7 +504,7 @@ async function removeCopy(path: string): Promise<void> {
   } catch (error) {
     if (!isMissing(error)) throw error;
   }
-  const kept = new Set(FOLDERS.values());
+  const kept = new Set(INSTALLED.map(([, target]) => target));
   for (let folder = dirname(path); !kept.has(folder); folder = dirname(folder)) {
     if (!existsSync(folder)) continue;
     if ([...Deno.readDirSync(folder)].length > 0) return;
@@ -504,7 +516,8 @@ async function removeCopy(path: string): Promise<void> {
 async function ignoreReminder(places: readonly string[]): Promise<string> {
   const listed = await git(["ls-files", "-o", "-z", "--exclude-standard", "--", ...places]);
   if (listed === "") return "";
-  const folders = [...FOLDERS.values()].filter((folder) => listed.includes(`${folder}/`));
+  const folders = INSTALLED.map(([, target]) => target)
+    .filter((folder) => listed.includes(`${folder}/`));
   return "Git does not ignore the copies yet. Add these lines to .gitignore. If the project has " +
     "skills of its own, name the folders of the copied skills instead of the whole folder:\n" +
     folders.map((folder) => `/${folder}/`).join("\n");
@@ -638,10 +651,11 @@ async function check(given: string | null): Promise<string> {
   // Other files of the repository change too: only the copied ones count.
   const fetch = ["fetch", "-q", "--no-tags", "--no-write-fetch-head"] as const;
   await git([...fetch, source, newest], { seconds: CHECK_SECONDS });
-  const files = recorded === null ? await filesOf(newest, copied) : await copiesOf(newest);
+  const files = recorded === null ? await filesOf(newest, copied) : await installedFrom(newest);
   const changed = differing(files, copied);
   if (changed.length === 0) return "";
-  const names = placesOf(changed).map((place) => basename(place)).join(", ");
+  // A skill can be in two places.
+  const names = [...new Set(placesOf(changed).map((place) => basename(place)))].join(", ");
   return `dev-standards has a newer version (${names}). To update, the user can run ` +
     "/update-dev-standards, or this command to only copy the files:\n" +
     "deno run -A --no-config --lock=docs/standards/deno.lock --frozen docs/standards/update.ts";

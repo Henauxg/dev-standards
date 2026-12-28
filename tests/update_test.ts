@@ -648,7 +648,7 @@ async function withSubmodule(project: Copy): Promise<void> {
     project.source.replaceAll("\\", "/"),
     "dev-standards",
   );
-  await project.commit({ ".gitignore": "/docs/standards/\n/.claude/skills/\n" });
+  await project.commit({ ".gitignore": "/docs/standards/\n/.claude/skills/\n/.agents/skills/\n" });
   assertIncludes(await project.install(), "Installed dev-standards");
 }
 
@@ -657,6 +657,7 @@ test("a submodule is copied where git ignores it", async (project) => {
 
   assert.equal(project.text(README), "one\n");
   assert.equal(project.text(".claude/skills/old/deep/file"), "old\n");
+  assert.equal(project.text(".agents/skills/old/deep/file"), "old\n");
   assert.equal(await project.git("status", "--porcelain"), "");
   assertLacks(await project.own("--check"), "newer version");
   // A second time changes nothing.
@@ -675,6 +676,7 @@ test("an update moves the submodule and copies its new version", async (project)
   assertIncludes(await project.git("ls-files", "-s", "dev-standards"), newest);
   assert.equal(project.text(".claude/skills/a/SKILL.md"), "newer\n");
   assert(!project.has(".claude/skills/old"));
+  assert(!project.has(".agents/skills/old"));
   assertLacks(await project.own("--check"), "newer version");
   assertIncludes(await project.own(), "Already the same");
 });
@@ -753,7 +755,7 @@ test("committed copies stop the installation", async (project) => {
   await project.git("rm", "-r", "-q", "docs/standards", ".claude/skills/a");
   const said = await project.install();
   assertIncludes(said, "Add these lines to .gitignore");
-  assertIncludes(said, "/docs/standards/\n/.claude/skills/");
+  assertIncludes(said, "/docs/standards/\n/.claude/skills/\n/.agents/skills/");
 });
 
 test("the installation leaves the files that a committed copy had elsewhere", async (project) => {
@@ -819,11 +821,28 @@ test("with a submodule, a link at the root becomes a copy", async (project) => {
   assert.equal(project.text(SETTINGS), "max_width = 90\n");
 });
 
-test("with a submodule, the check ignores the project's other files", async (project) => {
+test("with a submodule, the project keeps its own skills", async (project) => {
+  const own = ".agents/skills/own/SKILL.md";
+  await project.commit({ [own]: "own\n" });
   await withSubmodule(project);
-  await project.linkSkill("a");
   await project.publish({ "README.md": "y\n" });
   assertLacks(await project.own("--check"), "newer version");
+  assert.equal(project.text(own), "own\n");
+});
+
+test("a committed link to a skill stops the installation", async (project) => {
+  await project.commit({ ".gitignore": "" });
+  await project.linkSkill("a");
+  await project.publish(realScript());
+  await project.temp.allowLocalSubmodules();
+  await project.git(
+    "submodule",
+    "add",
+    "-q",
+    project.source.replaceAll("\\", "/"),
+    "dev-standards",
+  );
+  assertIncludes(await project.installRefused(), "\n.agents/skills/a");
 });
 
 test("only a project with the submodule can install", async (project) => {
