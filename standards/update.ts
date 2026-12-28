@@ -58,8 +58,8 @@ const INSTALLED: readonly (readonly [string, string])[] = [...FOLDERS, ["skills"
 const SETTINGS = "docs/standards/rust/rustfmt.toml";
 const ROOT_SETTINGS = "rustfmt.toml";
 const RULES = "docs/standards/develop.md";
-const PYTHON_RECIPES = "docs/standards/just/python.just";
-const RUST_RECIPES = "docs/standards/just/rust.just";
+const PYTHON_RECIPES = "python.just";
+const RUST_RECIPES = "rust.just";
 const CLIPPY_LINTS = "docs/standards/rust/lints.txt";
 const CARGO_SETTINGS = "docs/standards/rust/cargo_config.toml";
 const HACK_SCRIPT = "docs/standards/rust/workspace_hack.ts";
@@ -450,8 +450,14 @@ async function install({ force }: UpdateOptions): Promise<string[]> {
     );
   }
   const inSubmodule = { cwd: SUBMODULE };
+  const old = await submoduleHead();
   await git(["submodule", "update", "-q", "--init", "--", SUBMODULE], { seconds: FETCH_SECONDS });
   const commit = (await git(["rev-parse", "HEAD"], inSubmodule)).trim() as Commit;
+  if (old !== null && old !== commit) {
+    // After a pull, this script can be the old version's.
+    await installWith(`${SUBMODULE}/standards`, { force });
+    return [];
+  }
   const files = await installedFrom(commit, inSubmodule);
   const copied = await installed();
   const places = placesOf([...copied.keys(), ...files.keys()]);
@@ -623,10 +629,19 @@ async function installWith(standards: string, { force }: UpdateOptions): Promise
 }
 
 /** Where the submodule comes from, or `null` if the project does not have its files. */
-async function submoduleSource(): Promise<string | null> {
+function submoduleSource(): Promise<string | null> {
+  return askSubmodule(["remote", "get-url", "origin"]);
+}
+
+/** The commit that the submodule is at, or `null` if the project does not have its files. */
+async function submoduleHead(): Promise<Commit | null> {
+  return await askSubmodule(["rev-parse", "HEAD"]) as Commit | null;
+}
+
+async function askSubmodule(args: readonly [string, ...string[]]): Promise<string | null> {
   // Without its own `.git`, git would answer for the project.
   if (!existsSync(`${SUBMODULE}/.git`)) return null;
-  return (await git(["remote", "get-url", "origin"], { cwd: SUBMODULE })).trim();
+  return (await git(args, { cwd: SUBMODULE })).trim();
 }
 
 /**
@@ -716,16 +731,22 @@ function isUnreadable(error: unknown): boolean {
   return error instanceof TypeError || error instanceof SyntaxError;
 }
 
+/** The shared recipes to import. In a new clone with the submodule, the copies do not exist yet. */
+async function recipesIn(name: string): Promise<string> {
+  const standards = await recordedCommit() === null ? "docs/standards" : `${SUBMODULE}/standards`;
+  return `${standards}/just/${name}`;
+}
+
 /** What to add for the project's own Python code to be checked, when its recipes are not. */
 async function pythonReminder(copied: Files): Promise<string> {
-  if (!existsSync(PYTHON_RECIPES)) return "";
+  if (!existsSync(`docs/standards/just/${PYTHON_RECIPES}`)) return "";
   const code = (await tracked("*.py")).filter((path) => !copied.has(path));
   // Loaded with `mod`, the recipes run in their own folder, and find no code.
   if (code.length === 0 || /^import\b.*python\.just/m.test(await ownRecipes(copied))) return "";
   return `No recipe checks this project's Python code yet, such as ${
     code[0]
   }. Add the recipes of ` +
-    `${PYTHON_RECIPES} to the justfile, as the README.md beside it shows.`;
+    `${await recipesIn(PYTHON_RECIPES)} to the justfile, as the README.md beside it shows.`;
 }
 
 /**
@@ -750,7 +771,9 @@ async function clippyReminders(copied: Files): Promise<(readonly [string, string
     }
   }
   const isImported = /^import\b.*rust\.just/m.test(recipes);
-  const first = isImported ? "" : ` Import ${RUST_RECIPES} first, which defines them.`;
+  const first = isImported
+    ? ""
+    : ` Import ${await recipesIn(RUST_RECIPES)} first, which defines them.`;
   return [...lacking].map(([recipe, commands]) => [
     `clippy-lints-${recipe}`,
     `\`${recipe}\` runs Clippy without the standard's lints. Add \`{{ clippy_lints }}\` after the ` +
@@ -813,7 +836,7 @@ async function migrationsReminder(copied: Files): Promise<string> {
   const folders = new Set(found.filter((folder) => folder.split("/").includes("migrations")));
   if (folders.size === 0) return "";
   return "No recipe checks this project's migrations yet. If sqlx applies them, import " +
-    `${RUST_RECIPES} in the justfile, and add this line:\n` +
+    `${await recipesIn(RUST_RECIPES)} in the justfile, and add this line:\n` +
     `migrations := "${[...folders].sort().join(" ")}"\n` +
     "If the database is not SQLite, also set `sql_dialect`, as " +
     "docs/standards/databases/sqlx.md shows.";

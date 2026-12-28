@@ -125,8 +125,9 @@ async function update(branch: Branch): Promise<string> {
   }
   await need(["git", "fetch", "-q", "origin"], { seconds: FETCH_SECONDS });
   if (existsSync(join(folder, ".gitmodules"))) {
-    // If both sides moved a submodule, git needs the commits of both to take the newer one.
-    await need(["git", "submodule", "foreach", "-q", "git fetch -q origin"], inFolder);
+    // If both sides moved a submodule, git needs the commits of both to take the newer one. Without
+    // them, the merge names the submodule as a conflict, so a fetch that fails does not stop it.
+    await need(["git", "submodule", "foreach", "-q", "git fetch -q origin || :"], inFolder);
   }
   const main = await mainBranch();
   let conflicts = "";

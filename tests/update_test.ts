@@ -720,6 +720,37 @@ test("the check says when the copies are not those of the submodule", async (pro
   assertIncludes(said, "--install");
 });
 
+test("after a pull, the new version installs itself", async (project) => {
+  await withSubmodule(project);
+  const old = await project.temp.git(project.source, "rev-parse", "HEAD");
+  const newest = await project.publish({
+    "standards/update.ts": 'Deno.writeTextFileSync("by-the-new-script", Deno.args.join());\n',
+  });
+  await project.git("-C", "dev-standards", "pull", "-q", "origin", "main");
+  await project.commit({});
+  // A pull moves only the recorded commit.
+  await project.git("-C", "dev-standards", "checkout", "-q", old);
+  await project.install("--force");
+  assert.equal(await project.git("-C", "dev-standards", "rev-parse", "HEAD"), newest);
+  assert.equal(project.text("by-the-new-script"), "--install,--force");
+});
+
+test("with a submodule, the suggestions name its recipes", async (project) => {
+  await project.publish({
+    "standards/rust/lints.txt": "",
+    "standards/databases/migrations.ts": "",
+    "standards/just/python.just": "",
+    "standards/just/rust.just": CLIPPY,
+  });
+  await withSubmodule(project);
+  await project.commit({ "justfile": CLIPPY, "own.py": "\n", "migrations/1_a.sql": "\n" });
+  const said = await project.own("--check");
+  assertIncludes(said, "Import dev-standards/standards/just/rust.just first");
+  assertIncludes(said, "recipes of dev-standards/standards/just/python.just");
+  assertIncludes(said, "import dev-standards/standards/just/rust.just in the justfile");
+  assertLacks(said, "docs/standards/just");
+});
+
 test("an edited copy stops the installation", async (project) => {
   await withSubmodule(project);
   await write(project.folder, { [README]: "mine\n" });

@@ -98,7 +98,7 @@ A project can have this repository as a submodule instead of a copy. The project
 4. Put this in the project's `justfile`. Import `python.just` and `typescript.just` from the same folder. If the project does not import `rust.just`, copy its recipe `install-dev-standards`.
 
    ```just
-   # If this file is missing, run `git submodule update --init`.
+   # If this file is missing, run `git submodule update --init dev-standards`.
    import 'dev-standards/standards/just/rust.just'
 
    # Lists the recipes.
@@ -106,12 +106,12 @@ A project can have this repository as a submodule instead of a copy. The project
        @just --list
    ```
 
-5. Run `just install-dev-standards`, then follow steps 2, 4 and 5 of [Use it in a project](#use-it-in-a-project). In `AGENTS.md`, after the line that names `develop.md`, add: "If `docs/standards/` is missing, first run `git submodule update --init`, then `just install-dev-standards`."
+5. Run `just install-dev-standards`, then follow steps 2, 4 and 5 of [Use it in a project](#use-it-in-a-project). In `AGENTS.md`, after the line that names `develop.md`, add: "If `docs/standards/` is missing, first run `git submodule update --init dev-standards`, then `just install-dev-standards`."
 6. If a crate is at the root of the repository, add `exclude = ["/dev-standards"]` to its `[package]`. Otherwise, `cargo publish` includes the submodule. A crate in a subfolder does not need this.
 
 These points differ from a project with a copy:
 
-- **New clone:** run `git submodule update --init`, then `just install-dev-standards`. After `git clone --recurse-submodules`, only the second command is needed. In CI, do the same before the other recipes. The project builds without it.
+- **New clone:** run `git submodule update --init dev-standards`, then `just install-dev-standards`. After `git clone --recurse-submodules`, only the second command is needed. In CI, do the same before the other recipes. The project builds without it.
 - **New worktree:** `just add-worktree <branch>` installs the standards too. A plain `git worktree add` leaves the submodule empty, as in a new clone.
 - **Remove a worktree:** Git refuses to remove a worktree with a submodule, unless you pass `--force`. With `--force`, git does not check whether work would be lost. `just remove-worktree <branch>` first checks that no work would be lost. Run it from the main checkout.
 - **Update:** `/update-dev-standards` and `just update-standard` work as with a copy. They move the submodule to the new version from its own remote, stage that, and make the copies again. After you pull such an update, run `just install-dev-standards`. Until you do, `update.ts --check` says that the copies are not of the submodule's version. In the main checkout, `merge_loop.ts` installs the new version itself.

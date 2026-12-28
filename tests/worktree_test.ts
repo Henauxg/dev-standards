@@ -259,6 +259,17 @@ test("a merge takes the newer standards when both sides moved them", async (proj
   assert.equal(await project.git(folder, "status", "--porcelain"), "");
 });
 
+test("an update needs no submodule that did not change", async (project, folder) => {
+  await add(project);
+  await project.commit(project.main, { more: "x\n" });
+  await project.git(project.main, "push", "-q");
+  await Deno.rename(join(project.path, "source"), join(project.path, "gone"));
+
+  await project.run(folder, ...project.script(SCRIPT, "update", "feat/hex/grids"));
+  assert(exists(join(folder, "more")));
+  assert.equal(await Deno.readTextFile(join(folder, SKILL)), "a\n");
+});
+
 test("a merge names its conflicts also when the submodules fail", async (project, folder) => {
   await add(project);
   const url = join(project.path, "source").replaceAll("\\", "/");
@@ -356,7 +367,7 @@ Deno.test({
     await project.git(project.path, "clone", "-q", project.remote, clone);
 
     assertIncludes(await project.fails(clone, "just"), "rust.just");
-    await project.git(clone, "submodule", "update", "-q", "--init");
+    await project.git(clone, "submodule", "update", "-q", "--init", "dev-standards");
     await project.run(clone, "just", "install-dev-standards");
     await project.run(clone, "just", "add-worktree", "feat/one");
     const folder = join(project.path, "clone-one");
