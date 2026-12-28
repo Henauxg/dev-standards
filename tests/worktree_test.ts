@@ -153,8 +153,30 @@ test("an open branch merges after an update of the standards", async (project, f
   });
   const check = `deno run -A --no-config '${join(project.path, "check.ts").replaceAll("\\", "/")}'`;
   const loop = project.script("skills/implementation/merge_loop.ts", "feat/other");
+  const source = join(project.path, "source");
+  await Deno.rename(source, `${source}-gone`);
+  const said = await project.fails(project.main, ...loop, "--check", check);
+  assertIncludes(said, "Run `git submodule update` there");
+  await Deno.rename(`${source}-gone`, source);
+  await project.git(other, "submodule", "update", "-q");
   await project.run(project.main, ...loop, "--check", check);
   assert.equal(await project.git(project.remote, "show", "main:more"), "x");
+});
+
+test("a conflict asks to update the submodules by hand", async (project, folder) => {
+  await add(project);
+  await project.commit(folder, { code: "mine\n" }, "Mine");
+  await project.commit(project.main, { code: "theirs\n" });
+  await project.git(project.main, "push", "-q");
+  const status = "skills/implementation-status/implementation_status.ts";
+  await project.run(folder, ...project.script(status, "start", "Mine"));
+  for (const step of ["implement", "review", "review-standard"]) {
+    await project.run(folder, ...project.script(status, "set", step, "done"));
+  }
+
+  const loop = project.script("skills/implementation/merge_loop.ts", "feat/hex/grids");
+  const said = await project.fails(project.main, ...loop, "--check", "deno --version");
+  assertIncludes(said, "run `git submodule update` before any `git add`");
 });
 
 test("a merge that replaces the copies by the submodule installs it", async (project, folder) => {

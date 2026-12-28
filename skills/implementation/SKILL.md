@@ -213,7 +213,9 @@ then, the table shows that the checks must run again. If only the default branch
 the script runs the fewer checks that `docs/standards/just/README.md` describes.
 
 If you use `merge.ts`, or if another person merges the branch, merge the default branch
-into the branch and run every check yourself before you ask.
+into the branch and run every check yourself before you ask. If the project has submodules,
+run `git submodule update` right after `git merge`, before any `git add`. Git leaves them at
+their old commits, and `git add -A` would undo their updates.
 
 A failure is a known failure only if it also happens on the default branch.
 
@@ -274,7 +276,8 @@ branch changes in the meantime, it starts again.
 - If the script stops, nothing was merged. If it stopped because the default branch kept
   changing, tell the user. If it reports a conflict or a failed check:
   1. Fix it in the branch's worktree, with a test if it is a bug, and commit. For a
-     conflict, merge the default branch into the branch there and resolve it.
+     conflict, merge the default branch into the branch there, update the submodules as
+     described in step 5, and resolve it.
   2. Send the fix to the agent of each review that you ran, in the order of step 4, and
      record each review again. The script stops if the code changed after a review.
   3. Run the script again, with `-F` if the branch now has several commits. It then runs

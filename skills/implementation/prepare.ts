@@ -3,7 +3,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { need } from "../shared/commands.ts";
+import { messageOf, need, Stop } from "../shared/commands.ts";
 
 /** Where a project that has dev-standards as a submodule keeps it. */
 const SUBMODULE = "dev-standards";
@@ -30,6 +30,22 @@ export async function moveWithSubmodules(
   const hadStandards = existsSync(join(folder, "docs/standards"));
   await move();
   if (!existsSync(join(folder, ".gitmodules"))) return;
+  try {
+    await followMove(folder, { hadStandards });
+  } catch (error) {
+    // The next run would show the old submodule as an uncommitted file, which nobody should commit.
+    throw new Stop(
+      `the submodules of ${folder} are still at their old commits. Run \`git submodule update\` ` +
+        `there, and do not commit them: ${messageOf(error)}`,
+      { cause: error },
+    );
+  }
+}
+
+async function followMove(
+  folder: string,
+  { hadStandards }: { readonly hadStandards: boolean },
+): Promise<void> {
   const options = { cwd: folder, seconds: SECONDS };
   const recorded = await need(["git", "ls-files", "-s", "--", SUBMODULE], options);
   if (hadStandards && recorded.startsWith(SUBMODULE_MODE)) {

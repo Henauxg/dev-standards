@@ -27,6 +27,7 @@
  * git, just and cargo.
  */
 
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -219,8 +220,11 @@ async function bringIn(branch: Branch, main: string): Promise<void> {
     // This command fails if git had not begun the merge.
     await ask(["git", "merge", "--abort"]);
     if (files === null || files === "") throw error;
+    const byHand = existsSync(".gitmodules")
+      ? "merge it by hand, run `git submodule update` before any `git add`, then run this again"
+      : "merge it by hand, then run this again";
     throw new Stop(
-      `${main} conflicts with ${branch}: merge it by hand, then run this again\n${files}`,
+      `${main} conflicts with ${branch}: ${byHand}\n${files}`,
       { cause: error },
     );
   }
