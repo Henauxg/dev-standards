@@ -574,6 +574,14 @@ test("a Nix shell names the folder of the Python tools", async (project) => {
   }
 });
 
+test("the Python recipes run in a path with an apostrophe", async (project) => {
+  await project.commit({ "justfile": PYTHON_IMPORT + IMPORT, "tool.py": "one = 1\n" });
+  const folder = join(project.temp.path, "o'project");
+  await Deno.rename(project.folder, folder);
+  await project.temp.run(folder, "just", "check-python");
+  await project.temp.run(folder, "just", "fmt-python");
+}, { when: HAS_UV || Boolean(Deno.env.get("PYTHON_TOOLS")) });
+
 test("the user's environments do not disturb the Python tools", async (project) => {
   await project.commit({
     "justfile": PYTHON_IMPORT + IMPORT,
