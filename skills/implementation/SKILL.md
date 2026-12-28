@@ -211,6 +211,7 @@ the script looks at what changed since the command last passed with `run`:
 - **Only Markdown files of the branch:** `just check` runs instead.
 - **Only the default branch:** the fewer checks that `docs/standards/just/README.md`
   describes run instead.
+- **Both:** `just check` and these fewer checks run instead.
 - **Anything else**, such as the code that a review fixed: the command runs again.
 
 After a failed check, every command runs again. The table shows that the checks must run

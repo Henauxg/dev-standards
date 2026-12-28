@@ -13,7 +13,6 @@ import {
   type Command,
   crate,
   exists,
-  fields,
   type Files,
   HAS_CARGO,
   ON_WINDOWS,
@@ -242,18 +241,28 @@ test("one check alone is not every check", async (project) => {
   assert.deepEqual(asked(project), ["fmt-check", "check"]);
 });
 
-test("fewer checks that were enough stay so", async (project) => {
+/** A branch that passed `just check`, then the shorter checks on a newer main, but was not pushed. */
+async function shortened(project: Project): Promise<void> {
   await built(project);
-  await status(project, "run", "checks", "--", "just", "check-merge");
-  const record = join(project.main, ".git/implement-status/feat%2Fx.json");
-  const plan = fields(JSON.parse(await Deno.readTextFile(record)));
-  const steps = fields(plan.steps);
-  const checks = { ...fields(steps.Checks), limited: true };
-  const limited = { ...plan, steps: { ...steps, Checks: checks } };
-  await Deno.writeTextFile(record, JSON.stringify(limited));
+  await status(project, "run", "checks", "--", "just", "check");
+  await moveMain(project);
+  await hook(project.remote, "pre-receive", "exit 1");
+  await refused(project);
+  await Deno.remove(join(project.remote, "hooks/pre-receive"));
+}
+
+test("fewer checks that were enough stay so", async (project) => {
+  await shortened(project);
   await loop(project);
 
-  assert.deepEqual(asked(project), ["check-merge"]);
+  assert.deepEqual(asked(project), ["check", "check-merge"]);
+});
+
+test("fewer checks are not enough for another command", async (project) => {
+  await shortened(project);
+  await loop(project, "--check", "just check", "--check", "just check-slow");
+
+  assert.deepEqual(asked(project), ["check", "check-merge", "check-slow"]);
 });
 
 test("checks set by hand for a known failure are enough", async (project) => {
@@ -466,6 +475,155 @@ test("every command ends a failure set by hand", async (project) => {
   const every = ["check test-window", "check-slow"];
   assert.deepEqual(asked(project), [...every, ...every]);
   await assertMerged(project);
+});
+
+test("a commit made during the first of two commands is not merged", async (project) => {
+  await built(project);
+  const commit = "Deno.writeTextFileSync('code', 'unchecked\\n');\n" +
+    running(
+      project.work,
+      ["git", "commit", "-q", "-a", "-m", "Unchecked"],
+      project.script(STATUS, "set", "review", "done"),
+      project.script(STATUS, "set", "review-standard", "done"),
+    );
+  await just(project, { "check test-window": [commit] });
+
+  assertIncludes(await refused(project, ...SLOW), "Checks: run again: the code changed since");
+  assert.deepEqual(asked(project), ["check test-window"]);
+  await assertNotMerged(project);
+});
+
+test("a whole check does not replace those for a newer default branch", async (project) => {
+  await built(project);
+  await status(project, "run", "checks", "--", "just", "check");
+  await changeAfter(project, { code: "newer\n" });
+  await status(project, "run", "window", "--", "just", "test-window");
+  await moveMain(project);
+  const every = ["--check", "just check", "--check", "just test-window"];
+  await loop(project, ...every, "-F", await message(project));
+
+  assert.deepEqual(asked(project), ["check", "test-window", "check-merge", "check"]);
+});
+
+test("a slow test that failed runs again after a change to the docs", async (project) => {
+  await built(project);
+  await checkedSlow(project);
+  await moveMain(project);
+  await just(project, { "check-merge": [FAILS], "check-slow": [FAILS] });
+  await refused(project, ...SLOW);
+  assertIncludes(await refused(project, ...SLOW), "`just check-slow` failed");
+  await changeAfter(project, { "a.md": "New.\n" });
+  await status(project, "run", "checks", "--", "just", "check", "test-window");
+  const before = asked(project).length;
+  await loop(project, ...SLOW, "-F", await message(project));
+
+  assert.deepEqual(asked(project).slice(before), ["check-slow"]);
+});
+
+test("a change of spaces is a change of the code", async (project) => {
+  await built(project);
+  await checkedSlow(project);
+  await changeAfter(project, { code: "  new\n" });
+  await loop(project, ...SLOW, "-F", await message(project));
+
+  const every = ["check test-window", "check-slow"];
+  assert.deepEqual(asked(project), [...every, ...every]);
+});
+
+test("a change of spaces in the docs asks for `just check`", async (project) => {
+  await built(project, { ...BUILT, "a.md": "  - b\n" });
+  await checkedSlow(project);
+  await changeAfter(project, { "a.md": "- b\n" });
+  await loop(project, ...SLOW, "-F", await message(project));
+
+  assert.deepEqual(asked(project), ["check test-window", "check-slow", "check"]);
+});
+
+test("a submodule that git ignores is not part of the docs", async (project) => {
+  const point = (at: string): Promise<string> =>
+    project.git(project.work, "update-index", "--add", "--cacheinfo", `160000,${at},lib`);
+  const old = await project.git(project.work, "rev-parse", "HEAD");
+  await built(project);
+  await project.git(project.main, "config", "diff.ignoreSubmodules", "all");
+  await point(old);
+  await project.git(project.work, "commit", "-q", "-m", "Add lib");
+  await reviewed(project);
+  await checkedSlow(project);
+  await point(await project.git(project.work, "rev-parse", "HEAD"));
+  await write(project.work, { "a.md": "New.\n" });
+  await project.git(project.work, "add", "a.md");
+  await project.git(project.work, "commit", "-q", "-m", "Move lib");
+  await reviewed(project);
+  await loop(project, ...SLOW, "-F", await message(project));
+
+  const every = ["check test-window", "check-slow"];
+  assert.deepEqual(asked(project), [...every, ...every]);
+});
+
+test("a failure that was set to waiting runs every check again", async (project) => {
+  await built(project);
+  await checkedSlow(project);
+  await status(project, "set", "checks", "failed", "a_test hangs");
+  await status(project, "set", "checks", "waiting");
+  await loop(project, ...SLOW);
+
+  const every = ["check test-window", "check-slow"];
+  assert.deepEqual(asked(project), [...every, ...every]);
+});
+
+test("another check that failed runs again though it is set to waiting", async (project) => {
+  await built(project);
+  await just(project, { lint: [FAILS] });
+  await project.fails(
+    project.work,
+    ...project.script(STATUS, "run", "checks", "--", "just", "lint"),
+  );
+  await status(project, "set", "checks", "waiting");
+  await loop(project);
+
+  assert.deepEqual(asked(project), ["lint", "check", "lint"]);
+});
+
+test("changed docs run `just check` whole when it is the command", async (project) => {
+  await built(project);
+  await status(project, "run", "checks", "--", "just", "check");
+  await changeAfter(project, { "a.md": "New.\n" });
+  await loop(project, "-F", await message(project));
+
+  assert.deepEqual(asked(project), ["check", "check"]);
+  const shown = await project.run(project.main, ...project.script(STATUS));
+  assertIncludes(shown, "`just check` passed");
+  assertLacks(shown, "before the docs changed");
+});
+
+test("the checks need a record of their own", async (project) => {
+  await built(project);
+  await status(project, "run", "trial", "--", "just", "check");
+  await loop(project, "--check", "just check", "--check", " just  check");
+
+  assert.deepEqual(asked(project), ["check", "check"]);
+  await assertMerged(project);
+});
+
+test("the pass with the fewest changes since counts", async (project) => {
+  await built(project);
+  await status(project, "run", "checks", "--", "just", "check-slow");
+  await changeAfter(project, { "a.md": "New.\n" });
+  await status(project, "run", "check-slow", "--", "just", "check-slow");
+  await moveMain(project);
+  await loop(project, "--check", "just check-slow", "-F", await message(project));
+
+  assert.deepEqual(asked(project), ["check-slow", "check-slow", "check-merge"]);
+});
+
+test("the shorter checks end early when the default branch moves", async (project) => {
+  await built(project);
+  await status(project, "run", "checks", "--", "just", "check");
+  await moveMain(project);
+  await just(project, { "check-merge": [theirs(project) + NEVER_ENDS] });
+  await loop(project, "--look", "0.2");
+
+  assert.deepEqual(asked(project), ["check", "check-merge", "check-merge"]);
 });
 
 test("changed docs need the recipes that check them", async (project) => {

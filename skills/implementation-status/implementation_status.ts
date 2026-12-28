@@ -131,8 +131,6 @@ export interface Ran {
   readonly runs: ReadonlyMap<string, boolean>;
   /** Where each one last passed, on older code too. */
   readonly passed: ReadonlyMap<string, Commit>;
-  /** Fewer checks than all of them were enough. */
-  readonly limited: boolean;
 }
 
 export interface Step {
@@ -178,7 +176,6 @@ function stepFrom(about: unknown): Step {
       [line, at],
     ) => [line, textFrom(at) as Commit]),
   );
-  const limited = booleanFrom("limited" in about ? about.limited : false);
   const state = stateFrom(about.state);
   // An older copy of this script saves no `failure`. A failed step without a failed command was
   // then set by hand.
@@ -187,7 +184,7 @@ function stepFrom(about: unknown): Step {
     state,
     note,
     commit: about.commit as Commit,
-    ran: runs.size > 0 ? { runs, passed, limited } : null,
+    ran: runs.size > 0 ? { runs, passed } : null,
     failure: "failure" in about ? textFrom(about.failure) : byHand,
   };
 }
@@ -241,7 +238,6 @@ function stepRecord({ state, note, commit, ran, failure }: Step): Record<string,
     ...(ran === null
       ? {}
       : { runs: Object.fromEntries(ran.runs), passed: Object.fromEntries(ran.passed) }),
-    ...(ran?.limited ? { limited: true } : {}),
     ...(failure === null ? {} : { failure }),
   };
 }
@@ -606,7 +602,8 @@ export async function runStep(
     const plan = await recorded(branch) ?? await newPlan(branch, branch);
     const { coversAll = false } = options;
     const after = await afterRun(plan.steps.get(name), line, commit, code, { coversAll });
-    await write({ ...withStep(plan, name, after), changed: now() });
+    const changed = { ...withStep(plan, name, after), changed: now() };
+    await write(code === 0 ? changed : withoutPasses(changed));
   }
 
   const how = code === 0 ? "passed" : `failed, exit code ${code}`;
@@ -616,6 +613,15 @@ export async function runStep(
   console.log(lines.slice(-SHOWN_LINES).join("\n"));
   console.log(`The whole output: ${log}`);
   return 1;
+}
+
+/** After a failure, no command counts as passed, in any step. */
+function withoutPasses(plan: Plan): Plan {
+  const steps = [...plan.steps].map(([name, step]) => {
+    const ran = step.ran === null ? null : { ...step.ran, passed: new Map() };
+    return [name, { ...step, ran }] as const;
+  });
+  return { ...plan, steps: new Map(steps) };
 }
 
 /** The step once this command ended with this code. */
@@ -634,7 +640,7 @@ async function afterRun(
   const passed = new Map<string, Commit>(
     passes && failure === null ? [...before?.ran?.passed ?? [], [line, commit]] : [],
   );
-  const ran: Ran = { runs, passed, limited: false };
+  const ran: Ran = { runs, passed };
   const failed = [...runs].filter(([, wentWell]) => !wentWell).map(([one]) => `\`${one}\``);
   if (failed.length > 0 || failure !== null) {
     const said = [failure ?? "", failed.length > 0 ? `${failed.join(", ")} failed` : ""];
@@ -645,15 +651,14 @@ async function afterRun(
 }
 
 /** Says that the checks which just passed are enough, though they are not all of them. */
-export async function limitChecks(branch: Branch, note: string): Promise<void> {
+export async function noteChecks(branch: Branch, note: string): Promise<void> {
   using _lock = await alone();
   const plan = await planOf(branch);
   const checks = plan.steps.get("Checks");
   if (checks === undefined || checks.ran === null) {
     throw new Stop("the checks were set by hand, and ran no command");
   }
-  const limited = { ...checks, note, ran: { ...checks.ran, limited: true } };
-  await write(withStep(plan, "Checks", limited));
+  await write(withStep(plan, "Checks", { ...checks, note }));
 }
 
 /**
@@ -747,28 +752,10 @@ async function ownChange(main: string, commit: string): Promise<string | null> {
   return patch?.split(" ")[0] ?? null;
 }
 
-export async function sameChange(main: string, one: string, other: string): Promise<boolean> {
+async function sameChange(main: string, one: string, other: string): Promise<boolean> {
   if (await sameTree(one, other)) return true;
   const change = await ownChange(main, one);
   return change !== null && change === await ownChange(main, other);
-}
-
-/** Finds every file but the documentation. */
-const CODE = [":(top)", ":(top,exclude,icase)*.md"];
-
-/**
- * Whether the branch itself changes the same files in the same way at both commits, apart from
- * Markdown files. Also `false` when `main` changed one of these files in between.
- */
-export async function sameCode(main: string, one: string, other: string): Promise<boolean> {
-  const [first, second] = [await changedCode(main, one), await changedCode(main, other)];
-  return first !== null && first === second;
-}
-
-/** The files with code that the branch changes at `commit`, with the hashes of their contents. */
-async function changedCode(main: string, commit: string): Promise<string | null> {
-  const options = ["--raw", "--no-abbrev", "--ignore-submodules=none"];
-  return await ask(["git", "diff", ...options, `${main}...${commit}`, "--", ...CODE]);
 }
 
 interface CiRun {
