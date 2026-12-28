@@ -119,9 +119,9 @@ compiling them. The shared recipes use it on each computer where it is installed
 and other people do not need it. If it is not used, the recipes that compile print a
 line that says so.
 
-- To install it, run `winget install Mozilla.sccache` on Windows, or
-  `cargo install sccache --locked`. Use version 0.23 or later. An older version compiles
-  many libraries again in each worktree.
+- To install or update it, run `cargo install sccache --locked`. Use version 0.23 or
+  later. An older version compiles many libraries again in each worktree. If you installed
+  it with winget, first run `winget uninstall Mozilla.sccache`.
 - To turn it off, set the environment variable `RUSTC_WRAPPER` to an empty value. To use
   another program in place of `sccache`, set `RUSTC_WRAPPER` to its name. The recipes
   ignore `build.rustc-wrapper` in Cargo's settings.
