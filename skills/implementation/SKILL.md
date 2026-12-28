@@ -136,16 +136,16 @@ When everything passes, run these reviews:
    default value. Start it last, because the fixes of the other reviews can also
    change the docs.
 
-If the project's `AGENTS.md` names slow tests, leave them out of the first command. Run
-them once, after the last pass of `/review` and before the next review, so that they test
-the fixed code:
+If the project has a `check-slow` recipe and the change needs its tests, leave them out of
+the first command. Run them once, after the last pass of `/review` and before the next
+review, so that they test the fixed code:
 
 ```sh
-implementation_status.ts run test-phone -- just test-phone
+implementation_status.ts run check-slow -- just check-slow
 ```
 
 If they find a bug, fix it, send the fix to the agent of `/review`, and run only the slow
-tests that the fix affects. Then record the step with `set test-phone done "<what you ran
+tests that the fix affects. Then record the step with `set check-slow done "<what you ran
 again>"`. All of them run again before the merge (step 6).
 
 Use a new agent for each review, and run them one after the other. A new agent has
@@ -252,7 +252,7 @@ branch changes in the meantime, it starts again.
   did not start.
 - `--check` gives the command that runs every check. Without it, the script runs
   `just check`. If the project has other tests that this change needs, such as interface
-  tests, include them, and the slow ones too: `--check "just check test-window test-phone"`.
+  tests, include them, and `check-slow` too: `--check "just check test-window check-slow"`.
   The script does not use a shell, so do not write `&&`.
 - If the branch has several commits, pass the commit message with `-F <file>`.
 - If the script stops, nothing was merged. If it stopped because the default branch kept

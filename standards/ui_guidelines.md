@@ -6,7 +6,7 @@ These rules apply to every program that has a graphical interface.
 
 - Before you build a new screen or change the design of an existing one, always make mockups of several different versions, so that the user can compare them and choose one.
 - Prefer HTML mockups. Give the user the absolute path of each mockup file.
-- Show each kind of content and each mode that the screen handles, with the exact text of its labels and counts. For example, the same reader can show a comic, a PDF and an ebook.
+- If a screen looks different for some content or in some modes, draw each of these cases, with the exact text of its labels and numbers. Otherwise, the user only finds out about a missing case once it is built.
 - Build the design only after the user has chosen a version.
 - A small fix that keeps the design, such as a corrected label or spacing, does not need a mockup.
 

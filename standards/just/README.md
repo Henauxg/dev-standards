@@ -119,6 +119,13 @@ A recipe or variable in the project's `justfile` replaces the shared one with th
 
   If the new check is fast, add it to `check-merge` too.
 
+- **Add slow tests**, such as tests in a phone emulator: define a `check-slow` recipe, and do not add them to `check`. The `implementation` skill runs this recipe less often than the other checks. If only some changes need these tests, say which ones in `AGENTS.md`.
+
+  ```just
+  # Runs the slow tests.
+  check-slow: test-phone
+  ```
+
 - **Select the crates and features** that `clippy`, `docs` and `test` build. The default is `--workspace --all-features`. `test-crate` always enables all the features of its crate, so a project that needs other features must define its own `test-crate`.
 
   ```just
