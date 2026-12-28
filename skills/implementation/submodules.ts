@@ -5,8 +5,8 @@
  * repository of each submodule is deleted with the worktree, because it is in the worktree's own
  * folder under `.git/worktrees`.
  *
- * It also finds the edited copies of dev-standards in any worktree where git ignores them, because
- * `git status` does not show those.
+ * It also finds the copies of dev-standards that were edited or that are of another version, in any
+ * worktree where git ignores them, because `git status` does not show those.
  */
 
 import { join } from "node:path";
@@ -22,6 +22,8 @@ import {
 } from "../shared/commands.ts";
 
 const SUBMODULE_MODE = "160000";
+/** Where a project that has dev-standards as a submodule keeps it. */
+const STANDARDS = "dev-standards";
 /** What `update.ts` writes beside the copies of dev-standards: each file's mode and blob. */
 const MANIFEST = "docs/standards/dev-standards.json";
 /** How many commits of a submodule to list. */
@@ -136,8 +138,15 @@ export async function workIn(worktree: string, submodules: Submodules): Promise<
   return work;
 }
 
-/** The blob of each file that the manifest names. Throws a `Stop` if it cannot be read. */
-function blobsIn(manifest: string): ReadonlyMap<string, string> {
+/** What `update.ts` installed. */
+interface Manifest {
+  readonly commit: string;
+  /** The blob of each file. */
+  readonly blobs: ReadonlyMap<string, string>;
+}
+
+/** Throws a `Stop` if the manifest cannot be read. */
+function readManifest(manifest: string): Manifest {
   const text = decode(Deno.readFileSync(manifest));
   let about: unknown;
   try {
@@ -146,8 +155,8 @@ function blobsIn(manifest: string): ReadonlyMap<string, string> {
     if (!(error instanceof SyntaxError)) throw error;
     throw new Stop(`${manifest} cannot be read: ${error.message}`, { cause: error });
   }
-  if (!isRecord(about) || !isRecord(about.files)) {
-    throw new Stop(`${manifest} cannot be read: it names no files`);
+  if (!isRecord(about) || !isRecord(about.files) || typeof about.commit !== "string") {
+    throw new Stop(`${manifest} cannot be read: it names no commit or no files`);
   }
   const blobs = new Map<string, string>();
   for (const [path, file] of Object.entries(about.files)) {
@@ -157,16 +166,41 @@ function blobsIn(manifest: string): ReadonlyMap<string, string> {
     }
     blobs.set(path, blob);
   }
-  return blobs;
+  return { commit: about.commit, blobs };
+}
+
+/**
+ * Why a check in this worktree may not have used the standards that its commit records, or `null` if
+ * it did. Git ignores the copies, so `git status` does not show it.
+ */
+export async function wrongCopies(worktree: string): Promise<string | null> {
+  const manifest = await ignoredManifest(worktree);
+  if (manifest === null) return null;
+  const edited = await editedCopies(worktree);
+  if (edited.length > 0) {
+    return "these copies of dev-standards were edited, and git ignores them. Delete them, then run " +
+      `\`just install-dev-standards\`:\n${edited.join("\n")}`;
+  }
+  const recorded = await need(["git", "ls-files", "-s", "--", STANDARDS], { cwd: worktree });
+  const [mode, commit] = recorded.split(" ");
+  if (mode !== SUBMODULE_MODE || commit === manifest.commit) return null;
+  return "the copies of dev-standards are of another version than the submodule that the project " +
+    "records. Run `git submodule update --init dev-standards`, then `just install-dev-standards`";
+}
+
+/** What was installed, or `null` without copies that git ignores: `git status` covers the others. */
+async function ignoredManifest(worktree: string): Promise<Manifest | null> {
+  const manifest = join(worktree, MANIFEST);
+  if (statOf(manifest) === null) return null;
+  const tracked = await need(["git", "ls-files", "--", MANIFEST], { cwd: worktree });
+  return tracked === "" ? readManifest(manifest) : null;
 }
 
 /** The copies of dev-standards that differ from the installed version, where git ignores them. */
 async function editedCopies(worktree: string): Promise<string[]> {
-  const manifest = join(worktree, MANIFEST);
-  if (statOf(manifest) === null) return [];
-  // `git status` already covers committed copies.
-  if (await need(["git", "ls-files", "--", MANIFEST], { cwd: worktree }) !== "") return [];
-  const blobs = blobsIn(manifest);
+  const manifest = await ignoredManifest(worktree);
+  if (manifest === null) return [];
+  const { blobs } = manifest;
   const present = [...blobs.keys()].filter((path) => statOf(join(worktree, path)) !== null);
   if (present.length === 0) return [];
   const stdin = present.map((path) => `${path}\n`).join("");

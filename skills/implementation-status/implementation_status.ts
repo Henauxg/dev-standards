@@ -34,6 +34,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { crc32 } from "node:zlib";
 
+import { wrongCopies } from "../implementation/submodules.ts";
 import { onSignals } from "../shared/signals.ts";
 import {
   ask,
@@ -48,6 +49,7 @@ import {
   lock,
   mainBranch,
   messageOf,
+  need,
   Stop,
   uncommitted,
   worktrees,
@@ -587,6 +589,8 @@ export async function runStep(
   if ((await uncommitted(Deno.cwd())).length > 0) {
     throw new Stop("commit first: a result belongs to a commit, and there are uncommitted files");
   }
+  const wrong = await wrongCopies(await need(["git", "rev-parse", "--show-toplevel"]));
+  if (wrong !== null) throw new Stop(`a result belongs to a commit, but ${wrong}`);
   const name = stepName(step);
   const commit = await commitOf("HEAD");
   if (commit === null) throw new Stop("commit first: this branch has no commit");
