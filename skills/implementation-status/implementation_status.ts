@@ -702,8 +702,11 @@ export async function setStep(
   }
   using _lock = await alone();
   const plan = await recorded(branch) ?? await newPlan(branch, branch);
-  const changed = await setByHand(plan, name, state, note, commit);
-  await write({ ...withStep(plan, name, changed), changed: now(), ended: false });
+  const after = await setByHand(plan, name, state, note, commit);
+  const changed = { ...withStep(plan, name, after), changed: now(), ended: false };
+  // A finding of a review says nothing about the commands.
+  const isCheckFailure = state === "failed" && !REVIEWS.includes(name);
+  await write(isCheckFailure ? withoutPasses(changed) : changed);
 }
 
 async function setByHand(

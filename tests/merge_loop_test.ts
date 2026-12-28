@@ -520,6 +520,52 @@ test("a slow test that failed runs again after a change to the docs", async (pro
   assert.deepEqual(asked(project).slice(before), ["check-slow"]);
 });
 
+test("a failure set by hand takes back what passed in another step", async (project) => {
+  await built(project);
+  await checkedSlow(project);
+  await status(project, "set", "checks", "failed", "the slow tests fail");
+  await changeAfter(project, { "a.md": "New.\n" });
+  await status(project, "run", "checks", "--", "just", "check", "test-window");
+  const before = asked(project).length;
+  await loop(project, ...SLOW, "-F", await message(project));
+
+  assert.deepEqual(asked(project).slice(before), ["check-slow"]);
+});
+
+test("a review that failed takes back no check", async (project) => {
+  await built(project);
+  await checkedSlow(project);
+  await status(project, "set", "review", "failed", "1 finding");
+  await reviewed(project);
+  await loop(project, ...SLOW);
+
+  assert.deepEqual(asked(project), ["check test-window", "check-slow"]);
+});
+
+test("one command of several does not end a failure set by hand", async (project) => {
+  await built(project);
+  await status(project, "set", "checks", "failed", "a_test hangs");
+  await just(project, { "check-slow": [FAILS] });
+  await refused(project, ...SLOW);
+
+  const shown = await project.run(project.main, ...project.script(STATUS));
+  assertIncludes(shown, "a_test hangs; `just check-slow` failed");
+});
+
+test("docs that passed on an older default branch alone are checked again", async (project) => {
+  await built(project, { ...BUILT, "a.md": "One.\n" });
+  await status(project, "run", "checks", "--", "just", "check");
+  await moveMain(project);
+  await project.git(project.work, "fetch", "-q");
+  await project.git(project.work, "merge", "-q", "--no-edit", "origin/main");
+  await changeAfter(project, { "a.md": "Two.\n" });
+  await checkedSlow(project);
+  await changeAfter(project, { "a.md": "One.\n" });
+  await loop(project, ...SLOW, "-F", await message(project));
+
+  assert.deepEqual(asked(project), ["check", "check test-window", "check-slow", "check"]);
+});
+
 test("a change of spaces is a change of the code", async (project) => {
   await built(project);
   await checkedSlow(project);
