@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   assertIncludes,
   assertLacks,
+  type Command,
   exists,
   has,
   Project,
@@ -88,7 +89,7 @@ test("a branch that only the remote has stops the script", async (project) => {
 });
 
 test("an existing branch gets a ready worktree", async (project, folder) => {
-  const existing = (branch: string) => project.script(SCRIPT, "add", "--existing", branch);
+  const existing = (branch: string): Command => project.script(SCRIPT, "add", "--existing", branch);
   await project.git(project.main, "branch", "feat/hex/grids");
   assertIncludes(await project.run(project.main, ...existing("feat/hex/grids")), "Checked out");
   assert(exists(join(folder, SKILL)));

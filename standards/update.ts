@@ -638,6 +638,7 @@ async function submoduleHead(): Promise<Commit | null> {
   return await askSubmodule(["rev-parse", "HEAD"]) as Commit | null;
 }
 
+/** What git prints in the submodule, or `null` if the project does not have its files. */
 async function askSubmodule(args: readonly [string, ...string[]]): Promise<string | null> {
   // Without its own `.git`, git would answer for the project.
   if (!existsSync(`${SUBMODULE}/.git`)) return null;
@@ -732,7 +733,7 @@ function isUnreadable(error: unknown): boolean {
 }
 
 /** The shared recipes to import. In a new clone with the submodule, the copies do not exist yet. */
-async function recipesIn(name: string): Promise<string> {
+async function recipesIn(name: typeof PYTHON_RECIPES | typeof RUST_RECIPES): Promise<string> {
   const standards = await recordedCommit() === null ? "docs/standards" : `${SUBMODULE}/standards`;
   return `${standards}/just/${name}`;
 }

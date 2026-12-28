@@ -48,7 +48,7 @@ const USAGE = `usage: worktree.ts add [--existing] <branch>
 
   add      creates the branch from the default branch, and a worktree that is ready to use
            with --existing, checks out a branch that is already here or on origin
-  update   merges the newest default branch into the branch, with its submodules
+  update   merges the newest default branch into the branch, and updates the submodules
   remove   removes the branch's worktree if no work would be lost, and keeps the branch`;
 const FETCH_SECONDS = 600;
 const ADD_SECONDS = 600;
@@ -126,36 +126,39 @@ async function update(branch: Branch): Promise<string> {
   await need(["git", "fetch", "-q", "origin"], { seconds: FETCH_SECONDS });
   if (existsSync(join(folder, ".gitmodules"))) {
     // If both sides moved a submodule, git needs the commits of both to take the newer one. Without
-    // them, the merge names the submodule as a conflict, so a fetch that fails does not stop it.
+    // them, the merge names the submodule as a conflict, so the script continues if a fetch fails.
     await need(["git", "submodule", "foreach", "-q", "git fetch -q origin || :"], inFolder);
   }
   const main = await mainBranch();
-  let conflicts = "";
+  const conflicts: Stop[] = [];
   try {
     await moveWithSubmodules(folder, async () => {
       try {
         await need(["git", "merge", "-q", "--no-edit", main], inFolder);
       } catch (error) {
         if (!(error instanceof Stop)) throw error;
-        conflicts = await conflictsIn(folder, main, branch);
-        if (conflicts === "") throw error;
+        const text = await conflictsIn(folder, main, branch);
+        if (text === null) throw error;
+        conflicts.push(new Stop(text, { cause: error }));
       }
     });
   } catch (error) {
-    if (!(error instanceof Stop) || conflicts === "") throw error;
-    throw new Stop(`${conflicts}\n\nAlso, ${messageOf(error)}`, { cause: error });
+    const [conflict] = conflicts;
+    if (!(error instanceof Stop) || conflict === undefined) throw error;
+    throw new Stop(`${conflict.message}\n\nAlso, ${messageOf(error)}`, { cause: error });
   }
-  if (conflicts !== "") throw new Stop(conflicts);
+  const [conflict] = conflicts;
+  if (conflict !== undefined) throw conflict;
   return `Merged ${main} into ${branch}, in ${normalize(folder)}`;
 }
 
-/** What the open merge leaves to do, or nothing if no file conflicts. */
-async function conflictsIn(folder: string, main: string, branch: Branch): Promise<string> {
+/** What the open merge leaves to do, or `null` if no file conflicts. */
+async function conflictsIn(folder: string, main: string, branch: Branch): Promise<string | null> {
   const files = await need(["git", "diff", "--name-only", "--diff-filter=U"], { cwd: folder });
-  if (files === "") return "";
+  if (files === "") return null;
   const unmerged = await need(["git", "ls-files", "-u"], { cwd: folder });
   const hint = /^160000 /m.test(unmerged)
-    ? " For a submodule, check out the commit to keep in it before `git add`."
+    ? " If a submodule conflicts, check out the commit that you want to keep in its folder, then run `git add`."
     : "";
   return `${main} conflicts with ${branch}, and the merge is open. Resolve these files in ` +
     `${

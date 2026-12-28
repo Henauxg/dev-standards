@@ -26,7 +26,7 @@ This repository contains coding standards for Rust, Python and TypeScript, and e
   - `review/scope.ts` lists what a review covers: the files, the crates that contain or embed them, and the crates that depend on those crates.
   - `implementation/merge_loop.ts` merges the default branch into a finished branch, runs the checks and calls `merge.ts`. If the default branch changes in the meantime, it starts again. It then runs fewer checks if the project has the recipes for that. If you accept the open findings of a review, `--accept <review>` merges the branch with them. You can start several at once, and they run one after the other.
   - `implementation/merge.ts` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
-  - `implementation/worktree.ts` adds a worktree that is ready to use, merges the default branch into its branch, and removes it if no work would be lost.
+  - `implementation/worktree.ts` adds a worktree that is ready to use, merges the default branch into the worktree's branch, and removes the worktree if no work would be lost.
   - `implementation/repeat_test.ts` runs a Rust test many times, alone and alongside other tests, to find out whether it is flaky.
   - `implementation-status/implementation_status.ts` runs the checks, records each step and prints the tables, for some branches or for every plan under way.
   - `shared/` contains the code that these scripts share.
@@ -95,7 +95,7 @@ A project can have this repository as a submodule instead of a copy. The project
    /.agents/skills/
    ```
 
-4. Put this in the project's `justfile`. Import `python.just` and `typescript.just` from the same folder. If the project does not import `rust.just`, copy its recipe `install-dev-standards`.
+4. Put this in the project's `justfile`. If the project uses `python.just` or `typescript.just`, import them from the same folder. If the project does not import `rust.just`, copy its recipe `install-dev-standards`.
 
    ```just
    # If this file is missing, run `git submodule update --init dev-standards`.
@@ -114,7 +114,7 @@ These points differ from a project with a copy:
 - **New clone:** run `git submodule update --init dev-standards`, then `just install-dev-standards`. After `git clone --recurse-submodules`, only the second command is needed. In CI, do the same before the other recipes. The project builds without it.
 - **New worktree:** `just add-worktree <branch>` installs the standards too. A plain `git worktree add` leaves the submodule empty, as in a new clone.
 - **Remove a worktree:** Git refuses to remove a worktree with a submodule, unless you pass `--force`. With `--force`, git does not check whether work would be lost. `just remove-worktree <branch>` first checks that no work would be lost. Run it from the main checkout.
-- **Update:** `/update-dev-standards` and `just update-standard` work as with a copy. They move the submodule to the new version from its own remote, stage that, and make the copies again. After you pull such an update, run `just install-dev-standards`. Until you do, `update.ts --check` says that the copies are not of the submodule's version. In the main checkout, `merge_loop.ts` installs the new version itself.
+- **Update:** `/update-dev-standards` and `just update-standard` work as with a copy. They move the submodule to the new version from its own remote, stage that, and make the copies again. After you pull such an update, run `git submodule update --init dev-standards`, then `just install-dev-standards`. `just` reads the recipes from the submodule, so it may not start before the first command. Until you do, `update.ts --check` says that the copies are not of the submodule's version. In the main checkout, `merge_loop.ts` installs the new version itself.
 - **Edited copies:** Git does not track the copies, so the script stops if one of them was edited. Make the change in this repository. To drop an edit, delete the file and run `just install-dev-standards` again.
 - **Nix:** in `flake.nix`, import each `tools.nix` from `./dev-standards/standards/` instead of `./docs/standards/`, and add `inputs.self.submodules = true;`. A flake does not contain the files that git ignores, and contains the submodules only with this setting. It requires Nix 2.27 or later.
 

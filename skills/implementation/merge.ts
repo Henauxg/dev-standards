@@ -77,8 +77,8 @@ export async function ready(
   const behind = await need(["git", "rev-list", "--count", `${tip}..${main}`]);
   if (behind !== "0") {
     throw new Stop(
-      `${main} has ${behind} commit(s) the branch lacks: merge it into ${branch}, then run the ` +
-        "checks again",
+      `${main} has ${behind} commit(s) the branch lacks: run \`worktree.ts update ${branch}\`, ` +
+        "then run the checks again",
     );
   }
   if (await ask(["git", "diff", "--quiet", main, tip]) !== null) {

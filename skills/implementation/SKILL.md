@@ -70,7 +70,7 @@ implementation_status.ts set merge waiting "waits for your answer"
   important step, such as testing the change in the app.
 - The script tracks the merge, the push and CI automatically.
 
-The other scripts are `worktree.ts` (steps 1, 5 and 6), `repeat_test.ts` (step 5), and
+The other scripts are `worktree.ts` (steps 1, 3, 5 and 6), `repeat_test.ts` (step 5), and
 `merge_loop.ts` and `merge.ts` (step 6) in `<skills>/implementation/`, and
 `<skills>/review/scope.ts`, which `/review` uses. Run a script with `--help` to see its
 arguments.
@@ -116,7 +116,8 @@ a new dependency that `develop.md` tells you to ask about, or the way the code i
 divided into parts.
 
 Do not merge the default branch into the plan's branch during the work, unless the branch
-needs something from it. `merge_loop.ts` does it just before the merge (step 6).
+needs something from it. In that case, use `worktree.ts update <branch>`. Otherwise,
+`merge_loop.ts` does it just before the merge (step 6).
 
 If possible, try the change in the running program in addition to the tests.
 
