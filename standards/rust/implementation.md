@@ -181,17 +181,22 @@ cannot find a typo or a missing case in a text.
 // Bad
 if change.place == "The book" {
     show_title(book);
+} else {
+    show_chapter(change);
 }
 
 // Good
-if let Place::Book = change.place {
-    show_title(book);
+match change.place {
+    Place::Book => show_title(book),
+    Place::Chapter => show_chapter(change),
 }
 ```
 
 If the text comes from outside the program, such as a file, a command line or a
 network message, parse it into a type once, where the program reads it
-([api_design.md](api_design.md#declare-a-reusable-string-once)).
+([api_design.md](api_design.md#declare-a-reusable-string-once)). Only the code
+that does this conversion can compare the text, for example to recognize a file
+by its name.
 
 You can compare text that is itself the data, for example to search, to sort or
 to find duplicates.

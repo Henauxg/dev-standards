@@ -64,7 +64,7 @@ def package_from(about: object) -> Package:
 ## 4. Make invalid states unrepresentable
 
 - Use an `Enum` instead of a `str` for a value from a fixed set.
-- Use an `Enum`, a `bool` or an id to decide what the code does, instead of comparing a label, a message or a name. `ty` checks a type, but it cannot find a typo or a missing case in a `str`. If the text comes from outside the program, convert it once, where the program reads it. You can compare text that is itself the data, for example to search or to sort.
+- Use an `Enum`, a `bool` or an id to decide what the code does, instead of comparing a label, a message or a name. `ty` checks a type, but it cannot find a typo or a missing case in a `str`. If the text comes from outside the program, convert it once to one of these types, where the program reads it. Only that code can compare the text. You can compare text that is itself the data, for example to search or to sort.
 - If each case has different data, use a union of dataclasses instead of one class with optional fields. If several values are always present or absent together, group them in their own dataclass, and store it in a single optional field.
 - Handle the cases with `match` instead of a chain of `if`, so that `ty` reports any case that is not handled. End with `case _: assert_never(value)`, which also raises an error at runtime.
 - Use a `NewType` for ids, such as a commit hash, so that `ty` reports any other string used in their place.
