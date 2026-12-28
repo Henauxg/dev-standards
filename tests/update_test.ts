@@ -10,7 +10,7 @@ import {
   fields,
   type Files,
   ON_WINDOWS,
-  ROOT,
+  realFiles,
   Temp,
   write,
 } from "./repos.ts";
@@ -59,6 +59,19 @@ class Copy {
 
   refused(...args: readonly string[]): Promise<string> {
     return this.temp.fails(this.folder, ...this.command(...args));
+  }
+
+  /** Installs the version of the submodule. */
+  install(...args: readonly string[]): Promise<string> {
+    return this.temp.run(this.folder, ...this.installation(...args));
+  }
+
+  installRefused(...args: readonly string[]): Promise<string> {
+    return this.temp.fails(this.folder, ...this.installation(...args));
+  }
+
+  private installation(...args: readonly string[]): Command {
+    return this.temp.script("standards/update.ts", "--install", ...args);
   }
 
   /** Updates, and commits the copy. */
@@ -119,6 +132,11 @@ class Copy {
     return (await this.git("ls-files", "-s", "rustfmt.toml")).replace(/ .*$/, "");
   }
 
+  /** The project's own copy of the script, with the submodule's remote as the source. */
+  fromSubmodule(...args: readonly string[]): Promise<Ended> {
+    return this.temp.ran(this.folder, [Deno.execPath(), ...OWN_COPY, ...args]);
+  }
+
   /** What the project's own copy of the script printed. */
   async own(...args: readonly string[]): Promise<string> {
     const source = ["--source", this.source];
@@ -167,8 +185,7 @@ function printed({ output, errors }: Ended): string {
 
 /** The real script and its lock file, as dev-standards has them. */
 function realScript(): Files {
-  const paths = ["standards/update.ts", "standards/deno.lock"];
-  return Object.fromEntries(paths.map((path) => [path, Deno.readTextFileSync(join(ROOT, path))]));
+  return realFiles("standards/update.ts", "standards/deno.lock");
 }
 
 function test(name: string, fn: (project: Copy) => Promise<void>): void {
@@ -617,4 +634,265 @@ test("the documented command leaves the project's own deno.lock alone", async (p
   assert.equal(project.text(".claude/skills/a/SKILL.md"), "newer\n");
   assert.equal(project.text("deno.lock"), lock);
   assert.equal(await project.git("status", "--porcelain", "--", "deno.json", "deno.lock"), "");
+});
+
+/** Gives the project dev-standards as a submodule, with git ignoring the copies, and installs it. */
+async function withSubmodule(project: Copy): Promise<void> {
+  await project.temp.allowLocalSubmodules();
+  await project.git("rm", "-r", "-q", ".claude/skills/own");
+  await project.publish({ ...realScript(), "skills/old/deep/file": "old\n" });
+  await project.git(
+    "submodule",
+    "add",
+    "-q",
+    project.source.replaceAll("\\", "/"),
+    "dev-standards",
+  );
+  await project.commit({ ".gitignore": "/docs/standards/\n/.claude/skills/\n/.agents/skills/\n" });
+  assertIncludes(await project.install(), "Installed dev-standards");
+}
+
+test("a submodule is copied where git ignores it", async (project) => {
+  await withSubmodule(project);
+
+  assert.equal(project.text(README), "one\n");
+  assert.equal(project.text(".claude/skills/old/deep/file"), "old\n");
+  assert.equal(project.text(".agents/skills/old/deep/file"), "old\n");
+  assert.equal(await project.git("status", "--porcelain"), "");
+  assertLacks(await project.own("--check"), "newer version");
+  // A second time changes nothing.
+  await project.install();
+  assert.equal(project.text(README), "one\n");
+});
+
+test("an update moves the submodule and copies its new version", async (project) => {
+  await withSubmodule(project);
+  await project.temp.git(project.source, "rm", "-r", "-q", "skills/old");
+  const newest = await project.publish({ "skills/a/SKILL.md": "newer\n" });
+  assertIncludes(await project.own("--check"), "newer version (a, old)");
+
+  assertIncludes(await project.own(), "Moved the submodule");
+  assert.equal(await project.git("status", "--porcelain"), "M  dev-standards");
+  assertIncludes(await project.git("ls-files", "-s", "dev-standards"), newest);
+  assert.equal(project.text(".claude/skills/a/SKILL.md"), "newer\n");
+  assert(!project.has(".claude/skills/old"));
+  assert(!project.has(".agents/skills/old"));
+  assertLacks(await project.own("--check"), "newer version");
+  assertIncludes(await project.own(), "Already the same");
+});
+
+test("an update with a submodule refreshes the rustfmt.toml of the root", async (project) => {
+  await project.publish(SETTINGS_100);
+  await withSubmodule(project);
+  await project.commit({ "rustfmt.toml": SETTINGS_100["standards/rust/rustfmt.toml"] });
+  await project.publish(SETTINGS_90);
+  await project.own();
+  assert.equal(project.text("rustfmt.toml"), "max_width = 90\n");
+  assertIncludes(await project.git("status", "--porcelain"), "M  rustfmt.toml");
+
+  await project.commit({ "rustfmt.toml": "max_width = 80\n" });
+  await project.publish(SETTINGS_100);
+  await project.own();
+  assert.equal(project.text("rustfmt.toml"), "max_width = 80\n");
+});
+
+test("an uncommitted change of the root's rustfmt.toml stops the update", async (project) => {
+  await project.publish(SETTINGS_100);
+  await withSubmodule(project);
+  await project.commit({ "rustfmt.toml": SETTINGS_100["standards/rust/rustfmt.toml"] });
+  await project.publish(SETTINGS_90);
+  await write(project.folder, { "rustfmt.toml": "max_width = 100\nmine = 1\n" });
+
+  assertIncludes(await project.refused(), "rustfmt.toml has uncommitted changes");
+  assertIncludes(project.text("rustfmt.toml"), "mine");
+  assertLacks(await project.git("status", "--porcelain"), "dev-standards");
+});
+
+test("the check says when the copies are not those of the submodule", async (project) => {
+  await withSubmodule(project);
+  const newest = await project.publish({ "skills/a/SKILL.md": "newer\n" });
+  await project.git("-C", "dev-standards", "fetch", "-q");
+  await project.git("-C", "dev-standards", "checkout", "-q", newest);
+  await project.commit({});
+
+  const said = await project.own("--check");
+  assertIncludes(said, "not of the version that the submodule has");
+  assertIncludes(said, "--install");
+});
+
+test("after a pull, the new version installs itself", async (project) => {
+  await withSubmodule(project);
+  const old = await project.temp.git(project.source, "rev-parse", "HEAD");
+  const newest = await project.publish({
+    "standards/update.ts": 'Deno.writeTextFileSync("by-the-new-script", Deno.args.join());\n',
+  });
+  await project.git("-C", "dev-standards", "pull", "-q", "origin", "main");
+  await project.commit({});
+  // A pull moves only the recorded commit.
+  await project.git("-C", "dev-standards", "checkout", "-q", old);
+  await project.install("--force");
+  assert.equal(await project.git("-C", "dev-standards", "rev-parse", "HEAD"), newest);
+  assert.equal(project.text("by-the-new-script"), "--install,--force");
+});
+
+test("with a submodule, the suggestions name its recipes", async (project) => {
+  await project.publish({
+    "standards/rust/lints.txt": "",
+    "standards/databases/migrations.ts": "",
+    "standards/just/python.just": "",
+    "standards/just/rust.just": CLIPPY,
+  });
+  await withSubmodule(project);
+  await project.commit({ "justfile": CLIPPY, "own.py": "\n", "migrations/1_a.sql": "\n" });
+  const said = await project.own("--check");
+  assertIncludes(said, "Import dev-standards/standards/just/rust.just first");
+  assertIncludes(said, "recipes of dev-standards/standards/just/python.just");
+  assertIncludes(said, "import dev-standards/standards/just/rust.just in the justfile");
+  assertLacks(said, "docs/standards/just");
+});
+
+test("an edited copy stops the installation", async (project) => {
+  await withSubmodule(project);
+  await write(project.folder, { [README]: "mine\n" });
+
+  assertIncludes(await project.installRefused(), `drop it:\n${README}`);
+  assert.equal(project.text(README), "mine\n");
+  await project.install("--force");
+  assert.equal(project.text(README), "one\n");
+});
+
+test("uncommitted changes in the submodule stop the update", async (project) => {
+  await withSubmodule(project);
+  await write(project.folder, { "dev-standards/README.md": "mine\n" });
+
+  assertIncludes(await project.refused(), "has uncommitted changes");
+  assert.equal(project.text("dev-standards/README.md"), "mine\n");
+});
+
+test("committed copies stop the installation", async (project) => {
+  await project.publish(realScript());
+  await project.copied();
+  await project.temp.allowLocalSubmodules();
+  await project.git(
+    "submodule",
+    "add",
+    "-q",
+    project.source.replaceAll("\\", "/"),
+    "dev-standards",
+  );
+
+  assertIncludes(await project.installRefused(), "docs/standards/rust");
+  assertIncludes(await project.installRefused(), MANIFEST);
+  await project.git("rm", "-r", "-q", "docs/standards", ".claude/skills/a");
+  const said = await project.install();
+  assertIncludes(said, "Add these lines to .gitignore");
+  assertIncludes(said, "/docs/standards/\n/.claude/skills/\n/.agents/skills/");
+});
+
+test("the installation leaves the files that a committed copy had elsewhere", async (project) => {
+  await project.publish({ ...realScript(), ...SETTINGS_100 });
+  await project.commit({ "rustfmt.toml": SETTINGS_100["standards/rust/rustfmt.toml"] });
+  await project.copied();
+  await project.publish({ "skills/a/SKILL.md": "newer\n" });
+  await project.copied();
+  assertIncludes(project.text(MANIFEST), '"rustfmt.toml"');
+  await project.temp.allowLocalSubmodules();
+  await project.git(
+    "submodule",
+    "add",
+    "-q",
+    project.source.replaceAll("\\", "/"),
+    "dev-standards",
+  );
+  await project.git("rm", "-r", "-q", "--cached", "docs/standards", ".claude/skills/a");
+
+  await project.install();
+  assert(project.has("rustfmt.toml"));
+});
+
+test("an update takes the submodule's own remote", async (project) => {
+  await withSubmodule(project);
+  const wanted = await project.publish({ "skills/a/SKILL.md": "newer\n" });
+  await project.publish({ "skills/a/SKILL.md": "newest\n" });
+
+  assertIncludes(printed(await project.fromSubmodule("--check")), "newer version (a)");
+  assertIncludes(printed(await project.fromSubmodule(wanted)), "Moved the submodule");
+  assert.equal(project.text(".claude/skills/a/SKILL.md"), "newer\n");
+  // So that the removal of a worktree finds the commit on the remote.
+  const remotes = await project.git("-C", "dev-standards", "branch", "-r", "--contains", wanted);
+  assertIncludes(remotes, "origin/main");
+});
+
+test("an update that fails leaves the submodule as it was", async (project) => {
+  await project.publish({ "standards/update.ts": "Deno.exit(1);\n" });
+  const old = await project.temp.git(project.source, "rev-parse", "HEAD");
+  await withSubmodule(project);
+  await project.refused(old);
+  assert.equal(await project.git("status", "--porcelain"), "");
+
+  await project.publish({ "standards/rust/README.md": "two\n" });
+  await write(project.folder, { [README]: "mine\n" });
+  assertIncludes(await project.refused(), "drop it");
+  assert.equal(await project.git("status", "--porcelain"), "");
+  assertIncludes(await project.update("--force"), "Moved the submodule");
+  assert.equal(project.text(README), "two\n");
+});
+
+test("with a submodule, a link at the root becomes a copy", async (project) => {
+  await project.publish(SETTINGS_100);
+  await withSubmodule(project);
+  await project.linkSettings();
+  assertIncludes(await project.own(), "Copied rustfmt.toml");
+  assert.equal(await project.rootMode(), "100644");
+  await project.commit({});
+  await project.publish(SETTINGS_90);
+
+  await project.own();
+  assert.equal(project.text("rustfmt.toml"), "max_width = 90\n");
+  assert.equal(project.text(SETTINGS), "max_width = 90\n");
+});
+
+test("with a submodule, the project keeps its own skills", async (project) => {
+  const own = ".agents/skills/own/SKILL.md";
+  await project.commit({ [own]: "own\n" });
+  await withSubmodule(project);
+  await project.publish({ "README.md": "y\n" });
+  assertLacks(await project.own("--check"), "newer version");
+  assert.equal(project.text(own), "own\n");
+});
+
+test("a committed link to a skill stops the installation", async (project) => {
+  await project.commit({ ".gitignore": "" });
+  await project.linkSkill("a");
+  await project.publish(realScript());
+  await project.temp.allowLocalSubmodules();
+  await project.git(
+    "submodule",
+    "add",
+    "-q",
+    project.source.replaceAll("\\", "/"),
+    "dev-standards",
+  );
+  assertIncludes(await project.installRefused(), "\n.agents/skills/a");
+
+  await project.git("rm", "-r", "-q", "--cached", ".agents", ".claude");
+  await project.git("commit", "-q", "-m", "remove");
+  await Deno.remove(join(project.folder, ".agents"), { recursive: true });
+  await project.link(".agents/skills", "../.claude/skills");
+  const said = await project.installRefused();
+  assert(said.endsWith("own files:\n.agents/skills"), said);
+});
+
+test("only a project with the submodule can install", async (project) => {
+  assertIncludes(await project.installRefused(), "has no submodule");
+  for (const option of ["--check", "--source=x", "main"]) {
+    assertIncludes(await project.installRefused(option), "usage:");
+  }
+});
+
+test("the Cargo settings of a submodule are optional", async (project) => {
+  await project.publish({ "standards/rust/cargo_config.toml": "[env]\n" });
+  await withSubmodule(project);
+  await project.commit({ "Cargo.toml": "[workspace]\n" });
+  assertIncludes(await project.own("--check"), "optional = true");
 });

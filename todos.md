@@ -23,3 +23,21 @@ Then do this in each project that uses `cargo-hakari`:
 `build.build-dir` can put the intermediate files of several projects and worktrees in one folder. Cargo then compiles and stores a library only once if the version, the features, the profile settings, the compiler and the library's own dependencies are the same.
 
 We do not use it yet, because Cargo locks the folder during a build. A build in one project then waits for the build of another one. Try it again when Cargo allows several builds in the same folder at once.
+
+## Consider using only the submodule
+
+A project can have this repository [as a submodule](README.md#use-a-submodule) or as a committed copy. If every project used the submodule, `update.ts` and the pages would have only one case to support, and no project's repository would contain the files of the standards.
+
+First check that the drawbacks are acceptable in every project:
+
+- A new clone, a CI job and a cloud session have no standards and no skills until somebody runs `git submodule update --init dev-standards` and `just install-dev-standards`.
+- Each clone needs access to this repository, and Deno.
+
+Then migrate each project, as the README describes. This also gives Codex the skills in `.agents/skills/`. In a project with a copy, the script adds links there only if the project already uses that folder. By default, git on Windows writes these links as text files. Codex then does not find the skills.
+
+When no project has a copy anymore, remove the support for it:
+
+- In `update.ts`, delete the code that stages the copies, the code that adds the links in `.agents/skills/`, and the code for the first run from the web. Delete their tests too.
+- In the README, make the submodule the only setup. Delete what "Copy or update" says about committed copies, and keep what also applies to the submodule, such as `--check` and the suggestions. Correct the other pages and skills that mention a copy. `git grep -n -i -e 'cop[iy]' -e 'as a submodule'` finds them.
+
+Do not start with this step, because a project with a copy could then no longer update itself.

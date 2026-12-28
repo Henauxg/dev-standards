@@ -26,6 +26,14 @@ first two the project still lacks, unless the project declined them.
    include = ["../docs/standards/rust/cargo_config.toml"]
    ```
 
+   If the project has dev-standards [as a submodule](https://github.com/Henauxg/dev-standards#use-a-submodule),
+   add this line instead. Without `optional`, Cargo fails in a new clone, which does not
+   have the file yet:
+
+   ```toml
+   include = [{ path = "../docs/standards/rust/cargo_config.toml", optional = true }]
+   ```
+
 2. Remove the settings that the project has in common with the shared file. If the
    project needs another value for one of them, set it in its own `.cargo/config.toml`,
    because a value in its `Cargo.toml` has no effect. If the

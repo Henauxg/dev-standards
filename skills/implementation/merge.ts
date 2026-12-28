@@ -39,6 +39,7 @@ import {
   worktrees,
 } from "../shared/commands.ts";
 import { onSignals } from "../shared/signals.ts";
+import { moveWithSubmodules } from "./prepare.ts";
 import { submodulesOf, workIn } from "./submodules.ts";
 
 const USAGE = `usage: merge.ts <branch> [-F <file>] [--unfinished]
@@ -76,8 +77,8 @@ export async function ready(
   const behind = await need(["git", "rev-list", "--count", `${tip}..${main}`]);
   if (behind !== "0") {
     throw new Stop(
-      `${main} has ${behind} commit(s) the branch lacks: merge it into ${branch}, then run the ` +
-        "checks again",
+      `${main} has ${behind} commit(s) the branch lacks: run \`worktree.ts update ${branch}\`, ` +
+        "then run the checks again",
     );
   }
   if (await ask(["git", "diff", "--quiet", main, tip]) !== null) {
@@ -151,7 +152,8 @@ async function record(branch: Branch, commit: Commit): Promise<string[]> {
   return [];
 }
 
-async function removeWorktree(folder: string): Promise<void> {
+/** Removes the worktree. Throws a `Stop` if that would lose work in it or in a submodule. */
+export async function removeWorktree(folder: string): Promise<void> {
   const submodules = await submodulesOf(folder);
   const work = await workIn(folder, submodules ?? { folders: [], repositories: [] });
   if (work.length > 0) {
@@ -196,10 +198,14 @@ async function cleanUp(
   // The folder this process is in may go.
   Deno.chdir(folders.first);
   const checkout = folders.of.get(name);
+  // Git leaves the submodules at their old commits, which the next merge would take for a change.
   await attempt(
     checkout === undefined
       ? need(["git", "fetch", "-q", ".", `${commit}:refs/heads/${name}`])
-      : need(["git", "merge", "-q", "--ff-only", commit], { cwd: checkout }),
+      : moveWithSubmodules(
+        checkout,
+        () => need(["git", "merge", "-q", "--ff-only", commit], { cwd: checkout }),
+      ),
   );
   const home = folders.of.get(branch);
   let isFree = true;

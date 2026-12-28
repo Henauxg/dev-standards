@@ -23,7 +23,7 @@ when the user has a decision to make.
 
 ## The scripts
 
-Five scripts do the mechanical steps. They require Deno 2.9 or later. Run each one with
+Six scripts do the mechanical steps. They require Deno 2.9 or later. Run each one with
 `deno run -A --no-config <path of the script>`. The commands below leave out this part.
 `<skills>` is the folder that contains this skill's folder, usually `.claude/skills`.
 
@@ -70,9 +70,10 @@ implementation_status.ts set merge waiting "waits for your answer"
   important step, such as testing the change in the app.
 - The script tracks the merge, the push and CI automatically.
 
-The other scripts are `merge_loop.ts` and `merge.ts` (step 6) and `repeat_test.ts`
-(step 5) in `<skills>/implementation/`, and `<skills>/review/scope.ts`, which
-`/review` uses. Run a script with `--help` to see its arguments.
+The other scripts are `worktree.ts` (steps 1, 3, 5 and 6), `repeat_test.ts` (step 5), and
+`merge_loop.ts` and `merge.ts` (step 6) in `<skills>/implementation/`, and
+`<skills>/review/scope.ts`, which `/review` uses. Run a script with `--help` to see its
+arguments.
 
 ## 1. Read how the project works
 
@@ -81,13 +82,16 @@ the project's `AGENTS.md`, `CLAUDE.md` or `CONTRIBUTING.md`. If they conflict wi
 this skill, follow them.
 
 Unless they say otherwise, name the branch `feat/<topic>`, `fix/<topic>` or
-`docs/<topic>`. Create it from `origin`, because the local default branch may be
-out of date:
+`docs/<topic>`. Create it in a new worktree with this script:
 
 ```sh
-git fetch origin
-git worktree add --no-track -b <branch> ../<project>-<topic> origin/main
+worktree.ts add <branch>
 ```
+
+The script starts from `origin`, because the local default branch may be out of date. It
+creates the worktree in `../<project>-<topic>`, and downloads the submodules, which git
+leaves empty. If dev-standards is one of them, it also installs the standards and the skills.
+If the branch exists, it stops, unless you pass `--existing` to check that branch out.
 
 ## 2. Decide what to build
 
@@ -112,7 +116,8 @@ a new dependency that `develop.md` tells you to ask about, or the way the code i
 divided into parts.
 
 Do not merge the default branch into the plan's branch during the work, unless the branch
-needs something from it. `merge_loop.ts` does it just before the merge (step 6).
+needs something from it. In that case, use `worktree.ts update <branch>`. Otherwise,
+`merge_loop.ts` does it just before the merge (step 6).
 
 If possible, try the change in the running program in addition to the tests.
 
@@ -228,7 +233,8 @@ The table shows that the checks must run again after any change to the branch, e
 fewer checks are enough.
 
 If you use `merge.ts`, or if another person merges the branch, merge the default branch
-into the branch and run every check yourself before you ask.
+into the branch with `worktree.ts update <branch>`, and run every check yourself before you
+ask. Do not use `git merge` for this, because it leaves the submodules at their old commits.
 
 A failure is a known failure only if it also happens on the default branch.
 
@@ -290,7 +296,8 @@ branch changes in the meantime, it starts again.
 - If the script stops, nothing was merged. If it stopped because the default branch kept
   changing, tell the user. If it reports a conflict or a failed check:
   1. Fix it in the branch's worktree, with a test if it is a bug, and commit. For a
-     conflict, merge the default branch into the branch there and resolve it.
+     conflict, run `worktree.ts update <branch>`, which leaves the conflict in the worktree
+     for you to resolve.
   2. Send the fix to the agent of each review that you ran, in the order of step 4, and
      record each review again. The script stops if the code changed after a review.
   3. Run the script again, with `-F` if the branch now has several commits. It then runs
@@ -316,11 +323,14 @@ branch changes in the meantime, it starts again.
   several worktrees share a build folder, for example through `CARGO_TARGET_DIR`,
   keep that folder outside all of them.
 - Uncommitted files in the worktree or in a submodule normally stop the script before the
-  merge. After the merge, the script checks the worktree again. It keeps the worktree and
+  merge. With `merge_loop.ts`, an edited copy of dev-standards that git ignores can do so
+  too. After the merge, the script checks the worktree again. It keeps the worktree and
   prints what it found in these cases:
   - there are uncommitted files that are new, or that git's settings hid before the merge;
   - a submodule has commits or stashes that are not on its remote, or that may not be
-    there because git cannot read the remote.
+    there because git cannot read the remote;
+  - a copy of dev-standards that git ignores was edited. Make that change in dev-standards
+    instead.
 
   Commit and push that work, or ask the user whether to delete it. Once the work is pushed,
   or the user agreed to delete it, remove the worktree with

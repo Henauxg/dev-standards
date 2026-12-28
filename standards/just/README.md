@@ -16,6 +16,8 @@ default:
     @just --list
 ```
 
+If the project has dev-standards [as a submodule](https://github.com/Henauxg/dev-standards#use-a-submodule), import the shared files from `dev-standards/standards/just/` instead of `docs/standards/just/`. `just install-dev-standards` then makes the project's copies.
+
 Define `default` in the project's own `justfile`, because `just` without arguments runs the first recipe of that file.
 
 `just check` runs these recipes, starting with the fastest:
@@ -43,6 +45,14 @@ CI runs the remaining tests after the push. If this is not enough for a project,
 If only Markdown files of the branch changed after a check passed, the script runs `just check` instead of that check. If the default branch changed too, it also runs the two recipes above. It does not run the other tests again, such as those in `check-slow`. If a program or a test uses the content of a Markdown file, put the test that covers it in `just check`, because a change to that file does not run the slow tests again.
 
 `just update-workspace-hack` sets up the crate `workspace_hack`, or updates it after a change to the dependencies. `just fmt` formats the code and the new migrations, and `just update-standard` updates the project's copy of this repository.
+
+These recipes manage the worktrees:
+
+| Recipe | What it does |
+| --- | --- |
+| `add-worktree <branch>` | Creates the branch from the newest default branch, in a new worktree. For `feat/topic`, the worktree is the folder `<project>-topic` beside the main checkout. The recipe also downloads the submodules, and installs the standards if they are one of them. For a branch that is already here or on `origin`, add `--existing` after its name. |
+| `update-worktree <branch>` | Merges the newest default branch into the branch, in its worktree. It also updates the submodules, which `git merge` leaves at their old commits, and installs the standards again if they are one of them. If files conflict, it lists them and leaves the merge open. |
+| `remove-worktree <branch>` | Removes the worktree of the branch, and keeps the branch. It stops if the worktree or a submodule has uncommitted files, if a submodule has commits or stashes that its remote does not have, or if you edited a copy of the standards that git ignores. Commits of the branch do not stop it, because the branch stays. It deletes the other files that git ignores. Run it from the main checkout. |
 
 ## Python code
 

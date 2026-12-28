@@ -48,3 +48,26 @@ jobs:
       - run: PYTHON_TOOLS="$PWD/nix-tools/bin" deno run -A tests/run.ts "Python code is checked"
       - run: nix-build standards/databases/tools.nix --arg pkgs 'import <nixpkgs> { }' --out-link nix-sql-tools
       - run: SQL_TOOLS="$PWD/nix-sql-tools/bin" deno run -A tests/run.ts migrations_test
+      # As README.md describes it for a project that has dev-standards as a submodule.
+      - name: A flake finds the tools in the submodule
+        run: |
+          mkdir "$RUNNER_TEMP/project" && cd "$RUNNER_TEMP/project"
+          git init -q
+          git -c protocol.file.allow=always submodule add -q "$GITHUB_WORKSPACE" dev-standards
+          cat > flake.nix <<'EOF'
+          {
+            inputs.self.submodules = true;
+            inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+            outputs = { self, nixpkgs }:
+              let pkgs = nixpkgs.legacyPackages.x86_64-linux;
+              in {
+                packages.x86_64-linux = {
+                  python = import ./dev-standards/standards/python/tools.nix { inherit pkgs; };
+                  sql = import ./dev-standards/standards/databases/tools.nix { inherit pkgs; };
+                };
+              };
+          }
+          EOF
+          git add flake.nix
+          nix build .#python && result/bin/ruff --version
+          nix build .#sql && ls result/bin

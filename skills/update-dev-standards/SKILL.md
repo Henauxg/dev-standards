@@ -58,8 +58,13 @@ These are the differences from the `implementation` skill:
    may have stopped. Do not change the branch. Report its last commit, its uncommitted
    files and what `/implementation-status docs/update-dev-standards` shows. Recommend
    continuing it or removing it, and stop.
+
+   Where a step below says to remove the worktree and the branch, run `worktree.ts remove
+   docs/update-dev-standards` from the main checkout, then
+   `git branch -D docs/update-dev-standards`.
 2. **Copy the new version.** In the worktree, run this command. A tag, a branch or a full
-   commit hash can follow it.
+   commit hash can follow it. If the project has dev-standards as a submodule, the script
+   stages the new version of the submodule instead of copied files.
 
    ```sh
    deno run -A --no-config --lock=docs/standards/deno.lock --frozen docs/standards/update.ts
@@ -83,7 +88,8 @@ These are the differences from the `implementation` skill:
    `implementation` skill, read the worktree's copy of it, and use the worktree's copy
    of its scripts from now on. Still run `merge_loop.ts` from the main checkout.
 4. **Adapt the project.** Read the diff of the copied files, except for generated files
-   such as `uv.lock` and `dev-standards.json`. Then:
+   such as `uv.lock` and `dev-standards.json`. `git diff --submodule=diff origin/main` also
+   shows the files of a submodule. Then:
    - Do what the script asks for.
    - If the update renames or removes a recipe, a file or a heading, or changes a tool
      that the project must install, correct what the project says about it, for example
@@ -96,9 +102,9 @@ These are the differences from the `implementation` skill:
 5. **Run the checks**, and fix what the new version reports in the project's code. Do
    not turn off a lint to make a check pass.
 6. **Review only the project's own changes.** The copied files were already reviewed in
-   dev-standards. Leave out `docs/standards/dev-standards.json`, the files that it lists,
-   and the copies that the update deleted. Tell any reviewer you start to do the same.
-   Record a review with `skip` if it has nothing to cover.
+   dev-standards. Leave out the submodule, `docs/standards/dev-standards.json`, the files
+   that it lists, and the copies that the update deleted. Tell any reviewer you start to
+   do the same. Record a review with `skip` if it has nothing to cover.
 7. **Merge** with a message that says what the update changes for the project, without a
    list of the copied files. Pass it with `-F <file>` even if the branch has only one
    commit, and keep that file outside the worktree. Wait until `merge_loop.ts` ends

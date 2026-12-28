@@ -23,13 +23,24 @@ The review does not change the project.
 ## 1. Prepare the review
 
 Review the latest version of the default branch, because the local checkout can be out of
-date and `/implementation` starts from that version. Run `git fetch origin`, then read the
-files in a temporary worktree of `origin/main`. Remove the worktree at the end of the
-review. If the user names another branch, review that one.
+date and `/implementation` starts from that version. Read the files in a temporary worktree,
+which this script creates from `origin`. `<skills>` is the folder that contains this skill's
+folder, usually `.claude/skills`.
 
 ```sh
-git worktree add --detach ../<project>-setup origin/main
+deno run -A --no-config <skills>/implementation/worktree.ts add review/setup
 ```
+
+If an earlier review left the branch `review/setup` or its worktree, remove both first, as
+described below, because they can be out of date.
+
+If the user names another branch, review that one: pass `--existing <branch>` instead of
+`review/setup`. If that branch already has a worktree, read the files there.
+
+Where a step below says to remove the worktree, and at the end of the review, run the same
+script with `remove <branch>` from the main checkout. Then delete `review/setup` with
+`git branch -D review/setup`. Do not remove a worktree that existed before the review, except
+one of `review/setup`, and do not delete the branch that the user named.
 
 If the project has no `docs/standards/`, say so, give the link to the
 [instructions](https://github.com/Henauxg/dev-standards#use-it-in-a-project), remove the

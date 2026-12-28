@@ -27,6 +27,8 @@ migrations_script := "deno run -A --no-config docs/standards/databases/migration
 # `update.ts` and `workspace_hack.ts` use a package, which the lock file pins. Each recipe adds the script's path.
 locked_script := "deno run -A --no-config --lock=docs/standards/deno.lock --frozen docs/standards/"
 
+worktree_script := "deno run -A --no-config .claude/skills/implementation/worktree.ts"
+
 # Cargo takes the compiled libraries from sccache where it is installed. An empty RUSTC_WRAPPER turns it off.
 export RUSTC_WRAPPER := env("RUSTC_WRAPPER", if os() == "windows" { `(Get-Command sccache -ErrorAction Ignore).Name` } else { `command -v sccache || true` })
 # Without this, Cargo compiles most libraries that use macros again in each worktree.
@@ -106,6 +108,22 @@ check-merge: fmt-check clippy
 # Runs one crate's tests.
 test-crate crate: says-without-sccache
     cargo test -q -p {{ crate }} --all-features --locked
+
+# Creates a branch from the newest default branch, in a worktree beside the main checkout that is ready to use. With --existing, checks out a branch that exists.
+add-worktree branch *existing:
+    {{ worktree_script }} add {{ existing }} '{{ branch }}'
+
+# Merges the newest default branch into a branch, in its worktree, and updates the submodules.
+update-worktree branch:
+    {{ worktree_script }} update '{{ branch }}'
+
+# Removes the worktree of a branch if no work would be lost, and keeps the branch.
+remove-worktree branch:
+    {{ worktree_script }} remove '{{ branch }}'
+
+# Copies the standards and the skills of the submodule dev-standards into this checkout. Run it again after a pull.
+install-dev-standards:
+    deno run -A --no-config --lock=dev-standards/standards/deno.lock --frozen dev-standards/standards/update.ts --install
 
 # Copies the coding standards and the skills of dev-standards, staged: its main branch, or a tag, a branch or a full commit hash.
 update-standard ref="main":

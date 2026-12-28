@@ -32,7 +32,7 @@ Import the [shared recipes](../just/README.md#typescript-code), and add a `deno.
 
 ```json
 {
-  "exclude": ["target", ".claude", "docs/standards", "web"],
+  "exclude": ["target", ".agents", ".claude", "docs/standards", "web"],
   "fmt": { "include": ["**/*.ts"], "lineWidth": 100 },
   "compilerOptions": {
     "exactOptionalPropertyTypes": true,
@@ -45,7 +45,7 @@ Import the [shared recipes](../just/README.md#typescript-code), and add a `deno.
 }
 ```
 
-- Under `exclude`, list build folders, folders that contain other worktrees, the files copied from dev-standards, and the code of web pages, here `web`. `deno check` also reads the files that git ignores, and `deno lint` also reads `.js` files.
+- Under `exclude`, list build folders, folders that contain other worktrees, the files copied from dev-standards, the folder `dev-standards` if the project has it as a submodule, and the code of web pages, here `web`. `deno check` also reads the files that git ignores, and `deno lint` also reads `.js` files.
 - Keep `include`. Without it, Deno also formats Markdown, JSON, HTML and CSS files.
 - Keep all the `compilerOptions`. `deno.json` cannot take them from another file, so `just check-ts` fails if one is missing. It also fails if `strict` is off. Deno turns `strict` on by default.
 - With `noUncheckedIndexedAccess`, the type of `list[0]` includes `undefined`, so the code must handle an empty list. TypeScript does not report an `undefined` in a template string. Check such a value before you put it in one.

@@ -26,13 +26,14 @@ This repository contains coding standards for Rust, Python and TypeScript, and e
   - `review/scope.ts` lists what a review covers: the files, the crates that contain or embed them, and the crates that depend on those crates.
   - `implementation/merge_loop.ts` merges the default branch into a finished branch, runs the checks and calls `merge.ts`. If the default branch changes in the meantime, it starts again. It does not repeat a check that already passed on the same files. If only the default branch or Markdown files of the branch changed since, and the project has the recipes for that, it runs fewer checks. If you accept the open findings of a review, `--accept <review>` merges the branch with them. You can start several at once, and they run one after the other.
   - `implementation/merge.ts` squash-merges a finished branch, pushes it, and removes the branch and its worktree.
+  - `implementation/worktree.ts` adds a worktree that is ready to use, merges the default branch into the worktree's branch, and removes the worktree if no work would be lost.
   - `implementation/repeat_test.ts` runs a Rust test many times, alone and alongside other tests, to find out whether it is flaky.
   - `implementation-status/implementation_status.ts` runs the checks, records each step and prints the tables, for some branches or for every plan under way.
   - `shared/` contains the code that these scripts share.
 
 ## Use it in a project
 
-1. Copy the standards and the skills into the project, as described in [Copy or update](#copy-or-update).
+1. Copy the standards and the skills into the project, as described in [Copy or update](#copy-or-update). If the project is a small library whose repository should not contain them, [use a submodule](#use-a-submodule) instead.
 2. Copy `docs/standards/rust/rustfmt.toml` to the workspace root. Later updates keep this copy up to date. Its settings require nightly rustfmt (`cargo +nightly fmt`), but the code itself builds on stable Rust.
 3. Import the shared recipes in the project's `justfile`, as described in [standards/just/](standards/just/README.md). These recipes run Clippy with the lints of the standard.
 4. Add this line at the top of the project's `AGENTS.md`. Claude Code automatically loads a file referenced with `@`, and other agents read the file because the line tells them to:
@@ -79,6 +80,43 @@ Without `--check`, it copies main, or the tag, the branch or the full commit has
 - If one of these suggestions does not fit the project, add a line such as `cargo-settings = "<reason>"` to `docs/dev-standards-declined.toml`. The script prints the name to use. After you add the line, it no longer prints the suggestion.
 - The script detects only a few missing points. `/review-dev-setup` compares the whole setup with the standards.
 - `docs/standards/dev-standards.json` records the version and the list of copied files.
+
+## Use a submodule
+
+A project can have this repository as a submodule instead of a copy. The project's repository then contains only a link to one version. `just install-dev-standards` copies the standards to `docs/standards/` in each clone and each worktree, and the skills to `.claude/skills/` for Claude Code and `.agents/skills/` for other agents, such as Codex. Git ignores these copies. Agents and recipes find the files at the same paths as in the other projects.
+
+1. If the project already has committed copies, remove them with `git rm -r docs/standards`, and run `git rm -r .claude/skills/<folder>` for each folder that was copied, including `shared`. If the project has links to them in `.agents/skills/`, or if that folder is itself a link, remove those too.
+2. Run `git submodule add https://github.com/Henauxg/dev-standards dev-standards`. The submodule must have this name.
+3. Add these lines to `.gitignore`. If the project has skills of its own, replace the line of their folder with one line for each folder that dev-standards has in `skills/`, including `shared`:
+
+   ```
+   /docs/standards/
+   /.claude/skills/
+   /.agents/skills/
+   ```
+
+4. Put this in the project's `justfile`. If the project uses `python.just` or `typescript.just`, import them from the same folder. If the project does not import `rust.just`, copy its recipe `install-dev-standards`.
+
+   ```just
+   # If this file is missing, run `git submodule update --init dev-standards`.
+   import 'dev-standards/standards/just/rust.just'
+
+   # Lists the recipes.
+   default:
+       @just --list
+   ```
+
+5. Run `just install-dev-standards`, then follow steps 2, 4 and 5 of [Use it in a project](#use-it-in-a-project). In `AGENTS.md`, after the line that names `develop.md`, add: "If `docs/standards/` is missing, first run `git submodule update --init dev-standards`, then `just install-dev-standards`."
+6. If a crate is at the root of the repository, add `exclude = ["/dev-standards"]` to its `[package]`. Otherwise, `cargo publish` includes the submodule. A crate in a subfolder does not need this.
+
+These points differ from a project with a copy:
+
+- **New clone:** run `git submodule update --init dev-standards`, then `just install-dev-standards`. After `git clone --recurse-submodules`, only the second command is needed. In CI, do the same before the other recipes. The project builds without it.
+- **New worktree:** `just add-worktree <branch>` installs the standards too. A plain `git worktree add` leaves the submodule empty, as in a new clone.
+- **Remove a worktree:** Git refuses to remove a worktree with a submodule, unless you pass `--force`. With `--force`, git does not check whether work would be lost. `just remove-worktree <branch>` first checks that no work would be lost. Run it from the main checkout.
+- **Update:** `/update-dev-standards` and `just update-standard` work as with a copy. They move the submodule to the new version from its own remote, stage that, and make the copies again. After you pull such an update, run `git submodule update --init dev-standards`, then `just install-dev-standards`. `just` reads the recipes from the submodule, so it may not start before the first command. Until you run both commands, `update.ts --check` says that the copies are not of the submodule's version, and `implementation_status.ts run` stops. In the main checkout, `merge_loop.ts` installs the new version itself.
+- **Edited copies:** Git does not track the copies, so `update.ts` and `implementation_status.ts run` stop if one of them was edited. Make the change in this repository. To drop an edit, delete the file and run `just install-dev-standards` again.
+- **Nix:** in `flake.nix`, import each `tools.nix` from `./dev-standards/standards/` instead of `./docs/standards/`, and add `inputs.self.submodules = true;`. A flake does not contain the files that git ignores, and contains the submodules only with this setting. It requires Nix 2.27 or later.
 
 ## Work on this repository
 
