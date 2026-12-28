@@ -72,7 +72,7 @@ Copies dev-standards into this project, staged.
   --check                 change nothing, and say when main is newer
   --install               copy the version of the submodule dev-standards, which git ignores
   --force                 drop the project's own changes
-  --source <repository>   another repository to copy from
+  --source <repository>   another repository to copy from (default: the submodule's own, or GitHub)
   -h, --help              show this text`;
 
 type Commit = string & { readonly commit: unique symbol };
@@ -420,6 +420,13 @@ async function recordedCommit(): Promise<Commit | null> {
   return entry?.mode === SUBMODULE_MODE ? entry.blob as Commit : null;
 }
 
+/** The copies that the last installation made. A manifest of committed copies names other files too. */
+async function installed(): Promise<Files> {
+  const files = (await readManifest())?.files ?? new Map<string, Entry>();
+  const folders = [...FOLDERS.values()].map((folder) => `${folder}/`);
+  return new Map([...files].filter(([path]) => folders.some((folder) => path.startsWith(folder))));
+}
+
 /** Copies the version that the project records from the submodule, where git ignores the copies. */
 async function install({ force }: UpdateOptions): Promise<string[]> {
   if (await recordedCommit() === null) {
@@ -431,9 +438,10 @@ async function install({ force }: UpdateOptions): Promise<string[]> {
   await git(["submodule", "update", "-q", "--init", "--", SUBMODULE], { seconds: FETCH_SECONDS });
   const commit = (await git(["rev-parse", "HEAD"], inSubmodule)).trim() as Commit;
   const files = await copiesOf(commit, inSubmodule);
-  const copied: Files = (await readManifest())?.files ?? new Map();
+  const copied = await installed();
   const places = placesOf([...copied.keys(), ...files.keys()]);
-  const committed = [...(await stagedFiles(places)).keys()].filter((path) => files.has(path));
+  const committed = [...(await stagedFiles([...places, MANIFEST])).keys()]
+    .filter((path) => files.has(path) || copied.has(path) || path === MANIFEST);
   if (committed.length > 0) {
     throw new UpdateError(
       "The project has committed copies too. Remove them first with `git rm -r`, because the " +
@@ -505,7 +513,7 @@ async function ignoreReminder(places: readonly string[]): Promise<string> {
 /** Moves the submodule to another version, staged, and has that version copy itself. */
 async function moveSubmodule(
   recorded: Commit,
-  source: string,
+  given: string | null,
   ref: string,
   { force }: UpdateOptions,
 ): Promise<string> {
@@ -517,30 +525,44 @@ async function moveSubmodule(
       `The submodule ${SUBMODULE} has uncommitted changes. Commit or restore them first:\n${changed}`,
     );
   }
-  await git(["fetch", "-q", "--no-tags", source, ref], { ...inSubmodule, seconds: FETCH_SECONDS });
+  const fetching = { ...inSubmodule, seconds: FETCH_SECONDS };
+  // The remote's branches show later that the new commit is not only here.
+  await git(["fetch", "-q", "origin"], fetching);
+  await git(["fetch", "-q", "--no-tags", given ?? "origin", ref], fetching);
   const commit = (await git(["rev-parse", "FETCH_HEAD^{commit}"], inSubmodule)).trim() as Commit;
   const files = await copiesOf(commit, inSubmodule);
   const settings = await settingsToMove(await copiesOf(recorded, inSubmodule), files);
   const shown = (await git(["log", "-1", "--format=%h (%s)", commit], inSubmodule)).trim();
-  await git(["checkout", "-q", "--detach", commit], inSubmodule);
-  await git(["add", "--", SUBMODULE]);
+  await stageVersion(commit);
+  try {
+    await installWith(`${SUBMODULE}/standards`, { force });
+  } catch (error) {
+    await stageVersion(recorded);
+    throw error;
+  }
   if (settings !== null) {
     const text = await git(["cat-file", "blob", settings.blob], inSubmodule);
+    // It can be a link. A write would then change the file that it leads to, and git on Windows would
+    // still stage a link.
+    await git(["rm", "-q", "-f", "--", ROOT_SETTINGS]);
     await Deno.writeTextFile(ROOT_SETTINGS, text);
     await git(["add", "--", ROOT_SETTINGS]);
   }
-  await installWith(`${SUBMODULE}/standards`, { force });
   return commit === recorded
     ? `Already the same as dev-standards ${shown}.`
     : `Moved the submodule to dev-standards ${shown}. Commit it.`;
 }
 
-/** The new rustfmt settings, if the project's root has the standard's old ones. */
+async function stageVersion(commit: Commit): Promise<void> {
+  await git(["checkout", "-q", "--detach", commit], { cwd: SUBMODULE });
+  await git(["add", "--", SUBMODULE]);
+}
+
+/** The new rustfmt settings, if the project's root has the standard's old ones or a link to them. */
 async function settingsToMove(old: Files, files: Files): Promise<Entry | null> {
-  const found = (await stagedFiles([ROOT_SETTINGS])).get(ROOT_SETTINGS);
+  const found = await rootSettings(old);
   const settings = files.get(SETTINGS);
-  if (found === undefined || settings === undefined || isSame(found, settings)) return null;
-  return isSame(found, old.get(SETTINGS)) ? settings : null;
+  return found === null || settings === undefined || isSame(found, settings) ? null : settings;
 }
 
 /** Runs the script of the new version, because it can copy something that this one does not. */
@@ -555,8 +577,15 @@ async function installWith(standards: string, { force }: UpdateOptions): Promise
   if (!success) throw new UpdateError("the new version could not be installed");
 }
 
+/** Where the submodule comes from, or `null` if the project does not have its files. */
+async function submoduleSource(): Promise<string | null> {
+  // Without its own `.git`, git would answer for the project.
+  if (!existsSync(`${SUBMODULE}/.git`)) return null;
+  return (await git(["remote", "get-url", "origin"], { cwd: SUBMODULE })).trim();
+}
+
 /** The line that says main has something newer, or nothing. */
-async function check(source: string): Promise<string> {
+async function check(given: string | null): Promise<string> {
   const manifest = await readManifest();
   if (manifest === null) return "";
   const recorded = await recordedCommit();
@@ -566,10 +595,12 @@ async function check(source: string): Promise<string> {
       `deno run -A --no-config --lock=${SUBMODULE}/standards/deno.lock --frozen ` +
       `${SUBMODULE}/standards/update.ts --install`;
   }
+  const source = given ?? (recorded === null ? null : await submoduleSource()) ?? SOURCE;
   const listed = await git(["ls-remote", source, "refs/heads/main"], { seconds: CHECK_SECONDS });
   const newest = listed.trim().replace(/\s.*$/s, "") as Commit;
   if (newest === "") throw new UpdateError(`${source} has no main branch`);
-  const root = await rootSettings(manifest.files);
+  // With a submodule, only an update looks at the root's settings.
+  const root = recorded === null ? await rootSettings(manifest.files) : null;
   // An older version of this script copies this one, but does not replace the link.
   const isLinked = root?.mode === LINK_MODE && !manifest.files.has(ROOT_SETTINGS);
   if (newest === manifest.commit && !isLinked) return "";
@@ -579,7 +610,8 @@ async function check(source: string): Promise<string> {
   // Other files of the repository change too: only the copied ones count.
   const fetch = ["fetch", "-q", "--no-tags", "--no-write-fetch-head"] as const;
   await git([...fetch, source, newest], { seconds: CHECK_SECONDS });
-  const changed = differing(await filesOf(newest, copied), copied);
+  const files = recorded === null ? await filesOf(newest, copied) : await copiesOf(newest);
+  const changed = differing(files, copied);
   if (changed.length === 0) return "";
   const names = placesOf(changed).map((place) => basename(place)).join(", ");
   return `dev-standards has a newer version (${names}). To update, the user can run ` +
@@ -771,7 +803,8 @@ async function rulesReminder(): Promise<string> {
 
 interface Arguments {
   readonly ref: string;
-  readonly source: string;
+  /** The repository to copy from, if the user chose one. */
+  readonly source: string | null;
   readonly mode: "check" | "install" | "update";
   readonly force: boolean;
 }
@@ -785,7 +818,7 @@ function readArguments(): Arguments | number {
         check: { type: "boolean", default: false },
         install: { type: "boolean", default: false },
         force: { type: "boolean", default: false },
-        source: { type: "string", default: SOURCE },
+        source: { type: "string" },
         help: { type: "boolean", short: "h", default: false },
       },
     });
@@ -799,7 +832,7 @@ function readArguments(): Arguments | number {
     if (positionals.length > 1) throw new Error("give one ref");
     const mode = values.install ? "install" : values.check ? "check" : "update";
     const { source, force } = values;
-    return { mode, source, force, ref: positionals[0] ?? "main" };
+    return { mode, source: source ?? null, force, ref: positionals[0] ?? "main" };
   } catch (error) {
     console.error(`${USAGE}\n\nupdate: ${messageOf(error)}`);
   }
@@ -824,7 +857,7 @@ async function main(): Promise<number> {
       const recorded = await recordedCommit();
       say([
         recorded === null
-          ? await update(source, ref, { force })
+          ? await update(source ?? SOURCE, ref, { force })
           : await moveSubmodule(recorded, source, ref, { force }),
       ]);
     }

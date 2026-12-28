@@ -119,6 +119,11 @@ class Copy {
     return (await this.git("ls-files", "-s", "rustfmt.toml")).replace(/ .*$/, "");
   }
 
+  /** The project's own copy of the script, with the submodule's remote as the source. */
+  fromSubmodule(...args: readonly string[]): Promise<Ended> {
+    return this.temp.ran(this.folder, [Deno.execPath(), ...OWN_COPY, ...args]);
+  }
+
   /** What the project's own copy of the script printed. */
   async own(...args: readonly string[]): Promise<string> {
     const source = ["--source", this.source];
@@ -719,10 +724,79 @@ test("committed copies stop the installation", async (project) => {
   );
 
   assertIncludes(await project.refused("--install"), "docs/standards/rust");
+  assertIncludes(await project.refused("--install"), MANIFEST);
   await project.git("rm", "-r", "-q", "docs/standards", ".claude/skills/a");
   const said = await project.update("--install");
   assertIncludes(said, "Add these lines to .gitignore");
   assertIncludes(said, "/docs/standards/\n/.claude/skills/");
+});
+
+test("the installation leaves the files that a committed copy had elsewhere", async (project) => {
+  await project.publish({ ...realScript(), ...SETTINGS_100 });
+  await project.commit({ "rustfmt.toml": SETTINGS_100["standards/rust/rustfmt.toml"] });
+  await project.copied();
+  await project.publish({ "skills/a/SKILL.md": "newer\n" });
+  await project.copied();
+  assertIncludes(project.text(MANIFEST), '"rustfmt.toml"');
+  await project.temp.allowLocalSubmodules();
+  await project.git(
+    "submodule",
+    "add",
+    "-q",
+    project.source.replaceAll("\\", "/"),
+    "dev-standards",
+  );
+  await project.git("rm", "-r", "-q", "--cached", "docs/standards", ".claude/skills/a");
+
+  await project.update("--install");
+  assert(project.has("rustfmt.toml"));
+});
+
+test("an update takes the submodule's own remote", async (project) => {
+  await withSubmodule(project);
+  const wanted = await project.publish({ "skills/a/SKILL.md": "newer\n" });
+  await project.publish({ "skills/a/SKILL.md": "newest\n" });
+
+  assertIncludes(printed(await project.fromSubmodule("--check")), "newer version (a)");
+  assertIncludes(printed(await project.fromSubmodule(wanted)), "Moved the submodule");
+  assert.equal(project.text(".claude/skills/a/SKILL.md"), "newer\n");
+  // So that the removal of a worktree finds the commit on the remote.
+  const remotes = await project.git("-C", "dev-standards", "branch", "-r", "--contains", wanted);
+  assertIncludes(remotes, "origin/main");
+});
+
+test("an update that fails leaves the submodule as it was", async (project) => {
+  await project.publish({ "standards/update.ts": "Deno.exit(1);\n" });
+  const old = await project.temp.git(project.source, "rev-parse", "HEAD");
+  await withSubmodule(project);
+  await project.refused(old);
+  assert.equal(await project.git("status", "--porcelain"), "");
+
+  await project.publish({ "standards/rust/README.md": "two\n" });
+  await write(project.folder, { [README]: "mine\n" });
+  assertIncludes(await project.refused(), "drop it");
+  assert.equal(await project.git("status", "--porcelain"), "");
+  assertIncludes(await project.update("--force"), "Moved the submodule");
+  assert.equal(project.text(README), "two\n");
+});
+
+test("with a submodule, a link at the root becomes a copy", async (project) => {
+  await project.publish(SETTINGS_100);
+  await withSubmodule(project);
+  await project.linkSettings();
+  await project.publish(SETTINGS_90);
+
+  await project.own();
+  assert.equal(await project.rootMode(), "100644");
+  assert.equal(project.text("rustfmt.toml"), "max_width = 90\n");
+  assert.equal(project.text(SETTINGS), "max_width = 90\n");
+});
+
+test("with a submodule, the check ignores the project's other files", async (project) => {
+  await withSubmodule(project);
+  await project.linkSkill("a");
+  await project.publish({ "README.md": "y\n" });
+  assertLacks(await project.own("--check"), "newer version");
 });
 
 test("only a project with the submodule can install", async (project) => {

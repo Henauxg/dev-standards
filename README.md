@@ -94,7 +94,7 @@ A project can have this repository as a submodule instead of a copy. The project
    /.claude/skills/
    ```
 
-4. Put this in the project's `justfile`. The `?` lets `just` start in a new clone, which does not have the shared recipes yet. The recipe is a script, because `just` finds no shell on Windows before it imports them.
+4. Put this in the project's `justfile`. The `?` lets `just` start in a new clone, which does not have the shared recipes yet. Until then, only `just install-dev-standards` works on Windows, because the shared recipes also select the shell. This is why it is a script. Do not set `windows-shell` in the project's `justfile`, because `just` refuses a setting that is set twice.
 
    ```just
    import? 'docs/standards/just/rust.just'
@@ -126,8 +126,8 @@ These points differ from a project with a copy:
 
 - **New clone:** run `just install-dev-standards` once. In CI, run it before the other recipes. The project builds without it.
 - **New worktree:** `just add-worktree <branch>` installs the standards too. After a plain `git worktree add`, run `just install-dev-standards` in the worktree.
-- **Remove a worktree:** Git refuses to remove a worktree with a submodule, unless you pass `--force`. It then checks nothing. `just remove-worktree <branch>` first checks that no work would be lost.
-- **Update:** `/update-dev-standards` and `just update-standard` work as with a copy. They move the submodule to the new version, stage that, and make the copies again. After you pull such an update, run `just install-dev-standards`. `merge_loop.ts` does this in the main checkout.
+- **Remove a worktree:** Git refuses to remove a worktree with a submodule, unless you pass `--force`. It then checks nothing. `just remove-worktree <branch>` first checks that no work would be lost. Run it from another folder than the worktree.
+- **Update:** `/update-dev-standards` and `just update-standard` work as with a copy. They move the submodule to the new version from its own remote, stage that, and make the copies again. After you pull such an update, run `just install-dev-standards`. `merge_loop.ts` does this in the main checkout.
 - **Edited copies:** Git does not track the copies, so the script stops if one of them was edited. Make the change in this repository.
 - **Skills for other agents:** the script does not add links in `.agents/skills/`.
 

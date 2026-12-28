@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { cp } from "node:fs/promises";
 import { join } from "node:path";
 
-import { assertIncludes, exists, Project, realFiles, write } from "./repos.ts";
+import { assertIncludes, exists, has, Project, realFiles, ROOT, write } from "./repos.ts";
 
 const SCRIPT = "skills/implementation/worktree.ts";
 const SKILL = ".claude/skills/a/SKILL.md";
+
+const HAS_JUST = has("just");
 
 /** A test on a project that has dev-standards as a submodule. */
 function test(name: string, fn: (project: Project, folder: string) => Promise<void>): void {
@@ -56,12 +59,37 @@ test("a branch or a folder that exists stops the script", async (project, folder
   assertIncludes(await project.fails(project.main, ...known), "the branch feat/x exists already");
 });
 
+test("a new worktree has what another clone pushed", async (project, folder) => {
+  const other = join(project.path, "other");
+  await project.git(project.path, "clone", "-q", project.remote, other);
+  const newest = await project.commit(other, { code: "newest\n" });
+  await project.git(other, "push", "-q");
+
+  await add(project);
+  assert.equal(await project.git(folder, "rev-parse", "HEAD"), newest);
+});
+
+test("a branch that only the remote has stops the script", async (project) => {
+  await project.git(project.main, "push", "-q", "origin", "main:refs/heads/feat/theirs");
+  await project.git(project.main, "update-ref", "-d", "refs/remotes/origin/feat/theirs");
+
+  const theirs = project.script(SCRIPT, "add", "feat/theirs");
+  assertIncludes(await project.fails(project.main, ...theirs), "origin already has a branch");
+  assert.equal(await project.git(project.main, "branch", "--list", "feat/theirs"), "");
+});
+
 test("a worktree leaves, and its branch stays", async (project, folder) => {
   await add(project);
-  const said = await project.run(folder, ...project.script(SCRIPT, "remove", "feat/hex/grids"));
+  const remove = project.script(SCRIPT, "remove", "feat/hex/grids");
+  // A folder whose name starts like the worktree's is not in it.
+  const beside = `${folder}-2`;
+  await Deno.mkdir(beside);
+  await project.git(beside, "init", "-q");
+  assertIncludes(await project.fails(folder, ...remove), "this shell is in the worktree");
+  assertIncludes(await project.fails(join(folder, "docs"), ...remove), "this shell is in the");
+  const said = await project.run(project.main, ...remove);
 
   assertIncludes(said, "The branch feat/hex/grids stays");
-  assertIncludes(said, "is gone: move to another one");
   assert(!exists(folder));
   assertIncludes(await project.git(project.main, "branch"), "feat/hex/grids");
 });
@@ -72,6 +100,68 @@ test("a worktree with work in it stays", async (project, folder) => {
   await write(folder, { "dev-standards/new": "x" });
   assertIncludes(await project.fails(project.main, ...remove), "dev-standards has uncommitted");
   assert(exists(join(folder, "dev-standards/new")));
+
+  await Deno.remove(join(folder, "dev-standards/new"));
+  await write(folder, { [SKILL]: "mine\n" });
+  assertIncludes(await project.fails(project.main, ...remove), `git ignores them:\n${SKILL}`);
+  await write(folder, { [SKILL]: "a\n" });
+  await project.run(project.main, ...remove);
+});
+
+test("a locked worktree whose folder is gone is explained", async (project, folder) => {
+  await add(project);
+  await project.git(project.main, "worktree", "lock", folder);
+  await Deno.rename(folder, join(project.path, "moved"));
+
+  const remove = project.script(SCRIPT, "remove", "feat/hex/grids");
+  assertIncludes(await project.fails(project.main, ...remove), "git worktree unlock");
+});
+
+test("a merge downloads no submodule that the main checkout lacks", async (project, folder) => {
+  await project.git(project.main, "submodule", "deinit", "-q", "--force", "dev-standards");
+  await add(project);
+  await project.commit(folder, { code: "new\n" });
+
+  await project.run(
+    project.main,
+    ...project.script("skills/implementation/merge.ts", "feat/hex/grids"),
+  );
+  assert(!exists(join(project.main, "dev-standards/.git")));
+});
+
+Deno.test({
+  name: "the documented recipes set up a clone and its worktrees",
+  ignore: !HAS_JUST,
+  fn: async () => {
+    const readme = (await Deno.readTextFile(join(ROOT, "README.md"))).replaceAll("\r\n", "\n");
+    const [, block] = /```just\n([^`]*install-dev-standards:[^]*?)```/.exec(readme) ?? [];
+    assert(block !== undefined, "README.md shows no recipe");
+    await using project = await Project.of({
+      justfile: block.replaceAll(/^ {3}/gm, ""),
+      ".gitignore": "/docs/standards/\n/.claude/skills/\n",
+    });
+    await project.allowLocalSubmodules();
+    const source = await project.repo("source");
+    for (const name of ["standards", "skills"]) {
+      await cp(join(ROOT, name), join(source, name), { recursive: true });
+    }
+    await project.commit(source, {});
+    const url = source.replaceAll("\\", "/");
+    await project.git(project.main, "submodule", "add", "-q", url, "dev-standards");
+    await project.commit(project.main, {});
+    await project.git(project.main, "push", "-q");
+    const clone = join(project.path, "clone");
+    await project.git(project.path, "clone", "-q", project.remote, clone);
+
+    await project.run(clone, "just", "install-dev-standards");
+    await project.run(clone, "just", "add-worktree", "feat/one");
+    const folder = join(project.path, "clone-one");
+    assert(exists(join(folder, ".claude/skills/review/SKILL.md")));
+    assertIncludes(await project.fails(folder, "just", "remove-worktree", "feat/one"), "in the");
+    assert(exists(join(folder, "justfile")));
+    await project.run(clone, "just", "remove-worktree", "feat/one");
+    assert(!exists(folder));
+  },
 });
 
 test("the main checkout stays", async (project) => {

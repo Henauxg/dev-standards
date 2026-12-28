@@ -18,8 +18,15 @@ interface Prepare {
 export async function prepare(folder: string, { init }: Prepare): Promise<void> {
   if (!existsSync(join(folder, ".gitmodules"))) return;
   const options = { cwd: folder, seconds: SECONDS };
-  const missing = init ? ["--init"] : [];
-  await need(["git", "submodule", "update", "-q", "--recursive", ...missing], options);
+  const update = ["git", "submodule", "update", "-q", "--recursive"] as const;
+  if (init) {
+    await need([...update, "--init"], options);
+  } else {
+    // Without these paths, git would also download the submodules that another worktree has.
+    const listed = await need(["git", "submodule", "foreach", "-q", 'echo "$sm_path"'], options);
+    if (listed === "") return;
+    await need([...update, "--", ...listed.split("\n")], options);
+  }
   const script = join(folder, STANDARDS, "update.ts");
   if (!existsSync(script)) return;
   const lock = [`--lock=${join(folder, STANDARDS, "deno.lock")}`, "--frozen"];

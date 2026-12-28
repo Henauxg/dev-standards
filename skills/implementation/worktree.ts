@@ -9,7 +9,8 @@
  * submodule, it also gets the standards and the skills.
  *
  * `remove` keeps the branch. It stops if the worktree or one of its submodules has work that is
- * nowhere else. Git alone refuses every worktree with submodules, and with `--force`, it checks
+ * nowhere else. It deletes the files that git ignores, but not an edited copy of dev-standards. Git
+ * alone refuses every worktree with submodules, and with `--force`, it checks
  * nothing.
  *
  * It needs every permission, because Deno does not limit the programs that it starts, such as
@@ -17,7 +18,7 @@
  */
 
 import { existsSync } from "node:fs";
-import { basename, dirname, join, normalize } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize, relative } from "node:path";
 import { parseArgs } from "node:util";
 
 import {
@@ -28,10 +29,11 @@ import {
   messageOf,
   need,
   Stop,
+  uncommitted,
   worktrees,
 } from "../shared/commands.ts";
 import { onSignals } from "../shared/signals.ts";
-import { removeWorktree, warnIfGone } from "./merge.ts";
+import { removeWorktree } from "./merge.ts";
 import { prepare } from "./prepare.ts";
 
 const USAGE = `usage: worktree.ts add <branch>
@@ -56,6 +58,9 @@ async function add(branch: Branch): Promise<string> {
   const folder = await folderFor(branch);
   if (existsSync(folder)) throw new Stop(`${folder} exists already`);
   await need(["git", "fetch", "-q", "origin"], { seconds: FETCH_SECONDS });
+  if (await commitOf(`refs/remotes/origin/${branch}`) !== null) {
+    throw new Stop(`origin already has a branch ${branch}`);
+  }
   const main = await mainBranch();
   await need(["git", "worktree", "add", "-q", "--no-track", "-b", branch, folder, main], {
     seconds: ADD_SECONDS,
@@ -70,6 +75,11 @@ async function add(branch: Branch): Promise<string> {
   return `Created ${branch} from ${main}, in ${folder}`;
 }
 
+function isIn(path: string, folder: string): boolean {
+  const rest = relative(folder, path);
+  return !isAbsolute(rest) && rest.split(/[\\/]/)[0] !== "..";
+}
+
 async function remove(branch: Branch): Promise<string> {
   const folder = (await worktrees()).get(branch);
   if (folder === undefined) throw new Stop(`${branch} is checked out nowhere`);
@@ -77,8 +87,12 @@ async function remove(branch: Branch): Promise<string> {
   if (folder === first) {
     throw new Stop(`${branch} is in the main checkout, which git cannot remove`);
   }
-  // The folder this process is in may go.
-  Deno.chdir(first);
+  // It stops with an explanation if the folder is gone. `removeWorktree` looks for the files.
+  await uncommitted(folder);
+  if (isIn(Deno.cwd(), folder)) {
+    // The shell that started the script is there too, and Windows deletes no folder in use.
+    throw new Stop(`this shell is in the worktree: run the command from ${normalize(first)}`);
+  }
   await removeWorktree(normalize(folder));
   return `Removed ${normalize(folder)}. The branch ${branch} stays.`;
 }
@@ -113,7 +127,6 @@ async function main(): Promise<number> {
   await onSignals([], () => {});
   const act = readArguments();
   if (typeof act === "number") return act;
-  const here = Deno.cwd();
   try {
     console.log(await act());
   } catch (error) {
@@ -121,7 +134,6 @@ async function main(): Promise<number> {
     console.error(`worktree: ${error.message}`);
     return 1;
   }
-  warnIfGone(here);
   return 0;
 }
 

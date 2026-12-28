@@ -8,9 +8,19 @@
 
 import { join } from "node:path";
 
-import { type Commit, decode, isMissing, need, type Options, Stop } from "../shared/commands.ts";
+import {
+  type Commit,
+  decode,
+  isMissing,
+  isRecord,
+  need,
+  type Options,
+  Stop,
+} from "../shared/commands.ts";
 
 const SUBMODULE_MODE = "160000";
+/** What `update.ts` writes beside the copies of dev-standards: each file's mode and blob. */
+const MANIFEST = "docs/standards/dev-standards.json";
 /** How many commits of a submodule to list. */
 const SHOWN = 10;
 
@@ -105,6 +115,12 @@ export async function workIn(worktree: string, submodules: Submodules): Promise<
     const files = await need(["git", "status", "--porcelain", ...options], { cwd: path });
     if (files !== "") work.push(`${name} has uncommitted files:\n${files}`);
   }
+  const edited = await editedCopies(worktree);
+  if (edited.length > 0) {
+    work.push(
+      `these copies of dev-standards were edited, and git ignores them:\n${edited.join("\n")}`,
+    );
+  }
   for (const { path, name } of submodules.repositories) {
     const { commits, isCertain } = await localCommits(path);
     if (commits.length === 0) continue;
@@ -115,6 +131,26 @@ export async function workIn(worktree: string, submodules: Submodules): Promise<
     if (!isCertain) work.push(`git cannot read the remote of ${name} to check them`);
   }
   return work;
+}
+
+/** The copies of dev-standards that differ from the installed version, where git ignores them. */
+async function editedCopies(worktree: string): Promise<string[]> {
+  const manifest = join(worktree, MANIFEST);
+  if (statOf(manifest) === null) return [];
+  // `git status` already covers committed copies.
+  if (await need(["git", "ls-files", "--", MANIFEST], { cwd: worktree }) !== "") return [];
+  const about: unknown = JSON.parse(decode(Deno.readFileSync(manifest)));
+  if (!isRecord(about) || !isRecord(about.files)) throw new Stop(`${manifest} cannot be read`);
+  const files = Object.entries(about.files)
+    .filter(([path]) => statOf(join(worktree, path)) !== null);
+  if (files.length === 0) return [];
+  const stdin = files.map(([path]) => `${path}\n`).join("");
+  const hashes = linesOf(
+    await need(["git", "hash-object", "--stdin-paths"], { cwd: worktree, stdin }),
+  );
+  return files
+    .filter(([, file], at) => !(Array.isArray(file) && file[1] === hashes[at]))
+    .map(([path]) => path);
 }
 
 async function inRepository(

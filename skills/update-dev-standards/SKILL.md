@@ -67,7 +67,9 @@ These are the differences from the `implementation` skill:
 
    - If the project has dev-standards as a submodule, the script moves the submodule and
      stages that, instead of copied files. In the rest of this step, "the copy" is then the
-     submodule. To see what changed, run `git diff --submodule=diff origin/main -- dev-standards`.
+     submodule. To remove the worktree, use `worktree.ts remove <branch>` of the
+     `implementation` skill, because git refuses to remove a worktree with submodules. Then
+     delete the branch with `git branch -D <branch>`. To see what changed, run `git diff --submodule=diff origin/main -- dev-standards`.
    - If the script says that the copy is already the same, remove the worktree and the
      branch. Report that, with any other line that the script printed, and stop.
    - If the script fails, remove the worktree and the branch, report its message, and
