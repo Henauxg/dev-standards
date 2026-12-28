@@ -753,6 +753,24 @@ export async function sameChange(main: string, one: string, other: string): Prom
   return change !== null && change === await ownChange(main, other);
 }
 
+/** Finds every file but the documentation. */
+const CODE = [":(top)", ":(top,exclude,icase)*.md"];
+
+/**
+ * Whether the branch itself changes the same files in the same way at both commits, apart from
+ * Markdown files. Also `false` when `main` changed one of these files in between.
+ */
+export async function sameCode(main: string, one: string, other: string): Promise<boolean> {
+  const [first, second] = [await changedCode(main, one), await changedCode(main, other)];
+  return first !== null && first === second;
+}
+
+/** The files with code that the branch changes at `commit`, with the hashes of their contents. */
+async function changedCode(main: string, commit: string): Promise<string | null> {
+  const options = ["--raw", "--no-abbrev", "--ignore-submodules=none"];
+  return await ask(["git", "diff", ...options, `${main}...${commit}`, "--", ...CODE]);
+}
+
 interface CiRun {
   readonly workflow: string;
   /** Waiting until the run ended. */
