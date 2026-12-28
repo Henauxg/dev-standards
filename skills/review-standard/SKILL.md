@@ -67,7 +67,7 @@ Decide whether each changed crate is library code or application code (`README.m
 "Library code and application code"). Library code has callers outside this repository,
 such as the users of a published crate. If you are not sure, ask the user. The API
 design rules are mandatory for library code. For application code they are
-recommendations, so report them as such.
+recommendations, so report them as such, unless the finding is a bug (step 5).
 
 ## 2. Collect the code to review
 
@@ -176,18 +176,18 @@ Follow the same steps, with these differences:
 Write one entry per finding, grouped by file:
 
 ```
-crates/core/src/rules.rs:42  api_design.md, "Do not panic"
-  `table.get(key).unwrap()` panics when the key is missing.
+crates/core/src/rules.rs:42  bug  api_design.md, "Do not panic"
+  `table.get(key).unwrap()` panics when the key is missing, for example with the key "x".
   Fix: return `Option<&Rule>`, and let the caller decide.
 ```
 
-If the code can do or show something wrong, report the finding as a bug, whatever rule
-the code breaks. Give an example of an input that causes the bug. Never report a bug as a
-recommendation.
+If a finding means that the program can do or show something wrong, report it as a bug,
+whatever rule the code breaks. Give an example of an input or a state that causes the bug.
+Never report a bug as a recommendation.
 
-Say when a finding is only a recommendation (an API design rule on application code). At
-the end, give the number of findings for each file of the standard, and list separately
-the findings that need a decision (see below).
+For any other finding, say if it is only a recommendation (an API design rule on
+application code). At the end, give the number of findings for each file of the standard,
+and list separately the findings that need a decision (see below).
 
 If you find nothing, say so, and still list the tools you ran and the files you read.
 
@@ -198,9 +198,10 @@ With `fix`, repeat these steps:
 1. **Review** the current state of the target (steps 3 and 4).
 2. **Stop** if this pass finds nothing.
 3. **Fix** every finding that does not need a decision, with the smallest change that
-   applies the rule. Do not change anything that the standard does not ask for. Change
-   code outside the target only if necessary, for example the callers of a function
-   whose signature changed. Run the formatter last:
+   applies the rule. For a bug, also add a test that fails without the fix. Do not change
+   anything else that the standard does not ask for. Change code outside the target only
+   if necessary, for example the callers of a function whose signature changed. Run the
+   formatter last:
 
    ```sh
    cargo +nightly fmt -p <crate> -- --config-path <standard>/rustfmt.toml
@@ -229,7 +230,8 @@ At the end, ask the user about each one, and give your recommendation.
 
 ## Final report in fix mode
 
-- the passes you ran and the fixes made in each one (file and line, rule);
+- the passes you ran and the fixes made in each one (file and line, rule, and for a bug, the
+  example and its test);
 - what remains, and why;
 - the commands you ran and their results. For Rust: formatting, Clippy, `cargo check` and
   `cargo test`. For Python: `ruff`, `ty` and the tests. For TypeScript: `just check-ts`
