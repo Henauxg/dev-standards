@@ -303,7 +303,7 @@ function entryFrom(about: unknown): Entry {
   throw new Error(`${JSON.stringify(about)} is no mode and blob`);
 }
 
-/** The manifest, or `null` if there is none. Any error in its text means that it cannot be read. */
+/** The manifest, or `null` if there is none. Throws an `UpdateError` if its text cannot be read. */
 async function readManifest(): Promise<Manifest | null> {
   let bytes: Uint8Array;
   try {
@@ -606,7 +606,7 @@ interface Arguments {
   readonly force: boolean;
 }
 
-/** The arguments, or the exit code after the help or after any error, which is about them. */
+/** The arguments, or the exit code if the script printed its help or refused the arguments. */
 function readArguments(): Arguments | number {
   try {
     const { values, positionals } = parseArgs({

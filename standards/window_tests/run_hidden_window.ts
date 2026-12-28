@@ -265,7 +265,10 @@ function startsDeno(kernel32: Kernel32, process: Handle): boolean {
   return basename(path).toLowerCase() === "deno.exe" && real(path) !== real(Deno.execPath());
 }
 
-/** The path without links, because winget starts Deno through one. As it is, if Windows refuses. */
+/**
+ * The path without links, because winget starts Deno through one. Returns the path unchanged if
+ * Windows cannot resolve it.
+ */
 function real(path: string): string {
   try {
     return Deno.realPathSync(path);
@@ -351,7 +354,7 @@ async function runShown({ program, words }: Command): Promise<number> {
       stderr: "inherit",
     }).spawn();
   } catch (error) {
-    // Any error: each system has its own for a program that it cannot run.
+    // Catch every error, because each system has its own for a program that it cannot run.
     throw new SystemError(error instanceof Error ? error.message : String(error), { cause: error });
   }
   // No timeout: only the caller knows how long the command takes.
@@ -392,7 +395,7 @@ function isProgram(path: string): boolean {
   try {
     accessSync(path, constants.X_OK);
   } catch {
-    // Any error: a program that cannot be looked at cannot be run either.
+    // Every error here means that the file cannot be run.
     return false;
   }
   try {

@@ -308,8 +308,7 @@ function codeOf(error: unknown): unknown {
 }
 
 /**
- * The plan in the file, or `null` if there is no file. Any error in its text means that it holds
- * none.
+ * The plan in the file, or `null` if there is no file. Throws a `Stop` if the text is not a plan.
  */
 async function read(path: string): Promise<Plan | null> {
   let bytes: Uint8Array;
@@ -537,7 +536,7 @@ async function endLeft(running: Running, watch: Watch | undefined): Promise<void
   try {
     await end(running);
   } catch (reason) {
-    // Any error: thrown, it would hide the first one.
+    // Catch every error, because one thrown here would hide the first.
     console.error(messageOf(reason));
   }
 }
@@ -1197,7 +1196,7 @@ async function main(): Promise<number> {
   try {
     request = readRequest(Deno.args);
   } catch (error) {
-    // Any error: it is about the arguments.
+    // Every error here is about the arguments.
     console.error(`${USAGE}\n\nimplementation-status: ${messageOf(error)}`);
     return 2;
   }

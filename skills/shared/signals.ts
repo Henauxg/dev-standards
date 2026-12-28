@@ -38,8 +38,8 @@ function ignoredSignals(): bigint {
   const args = ["-o", "sigignore=", "-p", String(Deno.pid)];
   let done: Deno.CommandOutput;
   try {
-    // `onSignals` needs the answer before the first `await`. So it has no time limit, which
-    // `outputSync` ignores.
+    // `onSignals` needs the answer before the first `await`, so this call uses `outputSync`. It has
+    // no time limit, because `outputSync` ignores one.
     done = new Deno.Command("ps", { args, stderr: "null" }).outputSync();
   } catch (error) {
     if (error instanceof Deno.errors.NotFound) return 0n;

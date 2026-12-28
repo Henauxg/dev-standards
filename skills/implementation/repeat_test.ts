@@ -251,7 +251,7 @@ interface Arguments {
   readonly extra: readonly string[];
 }
 
-/** The arguments, or the exit code after the help or after any error, which is about them. */
+/** The arguments, or the exit code if the script printed its help or refused the arguments. */
 function readArguments(): Arguments | number {
   const dashes = Deno.args.indexOf("--");
   const ours = dashes === -1 ? Deno.args : Deno.args.slice(0, dashes);

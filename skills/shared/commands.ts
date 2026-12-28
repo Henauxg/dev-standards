@@ -52,7 +52,7 @@ function endRunning(): void {
     try {
       child.kill();
     } catch {
-      // Any error: this one has just ended, and the others must still be ended.
+      // Catch every error, because this program has ended and the others must still be ended.
     }
   }
 }
@@ -176,7 +176,7 @@ export async function lock(path: string, without: string): Promise<Deno.FsFile |
   try {
     if (await file.tryLock(EXCLUSIVE)) return file;
   } catch (error) {
-    // Any error: each system has its own for a drive without locks.
+    // Catch every error, because each system has its own for a drive without locks.
     console.error(`${without}: ${path} cannot be locked: ${messageOf(error)}`);
     return file;
   }

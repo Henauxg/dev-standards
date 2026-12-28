@@ -155,9 +155,10 @@ Follow the same steps, with these differences:
 - **The standard** is a single page. Cite a rule as
   `typescript/README.md, "12. Start other programs safely"`.
 - **The tools:** run `just check-ts`. If the project does not have it, run
-  `deno fmt --check`, `deno lint` and `deno check` on the files under review. Give
-  `deno lint` the names in `lint_rules.txt`, separated by commas, with
-  `--rules-include=<names>`. Also run
+  `deno fmt --check`, `deno lint` and `deno check` on the files under review. Run
+  `deno lint` a second time with the names in `lint_rules.txt`, separated by commas:
+  `--rules-include=<names>`. This option replaces the rules that the project's settings
+  include, so both runs are needed. Also run
   `deno run --frozen --config <settings> --check <typescript standard>/compiler_options.ts`
   from the project's root, where `<settings>` is its `deno.json` or `deno.jsonc`.
 - **When you read the code**, start with what the tools cannot detect: promises without an

@@ -18,7 +18,8 @@ export function has(program: string): boolean {
     stderr: "null",
   });
   try {
-    // No time limit, which `outputSync` ignores: these programs only print their version.
+    // These programs only print their version, so they need no time limit. `outputSync` would ignore
+    // one.
     return command.outputSync().success;
   } catch (error) {
     if (error instanceof Deno.errors.NotFound) return false;

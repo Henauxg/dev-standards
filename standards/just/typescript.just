@@ -11,7 +11,8 @@ needs-deno-settings:
 
 deno_settings := if path_exists(justfile_directory() / "deno.json") == "true" { "deno.json" } else { "deno.jsonc" }
 
-# From the project's root, because no quotes around an apostrophe suit both sh and PowerShell.
+# Relative to the project's root, because the absolute path can contain an apostrophe, which sh and
+# PowerShell escape in different ways.
 typescript_standard := trim_start_match(replace(source_directory(), '\', '/'), replace(justfile_directory(), '\', '/') + "/") / "../typescript"
 
 # Fails if the settings lack a compiler option of the standard. `deno check` would skip the file,
@@ -22,7 +23,7 @@ check-deno-options: needs-deno-settings
     deno run --quiet --no-prompt --frozen --config {{ deno_settings }} --check {{ quote(typescript_standard / "compiler_options.ts") }}
 
 # The second `deno lint` checks the rules that the project's settings include, because
-# `--rules-include` replaces them.
+# `--rules-include` replaces that list.
 
 # Checks the format, the rules and the types of the TypeScript code.
 check-ts: check-deno-options

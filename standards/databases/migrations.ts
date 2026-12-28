@@ -126,7 +126,7 @@ async function git(args: readonly [string, ...string[]], options?: Options): Pro
 // The branches
 
 async function defaultBranch(): Promise<string> {
-  // It fails without a default branch, and then prints nothing.
+  // This command fails and prints nothing if there is no default branch.
   const head = await run(["git", "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"]);
   for (const name of [head.output.trim(), "origin/main", "origin/master"]) {
     if (name !== "" && await isCommit(name)) return name;
@@ -200,7 +200,7 @@ async function migrationsNow(): Promise<Files> {
     try {
       await Deno.remove(folder, { recursive: true });
     } catch (error) {
-      // Any error: thrown, it would hide the one of git.
+      // Catch every error, because one thrown here would hide the error of git.
       console.error(`migrations: ${folder} could not be deleted: ${messageOf(error)}`);
     }
   }
@@ -425,7 +425,7 @@ async function main(): Promise<number> {
     folders = positionals;
     options = values;
   } catch (error) {
-    // Any error: it is about the arguments.
+    // Every error here is about the arguments.
     console.error(`${USAGE}\n\nmigrations: ${messageOf(error)}`);
     return 2;
   }

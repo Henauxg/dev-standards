@@ -95,12 +95,12 @@ If the project has TypeScript code outside of web pages, import `docs/standards/
 
 | Recipe | What it does |
 | --- | --- |
-| `check-ts` | Checks the project's compiler options, the formatting, the types and the lock file, and the lint rules that Deno recommends and those in [lint_rules.txt](../typescript/lint_rules.txt) |
+| `check-ts` | Checks the project's compiler options, the formatting, the types, the lock file and the lint rules. The lint rules are those that Deno recommends and those in [lint_rules.txt](../typescript/lint_rules.txt). |
 | `fmt-ts` | Formats the code |
 
 Install Deno as described in [Use them](#use-them). Both recipes also need the `deno.json` that the [TypeScript standard](../typescript/README.md#3-format-lint-and-check-with-deno) shows, and at least one TypeScript file. The standard also explains how to turn off a lint rule.
 
-If the project does not import `rust.just`, add this line to its `justfile`:
+If the project does not import `rust.just`, add this line to its `justfile`, unless the line is already there:
 
 ```just
 set windows-shell := ["powershell.exe", "-NoLogo", "-Command"]

@@ -18,7 +18,7 @@ async function main(): Promise<void> {
   try {
     await connection.read(new Uint8Array(1));
   } catch {
-    // Any error: the other side has closed the connection.
+    // Every error here means that the other side has closed the connection.
   }
   Deno.exit(0);
 }

@@ -100,7 +100,7 @@ export async function messageFor(
   return `${text.trim()}\n`;
 }
 
-/** The text of the file. Any error means that it cannot be read. */
+/** The text of the file. Throws a `Stop` if it cannot be read. */
 async function readMessage(file: string): Promise<string> {
   try {
     const read = file === "-"
@@ -145,7 +145,7 @@ async function record(branch: Branch, commit: Commit): Promise<string[]> {
   try {
     if (await recorded(branch) !== null) await setStep(branch, "merge", "done", "", commit);
   } catch (error) {
-    // Any error: the merge is pushed, so the rest must go on.
+    // Catch every error, because the merge is already pushed and the rest must still run.
     return [`record the merge: ${messageOf(error)}`];
   }
   return [];
@@ -187,7 +187,7 @@ async function cleanUp(
       await step;
       return true;
     } catch (error) {
-      // Any error: the merge is pushed, so the rest must go on.
+      // Catch every error, because the merge is already pushed and the rest must still run.
       left.push(messageOf(error));
       return false;
     }
@@ -245,7 +245,7 @@ interface Arguments {
   readonly allowUnfinished: boolean;
 }
 
-/** The arguments, or the exit code after the help or after any error, which is about them. */
+/** The arguments, or the exit code if the script printed its help or refused the arguments. */
 function readArguments(): Arguments | number {
   try {
     const { values, positionals } = parseArgs({

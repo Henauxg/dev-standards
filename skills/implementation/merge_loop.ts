@@ -214,7 +214,7 @@ async function bringIn(branch: Branch, main: string): Promise<void> {
   } catch (error) {
     if (!(error instanceof Stop)) throw error;
     const files = await ask(["git", "diff", "--name-only", "--diff-filter=U"]);
-    // It fails if git had not begun the merge.
+    // This command fails if git had not begun the merge.
     await ask(["git", "merge", "--abort"]);
     if (files === null || files === "") throw error;
     throw new Stop(
@@ -356,7 +356,7 @@ async function hasRecipes(): Promise<boolean> {
 
 // The arguments
 
-/** The words of the check. Any error means that the line cannot be read. */
+/** The words of the check. Throws a `Stop` if the line cannot be read. */
 function checkWords(line: string): string[] {
   try {
     return shellWords(line);
@@ -403,7 +403,7 @@ interface Arguments {
   readonly accepted: readonly string[];
 }
 
-/** The arguments, or the exit code after the help or after any error, which is about them. */
+/** The arguments, or the exit code if the script printed its help or refused the arguments. */
 function readArguments(): Arguments | number {
   try {
     const { values, positionals } = parseArgs({

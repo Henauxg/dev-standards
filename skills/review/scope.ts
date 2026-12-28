@@ -434,7 +434,7 @@ async function describe(scope: Scope): Promise<string> {
   return said.join("\n");
 }
 
-/** The target, or the exit code after the help or after any error, which is about the arguments. */
+/** The target, or the exit code if the script printed its help or refused the arguments. */
 function readTarget(): { readonly target: string | undefined } | number {
   try {
     const { values, positionals } = parseArgs({

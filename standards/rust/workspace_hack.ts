@@ -317,7 +317,7 @@ async function leftOut(workspace: Workspace): Promise<ReadonlySet<string>> {
   try {
     about = parseToml(text);
   } catch (error) {
-    // Any error: the parser cannot read the text.
+    // Every error here comes from the parser, which cannot read the text.
     throw new HackError(
       `${SETTINGS} cannot be read: ${
         messageOf(error).trim()
@@ -352,7 +352,7 @@ async function leftOut(workspace: Workspace): Promise<ReadonlySet<string>> {
 /** Has cargo-hakari read the settings, because the parser here accepts a key that is there twice. */
 async function needsReadableSettings(): Promise<void> {
   const done = await cargo(["hakari", "generate", "--diff"]);
-  // It also fails when the crate is out of date, and a later command reports any other failure.
+  // This command also fails when the crate is out of date. A later command reports any other failure.
   if (done.code !== 0 && done.errors.includes("error deserializing Hakari config")) {
     throw new HackError(done.errors.trim());
   }
@@ -591,7 +591,7 @@ async function write(texts: Texts, root: string): Promise<boolean> {
       try {
         await restore(before, root);
       } catch (error) {
-        // Any error: thrown, it would hide the first one.
+        // Catch every error, because one thrown here would hide the first.
         const paths = [...before.keys()].join("\n");
         console.error(`workspace_hack: ${messageOf(error)}. Check these files by hand:\n${paths}`);
       }
@@ -727,7 +727,7 @@ async function main(): Promise<number> {
     }
     isCheck = values.check;
   } catch (error) {
-    // Any error: it is about the arguments.
+    // Every error here is about the arguments.
     console.error(`${USAGE}\n\nworkspace_hack: ${messageOf(error)}`);
     return 2;
   }
