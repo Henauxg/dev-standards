@@ -9,7 +9,7 @@
  * version, in any worktree where git ignores them, because `git status` does not show those.
  */
 
-import { join } from "node:path";
+import { join, normalize } from "node:path";
 
 import {
   type Commit,
@@ -178,17 +178,18 @@ function readManifest(worktree: string): Manifest | null {
  */
 export async function wrongCopies(worktree: string): Promise<string | null> {
   const recorded = await need(["git", "ls-files", "-s", "--", STANDARDS], { cwd: worktree });
-  const [mode, commit] = recorded.split(" ");
-  if (mode !== SUBMODULE_MODE || await areCommitted(worktree)) return null;
+  // During a conflict, git lists the commits of both sides, and none is the recorded one yet.
+  const [mode, commit, stage] = recorded.split(/\s/);
+  if (mode !== SUBMODULE_MODE || stage !== "0" || await areCommitted(worktree)) return null;
   const install = "Run `git submodule update --init dev-standards`, then " +
-    "`just install-dev-standards`";
+    `\`just install-dev-standards\`, in ${normalize(worktree)}`;
   const manifest = readManifest(worktree);
   if (manifest === null) return `the copies of dev-standards are not installed. ${install}`;
   const edited = await editedCopies(worktree, manifest);
   if (edited.length > 0) {
     return "these copies of dev-standards were edited, and git ignores them. If the change is " +
       "needed, make it in dev-standards first. Then delete these files and run " +
-      `\`just install-dev-standards\`:\n${edited.join("\n")}`;
+      `\`just install-dev-standards\` in ${normalize(worktree)}:\n${edited.join("\n")}`;
   }
   if (commit !== manifest.commit) {
     return "the copies of dev-standards are not of the version that the project records for the " +
@@ -197,7 +198,7 @@ export async function wrongCopies(worktree: string): Promise<string | null> {
   const missing = [...manifest.blobs.keys()].filter((path) => !isThere(worktree, path));
   return missing.length === 0
     ? null
-    : `these copies of dev-standards are missing. ${install}:\n${missing.join("\n")}`;
+    : `these copies of dev-standards are missing:\n${missing.join("\n")}\n${install}`;
 }
 
 /** Whether git tracks the copies. `git status` then shows what is wrong with them. */

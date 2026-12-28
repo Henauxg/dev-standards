@@ -239,7 +239,31 @@ test("no result is recorded with other copies than the project's", async (projec
 
   const plain = join(project.path, "plain");
   await project.git(project.main, "worktree", "add", "-q", "-b", "feat/plain", plain);
-  assertIncludes(await project.fails(plain, ...run), "not installed");
+  const said = await project.fails(plain, ...run);
+  assertIncludes(said, "not installed");
+  // The merge scripts start in another folder than the check.
+  assertIncludes(said, `in ${plain}`);
+});
+
+test("an open conflict in the standards asks for a commit", async (project, folder) => {
+  await add(project);
+  const source = join(project.path, "source");
+  await project.git(source, "branch", "other");
+  for (const [place, branch] of [[folder, "main"], [project.main, "other"]] as const) {
+    await project.git(source, "checkout", "-q", branch);
+    await project.commit(source, { "skills/a/SKILL.md": `${branch}\n` });
+    const inPlace = join(place, "dev-standards");
+    await project.git(inPlace, "fetch", "-q", "origin");
+    await project.git(inPlace, "checkout", "-q", `origin/${branch}`);
+    await project.commit(place, {}, branch);
+  }
+  await project.git(project.main, "push", "-q");
+  const update = project.script(SCRIPT, "update", "feat/hex/grids");
+  assertIncludes(await project.fails(folder, ...update), "If a submodule conflicts");
+
+  const status = "skills/implementation-status/implementation_status.ts";
+  const run = project.script(status, "run", "checks", "--", "git", "--version");
+  assertIncludes(await project.fails(folder, ...run), "commit first");
 });
 
 test("a merge by hand keeps the new standards", async (project, folder) => {
