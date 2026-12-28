@@ -122,7 +122,7 @@ A project can have this repository as a submodule instead of a copy. The project
        }
    ```
 
-   If a recipe of the project uses a shared recipe or variable, such as `check: check-rust check-links`, `just` cannot start before the standards are installed. In a new clone, in CI and after a plain `git worktree add`, run these commands instead of the recipe:
+   If a recipe of the project uses a shared recipe or variable, such as `check: check-rust check-links`, `just` cannot start before the standards are installed. In step 5, in a new clone, in CI and after a plain `git worktree add`, run these commands instead of the recipe. Give them in `AGENTS.md` too, instead of the recipe:
 
    ```sh
    git submodule update --init dev-standards
