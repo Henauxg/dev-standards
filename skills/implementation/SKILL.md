@@ -214,8 +214,16 @@ the script looks at what changed since the command last passed with `run`:
 - **Both:** `just check` and these fewer checks run instead.
 - **Anything else**, such as the code that a review fixed: the command runs again.
 
-After a failed check, every command runs again. The table shows that the checks must run
-again after any change to the branch, even if fewer checks are enough.
+The command itself also runs again if it is `just check` and the docs changed, or if the
+project does not have the recipes that would run instead.
+
+Every command runs again in two cases:
+
+- A step other than a review failed since, even if that step is now `done`.
+- No command passed on these files in the step `checks`, and nothing else is left to run.
+
+The table shows that the checks must run again after any change to the branch, even if
+fewer checks are enough.
 
 If you use `merge.ts`, or if another person merges the branch, merge the default branch
 into the branch and run every check yourself before you ask.
@@ -228,8 +236,8 @@ alone and alongside other tests, on this branch and on the default branch.
 
 ## 6. Merge or ask
 
-Without `auto`, stop here and ask the user whether to merge. If the code changed since
-every check last ran, say that they run again before the merge.
+Without `auto`, stop here and ask the user whether to merge. If the branch changed since
+the checks passed, say which checks run before the merge (step 5).
 
 With `auto`, merge, push, and remove the branch and its worktree, but only if all
 these conditions are met:
@@ -271,9 +279,9 @@ branch changes in the meantime, it starts again.
   all sessions. The others wait, and print the branch and the process that they are
   waiting for. If that process hangs, tell the user. Do not stop a merge that you
   did not start.
-- `--check` gives a command of the checks. Without it, the script runs `just check`. Give
-  each command that you ran in step 4 with the same words, because the script only
-  recognizes the same command:
+- `--check` gives a command to run before the merge. Without it, the script runs only
+  `just check`. Repeat it for each command that you ran in step 4, with the same words,
+  because the script only recognizes the same command:
   `--check "just check test-window" --check "just check-slow"`. The script does not use a
   shell, so do not write `&&`.
 - If the branch has several commits, pass the commit message with `-F <file>`.
@@ -297,7 +305,8 @@ branch changes in the meantime, it starts again.
 - `merge.ts <branch>` merges without running any checks. Use it only for a branch with
   a known failure. `merge_loop.ts` can merge such a branch only if you recorded the
   failure with `set checks done` and the code has not changed since. If the default
-  branch has changed, `merge_loop.ts` runs every check again and stops at the failure.
+  branch has changed, `merge_loop.ts` runs the command with the known failure again and
+  stops at the failure.
 - If some steps are not done, `merge.ts` lists them. Pass `--unfinished` only if the
   user agreed to merge without them. Run `merge.ts` in the background too, because it can
   take several minutes to remove a large worktree.
@@ -338,8 +347,8 @@ user asks.
 Start with a few lines on what the user needs to know: what they can do now that
 they could not do before, the important problems that the reviews found, what was not
 checked, and the remaining questions, each with your recommendation. If the Checks
-row of the table says that some tests only ran on an earlier default branch, say
-which ones.
+row of the table says that some checks only passed on an earlier default branch or before
+the docs changed, say which ones.
 
 Then follow `/implementation-status` without an argument, and show its output: the
 table and the lines under it.

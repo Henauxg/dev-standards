@@ -29,7 +29,7 @@ Define `default` in the project's own `justfile`, because `just` without argumen
 | `docs` | Builds the docs. Warnings are errors. | |
 | `test` | Runs the tests | |
 
-Two more recipes are used by `merge_loop.ts`, the script that the `implementation` skill uses to merge. If the default branch changes after all the checks passed on a branch, the script merges it into the branch and runs only these recipes:
+Two more recipes are used by `merge_loop.ts`, the script that the `implementation` skill uses to merge. If only the default branch changed after a check passed on a branch, the script merges it into the branch and runs these recipes instead of that check. If the project does not have both recipes, the check runs again:
 
 | Recipe | What it does |
 | --- | --- |
@@ -38,7 +38,7 @@ Two more recipes are used by `merge_loop.ts`, the script that the `implementatio
 
 CI runs the remaining tests after the push. If this is not enough for a project, replace these two recipes with ones that check more.
 
-If only Markdown files of the branch changed after a check passed, the script runs `just check` instead of that check. If the default branch changed too, it also runs the two recipes above. It does not run the other tests again, such as those in `check-slow`. If a program or a test uses the content of Markdown files, test this in `just check`.
+If only Markdown files of the branch changed after a check passed, the script runs `just check` instead of that check. If the default branch changed too, it also runs the two recipes above. It does not run the other tests again, such as those in `check-slow`. If a program or a test uses the content of a Markdown file, put the test that covers it in `just check`, because a change to that file does not run the slow tests again.
 
 `just update-workspace-hack` sets up the crate `workspace_hack`, or updates it after a change to the dependencies. `just fmt` formats the code and the new migrations, and `just update-standard` updates the project's copy of this repository.
 

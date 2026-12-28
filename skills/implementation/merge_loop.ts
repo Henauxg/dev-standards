@@ -15,8 +15,10 @@
  * - Markdown files of the branch: `just check`.
  * - Both: all of these.
  *
- * The whole command runs again when other files of the branch changed, after a check that failed, and
- * in a project without these recipes.
+ * The command itself runs again if other files of the branch changed, if the docs changed and it is
+ * `just check`, or if the project lacks the recipes that would replace it. Before version 2.38 of
+ * git, it also runs again if the default branch moved. After a failure in any step other than a
+ * review, every command runs again.
  *
  * It merges nothing when the branch conflicts with the default one, when a check fails, when another
  * step of the plan is not done, or when the default branch still moves in the last round.
@@ -82,8 +84,8 @@ const USAGE = `usage: merge_loop.ts <branch> [-F <file>] [--check <command>] [--
 Checks a branch and merges it, and starts again when the default branch moved meanwhile.
 
   -F, --file <file>    the file with the commit message, or - for standard input
-  --check <command>    the command that runs every check (default: "just check"). Repeat it for
-                       several commands. One that passed on the same files does not run again
+  --check <command>    a command to run before the merge (default: "just check"). Repeat it for
+                       several. One that already passed on the same files does not run again
   --accept <review>    a failed review whose open findings the user accepted. Repeat it for several:
                        ${ACCEPTABLE.join(", ")}
   --rounds N           how often to start (default: 5)
