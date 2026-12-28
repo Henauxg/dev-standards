@@ -14,8 +14,14 @@ export interface Wanted {
 }
 
 function isWanted(value: unknown): value is Wanted {
-  return typeof value === "object" && value !== null && "recipes" in value &&
-    Array.isArray(value.recipes) && "turns" in value && typeof value.turns === "object";
+  return typeof value === "object" && value !== null &&
+    "recipes" in value && isTexts(value.recipes) &&
+    "turns" in value && typeof value.turns === "object" && value.turns !== null &&
+    Object.values(value.turns).every(isTexts);
+}
+
+function isTexts(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((one) => typeof one === "string");
 }
 
 async function main(): Promise<void> {

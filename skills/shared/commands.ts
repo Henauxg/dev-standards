@@ -22,6 +22,8 @@ export interface Options {
 
 type Command = readonly [string, ...string[]];
 
+const EXCLUSIVE = true;
+
 type Ran =
   | {
     readonly kind: "ended";
@@ -41,7 +43,7 @@ export function decode(bytes: Uint8Array): string {
   return new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
 }
 
-/** The programs that did not end yet. */
+/** The programs that did not end yet. The listener that ends them needs it. */
 const running = new Set<Deno.ChildProcess>();
 
 /** Ends them when the script is ended, so that a push does not go on without it. */
@@ -50,7 +52,7 @@ function endRunning(): void {
     try {
       child.kill();
     } catch {
-      // It has just ended.
+      // Catch every error, because this program has ended and the others must still be ended.
     }
   }
 }
@@ -64,7 +66,7 @@ async function run([name, ...args]: Command, options: Options): Promise<Ran> {
   try {
     child = new Deno.Command(name, {
       args,
-      cwd,
+      ...(cwd === undefined ? {} : { cwd }),
       env: { GIT_TERMINAL_PROMPT: "0" },
       stdin: stdin === undefined ? "inherit" : "piped",
       stdout: "piped",
@@ -80,9 +82,8 @@ async function run([name, ...args]: Command, options: Options): Promise<Ran> {
   running.add(child);
   let done: Ended | null;
   try {
-    const ended = outputOf(child, limit);
-    if (stdin !== undefined) await write(child.stdin, stdin);
-    done = await ended;
+    const written = stdin === undefined ? undefined : write(child.stdin, stdin);
+    [done] = await Promise.all([outputOf(child, limit), written]);
   } finally {
     running.delete(child);
   }
@@ -173,8 +174,9 @@ export async function need(command: Command, options: Options = {}): Promise<str
 export async function lock(path: string, without: string): Promise<Deno.FsFile | null> {
   const file = await Deno.open(path, { create: true, write: true });
   try {
-    if (await file.tryLock(true)) return file;
+    if (await file.tryLock(EXCLUSIVE)) return file;
   } catch (error) {
+    // Catch every error, because each system has its own for a drive without locks.
     console.error(`${without}: ${path} cannot be locked: ${messageOf(error)}`);
     return file;
   }
@@ -191,6 +193,7 @@ export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The commit that git finds under the name, or `null` if it finds none or cannot tell. */
 export async function commitOf(name: string): Promise<Commit | null> {
   return await ask(["git", "rev-parse", "--verify", "-q", `${name}^{commit}`]) as Commit | null;
 }
@@ -210,7 +213,9 @@ export function local(main: string): Branch {
   return main.replace(/^origin\//, "") as Branch;
 }
 
-/** Whether the history of one commit or branch has the other in it. */
+/**
+ * Whether the history of one commit or branch has the other in it. Also `false` if git cannot tell.
+ */
 export async function holds(newer: string, older: string): Promise<boolean> {
   return await ask(["git", "merge-base", "--is-ancestor", older, newer]) !== null;
 }
@@ -225,7 +230,7 @@ export async function worktrees(): Promise<ReadonlyMap<Branch, string>> {
     const branch = lines.find((line) => line.startsWith("branch refs/heads/"));
     if (branch !== undefined) {
       const name = branch.slice("branch refs/heads/".length) as Branch;
-      found.set(name, lines[0].slice("worktree ".length));
+      found.set(name, folderIn(block));
     }
   }
   return found;
@@ -234,7 +239,12 @@ export async function worktrees(): Promise<ReadonlyMap<Branch, string>> {
 /** The main checkout, which git never removes. */
 export async function firstWorktree(): Promise<string> {
   const listed = await need(["git", "worktree", "list", "--porcelain"]);
-  return listed.split("\n")[0].slice("worktree ".length);
+  return folderIn(listed);
+}
+
+/** The folder of the first worktree in the list, which has more lines after it. */
+function folderIn(listed: string): string {
+  return listed.slice("worktree ".length, listed.indexOf("\n"));
 }
 
 export async function uncommitted(folder: string): Promise<readonly string[]> {

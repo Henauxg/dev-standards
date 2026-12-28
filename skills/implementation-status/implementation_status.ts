@@ -307,6 +307,9 @@ function codeOf(error: unknown): unknown {
   return error instanceof Error && "code" in error ? error.code : undefined;
 }
 
+/**
+ * The plan in the file, or `null` if there is no file. Throws a `Stop` if the text is not a plan.
+ */
 async function read(path: string): Promise<Plan | null> {
   let bytes: Uint8Array;
   try {
@@ -319,10 +322,11 @@ async function read(path: string): Promise<Plan | null> {
     const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
     return planFrom(JSON.parse(text));
   } catch (error) {
-    throw new Stop(`${path} holds no plan: ${messageOf(error)}`);
+    throw new Stop(`${path} holds no plan: ${messageOf(error)}`, { cause: error });
   }
 }
 
+/** The branch's plan, or `null` if none is recorded. */
 export async function recorded(branch: Branch): Promise<Plan | null> {
   return await read(await recordPath(branch));
 }
@@ -460,7 +464,7 @@ export function shellLine(command: readonly string[]): string {
 async function launch(
   [name, ...args]: readonly [string, ...string[]],
   log: string,
-  apart: boolean,
+  { apart }: Pick<Running, "apart">,
 ): Promise<Running> {
   // `Deno.Command` cannot write to a file. Through pipes, the lines of the two outputs would lose
   // their order, and a program that the command leaves behind would keep this script waiting.
@@ -483,7 +487,9 @@ async function launch(
   try {
     await once(process, "spawn");
   } catch (error) {
-    if (codeOf(error) === "ENOENT") throw new Stop(`${name} is not installed`);
+    if (codeOf(error) === "ENOENT") {
+      throw new Stop(`${name} is not installed`, { cause: error });
+    }
     throw error;
   }
   return { process, apart, code };
@@ -507,11 +513,12 @@ async function runCommand(
   { watch, signal }: RunOptions,
 ): Promise<number | null> {
   signal?.throwIfAborted();
-  const aborted = new Promise<never>((_, reject) => {
-    signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
-  });
-  const running = await launch(command, log, watch !== undefined && !onWindows);
+  const running = await launch(command, log, { apart: watch !== undefined && !onWindows });
   try {
+    signal?.throwIfAborted();
+    const aborted = new Promise<never>((_, reject) => {
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
     // No time limit but `watch`: only whoever runs the checks knows how long they take.
     const ended = watch === undefined ? running.code : watched(running, watch);
     return await Promise.race([ended, aborted]);
@@ -529,9 +536,8 @@ async function endLeft(running: Running, watch: Watch | undefined): Promise<void
   try {
     await end(running);
   } catch (reason) {
-    if (!(reason instanceof Stop)) throw reason;
-    // Thrown, it would hide the first error.
-    console.error(reason.message);
+    // Catch every error, because one thrown here would hide the first.
+    console.error(messageOf(reason));
   }
 }
 
@@ -599,7 +605,7 @@ export async function runStep(
     using _lock = await alone();
     const plan = await recorded(branch) ?? await newPlan(branch, branch);
     const { coversAll = false } = options;
-    const after = await afterRun(plan.steps.get(name), line, commit, code, coversAll);
+    const after = await afterRun(plan.steps.get(name), line, commit, code, { coversAll });
     await write({ ...withStep(plan, name, after), changed: now() });
   }
 
@@ -618,7 +624,7 @@ async function afterRun(
   line: string,
   commit: Commit,
   code: number,
-  coversAll: boolean,
+  { coversAll }: { readonly coversAll: boolean },
 ): Promise<Step> {
   const passes = code === 0;
   const onSameCode = before !== undefined && await sameTree(before.commit, commit) ? before : null;
@@ -719,10 +725,12 @@ async function setByHand(
 
 // What git and CI say now
 
+/** The hash of the commit's files, or `null` if git cannot tell. */
 async function commitTree(commit: string): Promise<string | null> {
   return await ask(["git", "rev-parse", "--verify", "-q", `${commit}^{tree}`]);
 }
 
+/** Whether both commits have the same files. Also `false` if git cannot tell. */
 export async function sameTree(one: string, other: string): Promise<boolean> {
   const tree = await commitTree(one);
   return tree !== null && tree === await commitTree(other);
@@ -736,7 +744,7 @@ async function ownChange(main: string, commit: string): Promise<string | null> {
   const diff = await ask(["git", "diff", "--no-ext-diff", `${main}...${commit}`]);
   if (diff === null) return null;
   const patch = await ask(["git", "patch-id", "--stable"], { stdin: `${diff}\n` });
-  return patch === null ? null : patch.split(" ")[0];
+  return patch?.split(" ")[0] ?? null;
 }
 
 export async function sameChange(main: string, one: string, other: string): Promise<boolean> {
@@ -967,7 +975,10 @@ function table(plan: Plan, rows: readonly Row[]): string {
   ].join("\n");
 }
 
-/** What the project's copy of dev-standards says about itself, such as that it is behind. */
+/**
+ * What the project's copy of dev-standards says about itself, such as that it is behind, or `null`
+ * without a copy or an answer.
+ */
 async function newerStandards(): Promise<string | null> {
   const top = await ask(["git", "rev-parse", "--show-toplevel"]);
   if (top === null) return null;
@@ -1109,12 +1120,14 @@ function readRequest([name = "show", ...args]: readonly string[]): Request {
     case "show":
       if (branch !== undefined) throw new Error("show takes the branches without --branch");
       return { kind: "show", branches: given.map((branch) => branch as Branch) };
-    case "start":
-      if (given.length !== 1) throw new Error("start needs one title");
-      return { kind: "start", title: given[0], branch };
+    case "start": {
+      const [title, ...more] = given;
+      if (title === undefined || more.length > 0) throw new Error("start needs one title");
+      return { kind: "start", title, branch };
+    }
     case "set": {
       const [step, state, note = "", ...more] = given;
-      if (state === undefined || more.length > 0) {
+      if (step === undefined || state === undefined || more.length > 0) {
         throw new Error("set needs a step, a state and at most one note");
       }
       return { kind: "set", step, state: stateFrom(state), note, commit: commit ?? null, branch };
@@ -1183,6 +1196,7 @@ async function main(): Promise<number> {
   try {
     request = readRequest(Deno.args);
   } catch (error) {
+    // Every error here is about the arguments.
     console.error(`${USAGE}\n\nimplementation-status: ${messageOf(error)}`);
     return 2;
   }

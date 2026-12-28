@@ -137,8 +137,8 @@ async function filesUnderReview(target: string | undefined, root: string): Promi
   if (existsSync(target)) {
     return { title: `All of ${target}`, changes: null, files: await allOf(target, root) };
   }
-  const pullRequest = PULL_REQUEST.exec(target);
-  if (pullRequest !== null) return ofPullRequest(pullRequest[1], root);
+  const [, pullRequest] = PULL_REQUEST.exec(target) ?? [];
+  if (pullRequest !== undefined) return ofPullRequest(pullRequest, root);
   const range = /^(.*?)(\.{2,3})(.*)$/.exec(target);
   if (range !== null) {
     const [, old, dots, recent] = range;
@@ -180,7 +180,7 @@ async function ofPullRequest(number: string, root: string): Promise<Target> {
     throw new Stop(`gh said nothing readable of pull request ${number}: ${said}`);
   }
   await need(["git", "fetch", "-q", "origin", about.baseRefName]);
-  const main = await need(["git", "rev-parse", "FETCH_HEAD"]);
+  const main = await need(["git", "rev-parse", "FETCH_HEAD"]) as Commit;
   await need(["git", "fetch", "-q", "origin", `pull/${number}/head`]);
   const head = await need(["git", "rev-parse", "FETCH_HEAD"]) as Commit;
   return between(`Pull request ${number}, ${about.title}`, await common(main, head), head, root);
@@ -209,7 +209,7 @@ async function changedFiles(root: string, commits: readonly Commit[]): Promise<R
     if (state[0] === "R" || state[0] === "C") {
       files.push({ kind: "moved", path: next(), old: path, copied: state[0] === "C", added });
     } else {
-      files.push({ kind: "file", path, state: stateOf(state[0]), added });
+      files.push({ kind: "file", path, state: stateOf(state.charAt(0)), added });
     }
   }
   if (files.length !== counts.length) {
@@ -387,7 +387,7 @@ async function embedding(
   for (const source of await listed(root, "*.rs")) {
     const crate = crateOf(source, known);
     if (crate === null) continue;
-    for (const [, fromCrate, path] of decode(await Deno.readFile(source)).matchAll(EMBEDDED)) {
+    for (const [, fromCrate, path = ""] of decode(await Deno.readFile(source)).matchAll(EMBEDDED)) {
       const start = fromCrate === undefined ? dirname(source) : crate;
       if (paths.has(keyOf(resolved(join(start, path.replace(/^\/+/, "")))))) found.add(crate);
     }
@@ -434,7 +434,7 @@ async function describe(scope: Scope): Promise<string> {
   return said.join("\n");
 }
 
-/** The target, or the exit code when there is nothing to do. */
+/** The target, or the exit code if the script printed its help or refused the arguments. */
 function readTarget(): { readonly target: string | undefined } | number {
   try {
     const { values, positionals } = parseArgs({

@@ -8,7 +8,7 @@
 
 import { join } from "node:path";
 
-import { type Commit, decode, isMissing, need, Stop } from "../shared/commands.ts";
+import { type Commit, decode, isMissing, need, type Options, Stop } from "../shared/commands.ts";
 
 const SUBMODULE_MODE = "160000";
 /** How many commits of a submodule to list. */
@@ -120,11 +120,11 @@ export async function workIn(worktree: string, submodules: Submodules): Promise<
 async function inRepository(
   repository: string,
   args: readonly string[],
-  stdin?: string,
+  options: Pick<Options, "stdin"> = {},
 ): Promise<string> {
   // Without a folder given, git stops if the one in the repository's settings is gone.
   const place = [`--git-dir=${repository}`, `--work-tree=${repository}`];
-  return await need(["git", ...place, ...args], { cwd: repository, stdin });
+  return await need(["git", ...place, ...args], { ...options, cwd: repository });
 }
 
 /** The commits that only this repository has, as far as its remotes show, with the stashes. */
@@ -140,7 +140,7 @@ async function localCommits(repository: string): Promise<LocalCommits> {
   for (const remote of linesOf(await inRepository(repository, ["remote"]))) {
     try {
       const listed = linesOf(await inRepository(repository, ["ls-remote", remote]));
-      fetched.push(...listed.map((line) => line.split(/\s/)[0] as Commit));
+      fetched.push(...listed.map((line) => line.replace(/\s.*$/, "") as Commit));
     } catch (error) {
       if (!(error instanceof Stop)) throw error;
       isCertain = false;
@@ -154,7 +154,7 @@ async function commitsWithout(repository: string, fetched: readonly Commit[]): P
   const refs = ["--all", "--reflog", "--not", "--remotes"];
   const known = fetched.map((commit) => `^${commit}\n`).join("");
   const command = ["log", "--topo-order", "--format=%h %s", "--ignore-missing", ...refs, "--stdin"];
-  return linesOf(await inRepository(repository, command, known));
+  return linesOf(await inRepository(repository, command, { stdin: known }));
 }
 
 function linesOf(text: string): string[] {

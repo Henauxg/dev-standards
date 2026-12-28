@@ -25,7 +25,8 @@ The Python standard is the `python/` folder next to the Rust one. It contains
 apply only the standards for the languages under review. The "Python code" section below
 describes the differences for Python.
 
-The TypeScript standard is `README.md` in the `typescript/` folder next to them.
+The TypeScript standard is the `typescript/` folder next to them. It contains `README.md`,
+`lint_rules.txt` and `compiler_options.ts`, which checks the project's compiler options.
 
 ## Arguments
 
@@ -152,11 +153,23 @@ Follow the same steps, with these differences:
 Follow the same steps, with these differences:
 
 - **The standard** is a single page. Cite a rule as
-  `typescript/README.md, "6. Start other programs without a shell"`.
+  `typescript/README.md, "12. Start other programs safely"`.
 - **The tools:** run `just check-ts`. If the project does not have it, run
-  `deno fmt --check`, `deno lint` and `deno check` on the files under review.
+  `deno fmt --check`, `deno lint` and `deno check` on the files under review. Run
+  `deno lint` a second time with the names in `lint_rules.txt`, separated by commas:
+  `--rules-include=<names>`. This option replaces the rules that the project's settings
+  include, so both runs are needed. Also run
+  `deno run --frozen --config <settings> --check <typescript standard>/compiler_options.ts`
+  from the project's root, where `<settings>` is its `deno.json` or `deno.jsonc`.
+- **When you read the code**, start with what the tools cannot detect: promises without an
+  `await`, `as` without a reason, a `string` that should be a union, types with optional
+  fields that should be a union, `catch` blocks that handle more than the expected error or
+  lose the original one, mutable state, programs without a time limit, and ignores without a
+  valid reason.
 - **After a fix**, format with `just fmt-ts` or `deno fmt <files>`, and run the tests of the
   code that you changed.
+- **Ask for a decision** before you change the format of a file that the code saves, or
+  the output or arguments of a script.
 
 ## 5. Report
 

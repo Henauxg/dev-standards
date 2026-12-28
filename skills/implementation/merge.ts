@@ -100,6 +100,7 @@ export async function messageFor(
   return `${text.trim()}\n`;
 }
 
+/** The text of the file. Throws a `Stop` if it cannot be read. */
 async function readMessage(file: string): Promise<string> {
   try {
     const read = file === "-"
@@ -107,17 +108,18 @@ async function readMessage(file: string): Promise<string> {
       : await Deno.readFile(file);
     return new TextDecoder("utf-8", { fatal: true }).decode(read);
   } catch (error) {
-    throw new Stop(`the message cannot be read: ${messageOf(error)}`);
+    throw new Stop(`the message cannot be read: ${messageOf(error)}`, { cause: error });
   }
 }
 
 async function ownMessage(branch: Branch, main: string): Promise<string> {
   const listed = await need(["git", "rev-list", "--no-merges", `${main}..${branch}`]);
   const commits = listed.split("\n").filter(Boolean);
-  if (commits.length !== 1) {
+  const [commit, ...others] = commits;
+  if (commit === undefined || others.length > 0) {
     throw new Stop(`the branch has ${commits.length} commits: give the merge's message with -F`);
   }
-  return await need(["git", "log", "-1", "--format=%B", commits[0]]);
+  return await need(["git", "log", "-1", "--format=%B", commit]);
 }
 
 /**
@@ -143,6 +145,7 @@ async function record(branch: Branch, commit: Commit): Promise<string[]> {
   try {
     if (await recorded(branch) !== null) await setStep(branch, "merge", "done", "", commit);
   } catch (error) {
+    // Catch every error, because the merge is already pushed and the rest must still run.
     return [`record the merge: ${messageOf(error)}`];
   }
   return [];
@@ -184,6 +187,7 @@ async function cleanUp(
       await step;
       return true;
     } catch (error) {
+      // Catch every error, because the merge is already pushed and the rest must still run.
       left.push(messageOf(error));
       return false;
     }
@@ -241,7 +245,7 @@ interface Arguments {
   readonly allowUnfinished: boolean;
 }
 
-/** The arguments, or the exit code when there is nothing to do. */
+/** The arguments, or the exit code if the script printed its help or refused the arguments. */
 function readArguments(): Arguments | number {
   try {
     const { values, positionals } = parseArgs({

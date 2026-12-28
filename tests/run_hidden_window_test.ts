@@ -6,7 +6,7 @@ import { assertIncludes, type Command, exists, has, ON_WINDOWS, PROGRAMS, Temp }
 
 const SCRIPT = "standards/window_tests/run_hidden_window.ts";
 const DENO = Deno.execPath();
-const WORDS = [
+const WORDS: readonly string[] = [
   "a b",
   'say "hi"',
   "C:\\folder\\",
@@ -180,7 +180,7 @@ test("a window is not on the user's desktop", onWindows, async (temp) => {
 
 test("the exit code comes back", onWindows, async (temp) => {
   // The last is how Windows reports a crash.
-  for (const [code, wanted] of [[0, 0], [7, 7], [-0x3FFFFFFB, 0xC0000005]]) {
+  for (const [code, wanted] of [[0, 0], [7, 7], [-0x3FFFFFFB, 0xC0000005]] as const) {
     assert.equal(await codeOf(temp, code), wanted);
   }
 });

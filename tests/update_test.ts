@@ -24,7 +24,7 @@ const SETTINGS_100 = { "standards/rust/rustfmt.toml": "max_width = 100\n" };
 const SETTINGS_90 = { "standards/rust/rustfmt.toml": "max_width = 90\n" };
 
 /** The command that the documentation gives, for the project's own copy of the script. */
-const OWN_COPY = [
+const OWN_COPY: readonly string[] = [
   ...["run", "-A", "--no-config", "--lock=docs/standards/deno.lock", "--frozen"],
   "docs/standards/update.ts",
 ];
@@ -94,7 +94,7 @@ class Copy {
   }
 
   async linked(): Promise<string[]> {
-    return (await this.links()).map((line) => line.split("\t")[1]);
+    return (await this.links()).map((line) => line.replace(/^.*\t/, ""));
   }
 
   /** Commits a link. It goes through the index, since Windows lets few users make a link. */
@@ -116,7 +116,7 @@ class Copy {
   }
 
   async rootMode(): Promise<string> {
-    return (await this.git("ls-files", "-s", "rustfmt.toml")).split(" ")[0];
+    return (await this.git("ls-files", "-s", "rustfmt.toml")).replace(/ .*$/, "");
   }
 
   /** What the project's own copy of the script printed. */
@@ -141,8 +141,8 @@ class Copy {
     const listed = await this.git("ls-tree", "-r", commit, "--", "standards", "skills");
     const files: string[] = [];
     for (const line of linesOf(listed)) {
-      const [about, from] = line.split("\t");
-      const [mode, , blob] = about.split(" ");
+      const [about = "", from = ""] = line.split("\t");
+      const [mode = "", , blob = ""] = about.split(" ");
       const path = from.replace(/^standards/, "docs/standards").replace(
         /^skills/,
         ".claude/skills",

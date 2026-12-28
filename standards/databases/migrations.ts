@@ -84,7 +84,7 @@ async function run(
   try {
     child = new Deno.Command(name, {
       args,
-      env,
+      ...(env === undefined ? {} : { env }),
       stdin: stdin === undefined ? "inherit" : "piped",
       stdout: "piped",
       stderr: "piped",
@@ -92,11 +92,10 @@ async function run(
     }).spawn();
   } catch (error) {
     if (!(error instanceof Deno.errors.NotFound)) throw error;
-    throw new MigrationError(`${name} is not installed`);
+    throw new MigrationError(`${name} is not installed`, { cause: error });
   }
-  const ended = child.output();
-  if (stdin !== undefined) await write(child.stdin, stdin);
-  const done = await ended;
+  const written = stdin === undefined ? undefined : write(child.stdin, stdin);
+  const [done] = await Promise.all([child.output(), written]);
   if (limit.aborted && !done.success) {
     throw new MigrationError(`${name} did not end in ${seconds} seconds`);
   }
@@ -127,6 +126,7 @@ async function git(args: readonly [string, ...string[]], options?: Options): Pro
 // The branches
 
 async function defaultBranch(): Promise<string> {
+  // This command fails and prints nothing if there is no default branch.
   const head = await run(["git", "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"]);
   for (const name of [head.output.trim(), "origin/main", "origin/master"]) {
     if (name !== "" && await isCommit(name)) return name;
@@ -146,7 +146,8 @@ async function mergeBase(main: string): Promise<Commit> {
     throw new SkipError("this clone is shallow. Run `git fetch --unshallow`");
   }
   const done = await run(["git", "merge-base", "HEAD", main]);
-  if (done.code !== 0) throw new SkipError(`HEAD and ${main} have no commit in common`);
+  if (done.code === 1) throw new SkipError(`HEAD and ${main} have no commit in common`);
+  if (done.code !== 0) throw new MigrationError(done.errors.trim() || "git merge-base failed");
   return done.output.trim() as Commit;
 }
 
@@ -196,7 +197,12 @@ async function migrationsNow(): Promise<Files> {
     await git(["-c", "core.safecrlf=false", "update-index", ...options], { stdin, env });
     return filesFrom(await git(["ls-files", "-s", "-z"], { env }));
   } finally {
-    await Deno.remove(folder, { recursive: true });
+    try {
+      await Deno.remove(folder, { recursive: true });
+    } catch (error) {
+      // Catch every error, because one thrown here would hide the error of git.
+      console.error(`migrations: ${folder} could not be deleted: ${messageOf(error)}`);
+    }
   }
 }
 
@@ -248,7 +254,7 @@ function movedFrom(
   gone: Files,
   base: Files,
 ): ReadonlyMap<string, string> {
-  const isSame = (old: string, path: string) => gone.get(old) === now.get(path);
+  const isSame = (old: string, path: string): boolean => gone.get(old) === now.get(path);
   // Two folders can have the same file, so each file has one match, the surest first.
   const matches: readonly ((old: string, path: string) => boolean)[] = [
     (old, path) => hasSameName(old, path) && isSame(old, path),
@@ -263,7 +269,7 @@ function movedFrom(
       if (matched.has(path)) continue;
       const left = [...gone.keys()].filter((old) => !moved.has(old) && isMatch(old, path));
       if (left.length === 0) continue;
-      moved.set(left.length === 1 ? left[0] : closest(left, path, now, gone), path);
+      moved.set(closest(left, path, now, gone), path);
       matched.add(path);
     }
   }
@@ -273,10 +279,9 @@ function movedFrom(
 /** The old path whose folder had the most files in common with the folder of the new path. */
 function closest(left: readonly string[], path: string, now: Files, gone: Files): string {
   const beside = filesBeside(path, now);
-  const counts = left.map((old) =>
-    [...filesBeside(old, gone)].filter(([name, hash]) => beside.get(name) === hash).length
-  );
-  return left[counts.indexOf(Math.max(...counts))];
+  const inCommon = (old: string): number =>
+    [...filesBeside(old, gone)].filter(([name, hash]) => beside.get(name) === hash).length;
+  return left.reduce((best, old) => inCommon(old) > inCommon(best) ? old : best);
 }
 
 /** The files in the same folder, by their name, with the file itself. */
@@ -294,7 +299,7 @@ function hasSameName(one: string, other: string): boolean {
 
 function needsUnchanged(broken: ReadonlyMap<string, string>, main: string): void {
   if (broken.size === 0) return;
-  const lines = [...broken.keys()].sort().map((path) => `  ${path} was ${broken.get(path)}\n`);
+  const lines = [...broken].sort().map(([path, what]) => `  ${path} was ${what}\n`);
   throw new MigrationError(
     `${main} already has these migrations, so they must not change:\n${lines.join("")}` +
       "If a database already has one of them, sqlx can stop the program when it starts.\n" +
@@ -420,6 +425,7 @@ async function main(): Promise<number> {
     folders = positionals;
     options = values;
   } catch (error) {
+    // Every error here is about the arguments.
     console.error(`${USAGE}\n\nmigrations: ${messageOf(error)}`);
     return 2;
   }

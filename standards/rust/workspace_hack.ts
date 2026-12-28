@@ -38,7 +38,7 @@ Sets up or updates the crate ${NAME}.
 
 // These builds must not get the features and the libraries of the desktop programs: a phone app, a
 // web page, and a server that is linked statically for any Linux.
-const NOT_FOR = [
+const NOT_FOR: readonly string[] = [
   'target_os = "android"',
   'target_os = "ios"',
   'target_family = "wasm"',
@@ -174,7 +174,7 @@ async function cargo(
       signal: interrupt === undefined ? limit : AbortSignal.any([limit, interrupt]),
     }).output();
   } catch (error) {
-    if (isMissing(error)) throw new HackError("cargo is not installed");
+    if (isMissing(error)) throw new HackError("cargo is not installed", { cause: error });
     throw error;
   }
   if (interrupt?.aborted) throw new Interrupted();
@@ -262,11 +262,13 @@ function rankOf(target: Readonly<Record<string, unknown>>): number | null {
 }
 
 async function needsHakari(): Promise<void> {
+  const signal = AbortSignal.timeout(SECONDS * 1000);
   try {
-    await new Deno.Command("cargo-hakari", { args: ["--version"] }).output();
+    // Only whether it starts matters, because later commands report any other failure.
+    await new Deno.Command("cargo-hakari", { args: ["--version"], signal }).output();
   } catch (error) {
     if (!isMissing(error)) throw error;
-    throw new HackError(`cargo-hakari is not installed. Run \`${INSTALL}\`.`);
+    throw new HackError(`cargo-hakari is not installed. Run \`${INSTALL}\`.`, { cause: error });
   }
 }
 
@@ -278,7 +280,9 @@ async function read(path: string): Promise<string> {
   try {
     return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch (error) {
-    if (error instanceof TypeError) throw new HackError(`${path} is not UTF-8`);
+    if (error instanceof TypeError) {
+      throw new HackError(`${path} is not UTF-8`, { cause: error });
+    }
     throw error;
   }
 }
@@ -313,11 +317,13 @@ async function leftOut(workspace: Workspace): Promise<ReadonlySet<string>> {
   try {
     about = parseToml(text);
   } catch (error) {
+    // Every error here comes from the parser, which cannot read the text.
     throw new HackError(
       `${SETTINGS} cannot be read: ${
         messageOf(error).trim()
       }\nIf cargo-hakari can read it, write it ` +
         "in a simpler way. For example, put [final-excludes] before [[final-excludes.third-party]].",
+      { cause: error },
     );
   }
   const other = about["hakari-package"];
@@ -331,7 +337,8 @@ async function leftOut(workspace: Workspace): Promise<ReadonlySet<string>> {
   const names = new Set<string>();
   for (const table of [about["final-excludes"], about["traversal-excludes"]]) {
     if (!isRecord(table) || !Array.isArray(table["workspace-members"])) continue;
-    for (const member of table["workspace-members"]) names.add(String(member));
+    const members: readonly unknown[] = table["workspace-members"];
+    for (const member of members) names.add(String(member));
   }
   // The parser gives a wrong name for one with an escape such as `\U00000061`.
   const unknown = [...names].filter((name) => workspace.crates.every((one) => one.name !== name));
@@ -345,6 +352,7 @@ async function leftOut(workspace: Workspace): Promise<ReadonlySet<string>> {
 /** Has cargo-hakari read the settings, because the parser here accepts a key that is there twice. */
 async function needsReadableSettings(): Promise<void> {
   const done = await cargo(["hakari", "generate", "--diff"]);
+  // This command also fails when the crate is out of date. A later command reports any other failure.
   if (done.code !== 0 && done.errors.includes("error deserializing Hakari config")) {
     throw new HackError(done.errors.trim());
   }
@@ -376,8 +384,9 @@ function withoutDependency(manifest: string): string {
 function withoutUse(code: string): string {
   const ours = OUR_USE.exec(code);
   if (ours === null) throw new HackError(`a line \`use ${NAME} as _;\` to delete by hand`);
-  const end = ours.index + ours[0].length;
-  const head = code.slice(0, end - ours[1].length);
+  const [line, lineEnd = ""] = ours;
+  const end = ours.index + line.length;
+  const head = code.slice(0, end - lineEnd.length);
   const rest = code.slice(end);
   if (rest !== "" || head === "" || head === BYTE_ORDER_MARK) return head + rest;
   return trimEnd(head) + lineEndOf(code);
@@ -557,7 +566,9 @@ function changed(crate: Crate, change: (code: string) => string, code: string): 
   try {
     return change(code);
   } catch (error) {
-    if (error instanceof HackError) throw new HackError(`${crate.code} has ${error.message}`);
+    if (error instanceof HackError) {
+      throw new HackError(`${crate.code} has ${error.message}`, { cause: error });
+    }
     throw error;
   }
 }
@@ -573,20 +584,33 @@ async function write(texts: Texts, root: string): Promise<boolean> {
   }
   // Ctrl+C must restore the files too.
   const interrupt = new AbortController();
-  const stop = () => interrupt.abort();
+  const stop = (): void => interrupt.abort();
   Deno.addSignalListener("SIGINT", stop);
-  let isDone = false;
   try {
-    for (const [path, text] of texts) {
-      await Deno.mkdir(dirname(path), { recursive: true });
-      await Deno.writeTextFile(path, text);
-    }
-    isDone = await hasHelper(interrupt.signal);
-  } finally {
+    const isDone = await isWritten(texts, interrupt.signal).catch(async (first: unknown) => {
+      try {
+        await restore(before, root);
+      } catch (error) {
+        // Catch every error, because one thrown here would hide the first.
+        const paths = [...before.keys()].join("\n");
+        console.error(`workspace_hack: ${messageOf(error)}. Check these files by hand:\n${paths}`);
+      }
+      throw first;
+    });
     if (!isDone) await restore(before, root);
+    return isDone;
+  } finally {
     Deno.removeSignalListener("SIGINT", stop);
   }
-  return isDone;
+}
+
+/** Writes the files. Returns whether the workspace then has the helper crate. */
+async function isWritten(texts: Texts, interrupt: AbortSignal): Promise<boolean> {
+  for (const [path, text] of texts) {
+    await Deno.mkdir(dirname(path), { recursive: true });
+    await Deno.writeTextFile(path, text);
+  }
+  return await hasHelper(interrupt);
 }
 
 async function restore(
@@ -607,9 +631,10 @@ async function hasHelper(interrupt: AbortSignal): Promise<boolean> {
   } catch (error) {
     if (!(error instanceof HackError)) throw error;
     throw new HackError(
-      "Cargo cannot read the files after the change, so the script restored them. Change the " +
+      "Cargo cannot read the files after the change, so the script restores them. Change the " +
         `dependency on \`${NAME}\` in this crate by hand. It belongs under\n${TABLE}\n` +
         error.message,
+      { cause: error },
     );
   }
 }
@@ -702,6 +727,7 @@ async function main(): Promise<number> {
     }
     isCheck = values.check;
   } catch (error) {
+    // Every error here is about the arguments.
     console.error(`${USAGE}\n\nworkspace_hack: ${messageOf(error)}`);
     return 2;
   }

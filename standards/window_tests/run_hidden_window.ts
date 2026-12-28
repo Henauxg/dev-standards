@@ -69,6 +69,7 @@ const WAIT_FAILED = 0xFFFFFFFF;
 const FORMAT_MESSAGE_FROM_SYSTEM = 0x1000;
 const FORMAT_MESSAGE_IGNORE_INSERTS = 0x200;
 const LONGEST_PATH = 32768;
+const LITTLE_ENDIAN = true;
 
 // A handle is a `usize`, which Deno gives as a `bigint`, so that a structure can hold it.
 const KERNEL32 = {
@@ -154,7 +155,7 @@ function endProgramsWithThisOne(kernel32: Kernel32): void {
   const job = check(kernel32, kernel32.CreateJobObjectW(null, null));
   // JOBOBJECT_EXTENDED_LIMIT_INFORMATION, 144 bytes: LimitFlags at 16.
   const limits = new DataView(new ArrayBuffer(144));
-  limits.setUint32(16, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, true);
+  limits.setUint32(16, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, LITTLE_ENDIAN);
   const kind = JOB_OBJECT_EXTENDED_LIMIT_INFORMATION;
   check(kernel32, kernel32.SetInformationJobObject(job, kind, limits, limits.byteLength));
   check(kernel32, kernel32.AssignProcessToJobObject(job, kernel32.GetCurrentProcess()));
@@ -185,18 +186,18 @@ function start(kernel32: Kernel32, command: Command, desktop: string | null): Ha
   const size = 104;
   const name = wide(desktop ?? "");
   const startup = new DataView(new ArrayBuffer(size + name.byteLength));
-  startup.setUint32(0, size, true);
+  startup.setUint32(0, size, LITTLE_ENDIAN);
   if (desktop !== null) {
     new Uint16Array(startup.buffer, size).set(name);
     const address = Deno.UnsafePointer.value(Deno.UnsafePointer.of(startup));
-    startup.setBigUint64(16, address + BigInt(size), true);
+    startup.setBigUint64(16, address + BigInt(size), LITTLE_ENDIAN);
   }
-  startup.setUint32(60, STARTF_USESTDHANDLES, true);
+  startup.setUint32(60, STARTF_USESTDHANDLES, LITTLE_ENDIAN);
   // Unchecked, because a process may have no input or output.
   for (const [index, which] of STANDARD_HANDLES.entries()) {
     const handle = kernel32.GetStdHandle(which);
     kernel32.SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
-    startup.setBigUint64(80 + 8 * index, handle, true);
+    startup.setBigUint64(80 + 8 * index, handle, LITTLE_ENDIAN);
   }
   // PROCESS_INFORMATION, 24 bytes: hProcess at 0.
   const started = new DataView(new ArrayBuffer(24));
@@ -216,7 +217,7 @@ function start(kernel32: Kernel32, command: Command, desktop: string | null): Ha
       started,
     ),
   );
-  return started.getBigUint64(0, true);
+  return started.getBigUint64(0, LITTLE_ENDIAN);
 }
 
 /** The programs whose end must also end the hidden ones. */
@@ -225,17 +226,17 @@ function programsToEndWith(kernel32: Kernel32): readonly Handle[] {
 
   /** The process, or `null` when Windows does not let this one wait for it. */
   const running = (id: bigint): Handle | null => {
-    const found = new BigUint64Array(1);
+    const found = new DataView(new ArrayBuffer(8));
     const access = SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION;
     // OBJECT_ATTRIBUTES, 48 bytes: Length at 0.
     const attributes = new DataView(new ArrayBuffer(48));
-    attributes.setUint32(0, attributes.byteLength, true);
+    attributes.setUint32(0, attributes.byteLength, LITTLE_ENDIAN);
     // CLIENT_ID, 16 bytes: the process at 0, the thread at 8.
     const status = ntdll.NtOpenProcess(found, access, attributes, new BigUint64Array([id, 0n]));
     if (status === STATUS_INVALID_CID) {
       throw new LaunchError("the program that started this script has ended");
     }
-    return status === 0 ? found[0] : null;
+    return status === 0 ? found.getBigUint64(0, LITTLE_ENDIAN) : null;
   };
 
   const parent = running(BigInt(Deno.ppid));
@@ -247,7 +248,7 @@ function programsToEndWith(kernel32: Kernel32): readonly Handle[] {
   if (ntdll.NtQueryInformationProcess(parent, kind, about, about.byteLength, null) !== 0) {
     return [parent]; // Better than not to run the command.
   }
-  const starter = running(about.getBigUint64(40, true));
+  const starter = running(about.getBigUint64(40, LITTLE_ENDIAN));
   return starter === null ? [parent] : [parent, starter];
 }
 
@@ -264,7 +265,10 @@ function startsDeno(kernel32: Kernel32, process: Handle): boolean {
   return basename(path).toLowerCase() === "deno.exe" && real(path) !== real(Deno.execPath());
 }
 
-/** The path without links, because winget starts Deno through one. */
+/**
+ * The path without links, because winget starts Deno through one. Returns the path unchanged if
+ * Windows cannot resolve it.
+ */
 function real(path: string): string {
   try {
     return Deno.realPathSync(path);
@@ -273,7 +277,10 @@ function real(path: string): string {
   }
 }
 
-async function runOnWindows(command: Command, { hidden }: { hidden: boolean }): Promise<number> {
+async function runOnWindows(
+  command: Command,
+  { hidden }: { readonly hidden: boolean },
+): Promise<number> {
   const kernel32 = Deno.dlopen("kernel32", KERNEL32).symbols;
   const interrupted = timeIsUp();
   let desktop: string | null = null;
@@ -297,9 +304,9 @@ async function runOnWindows(command: Command, { hidden }: { hidden: boolean }): 
     return CODE_AFTER_CTRL_C;
   }
   if (first === WAIT_FAILED) throw new SystemError("Windows does not let the script wait for it");
-  const code = new Uint32Array(1);
+  const code = new DataView(new ArrayBuffer(4));
   check(kernel32, kernel32.GetExitCodeProcess(process, code));
-  return code[0];
+  return code.getUint32(0, LITTLE_ENDIAN);
 }
 
 /** The script's arguments. Deno replaces what is not valid Unicode in them, so ask Windows. */
@@ -307,10 +314,10 @@ function wordsOnWindows(): readonly string[] {
   if (!Deno.args.some((word) => word.includes("\uFFFD"))) return Deno.args;
   const { GetCommandLineW } = Deno.dlopen("kernel32", KERNEL32).symbols;
   const { CommandLineToArgvW } = Deno.dlopen("shell32", SHELL32).symbols;
-  const count = new Int32Array(1);
+  const count = new DataView(new ArrayBuffer(4));
   const list = CommandLineToArgvW(GetCommandLineW(), count);
   if (list === null) return Deno.args;
-  const words = Array.from({ length: count[0] }, (_, index) => {
+  const words = Array.from({ length: count.getInt32(0, LITTLE_ENDIAN) }, (_, index) => {
     const word = new Deno.UnsafePointerView(list).getPointer(8 * index);
     return word === null ? "" : textAt(word);
   });
@@ -347,7 +354,8 @@ async function runShown({ program, words }: Command): Promise<number> {
       stderr: "inherit",
     }).spawn();
   } catch (error) {
-    throw new SystemError(error instanceof Error ? error.message : String(error));
+    // Catch every error, because each system has its own for a program that it cannot run.
+    throw new SystemError(error instanceof Error ? error.message : String(error), { cause: error });
   }
   // No timeout: only the caller knows how long the command takes.
   const first = await Promise.race([child.status, interrupted]);
@@ -387,6 +395,7 @@ function isProgram(path: string): boolean {
   try {
     accessSync(path, constants.X_OK);
   } catch {
+    // Every error here means that the file cannot be run.
     return false;
   }
   try {
@@ -418,7 +427,7 @@ async function run([name, ...words]: readonly string[]): Promise<number> {
     if (shown) return await runShown(command);
   } catch (error) {
     if (!(error instanceof SystemError)) throw error;
-    throw new LaunchError(`cannot run ${name}: ${error.message}`);
+    throw new LaunchError(`cannot run ${name}: ${error.message}`, { cause: error });
   }
   throw new LaunchError(
     `cannot hide the windows of ${name} on this system yet. ` +
