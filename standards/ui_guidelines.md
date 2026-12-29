@@ -52,12 +52,12 @@ animation: spinner-frame 1.2s steps(8) infinite;
 - Use a modal dialog only for a short interaction, such as a confirmation, because the user cannot use the rest of the interface while it is open.
 - For a long form or task, use a page, a tab or a side panel, so that the rest of the interface stays usable.
 
-## Keep the layout still
+## Do not move the layout on hover
 
-Do not change the size or the position of anything when the user points at it or moves the focus to it. Otherwise, the interface jumps as the mouse moves over a list, and the user can click the wrong thing.
+When the user points at an element or moves the focus to it, the elements around it must stay where they are. Otherwise, the interface jumps as the mouse moves over a list, and the user can click the wrong thing. Something that shows over the layout, such as a tooltip, is fine.
 
-- If a control shows only on hover or focus, reserve its space, or draw it over the item without making the item larger.
-- To highlight an item, change its color, its shadow or its outline, not its border width, its padding or its font weight.
+- If a control shows only on hover or focus, reserve its space, or draw it over the other elements.
+- To highlight an element, use what does not affect the layout, such as its color, its shadow or its outline. Do not change its border width, its padding or its font weight.
 - Test a list by moving the mouse over all its rows: no row may move.
 
 ## Handle long names

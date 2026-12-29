@@ -10,7 +10,7 @@ This repository contains coding standards for Rust, Python and TypeScript, and e
 - [standards/just/](standards/just/README.md) contains the `just` recipes that projects share, such as `just check`, and the rules for writing project recipes.
 - [standards/databases/](standards/databases/) contains the standards for database tools. Its page [sqlx.md](standards/databases/sqlx.md) explains how to format new sqlx migrations and check that the merged ones do not change. The folder also contains the script and the settings for that.
 - [standards/android.md](standards/android.md) explains when to build an APK, and how several projects can share the emulators and adb on one computer.
-- [standards/ui_guidelines.md](standards/ui_guidelines.md) contains the rules for graphical interfaces: mockups, icons, reactions to the user, progress, animations, dialogs, a layout that stays still, and long names.
+- [standards/ui_guidelines.md](standards/ui_guidelines.md) contains the rules for graphical interfaces: mockups, icons, reactions to the user, progress, animations, dialogs, hover, and long names.
 - [standards/window_tests/](standards/window_tests/README.md) explains how to test windows without disturbing the user. Its `run_hidden_window.ts` hides the windows, for now only on Windows.
 - [skills/](skills/) contains the skills:
   - `review` looks for bugs and security holes. With `fix`, it also fixes them and adds a test for each one.
