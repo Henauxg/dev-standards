@@ -465,22 +465,15 @@ the file they test, with `use super::*`. Integration tests sit in the crate's
 ### Write deterministic tests
 
 A test gives the same result on every run: on a fast machine or a loaded one,
-alone or beside other tests. Avoid what makes it depend on timing or on other
-tests:
+alone or beside other tests. Follow [testing.md](../testing.md), which applies
+to every language. In Rust, also avoid:
 
-- Sleeping, then asserting. Wait for the event itself, under a deadline long
-  enough for a loaded machine. Only a failing test waits that long.
-- Waiting on an event that can no longer come. When the process a test waits
-  on exits, fail at once with its output.
-- Asserting that nothing happens within a short delay. Show it with a signal
-  or a paused clock.
 - Blocking with no time limit. For example, use `recv_timeout` instead of `recv`.
 - Real time. Pause or inject the clock, as `#[tokio::test(start_paused = true)]`
   does.
-- Unseeded randomness, and the order of a hash map or a folder listing.
-- State shared between tests. Each test gets its own temp folder, `HOME` and
-  port, and leaves the process's environment and current folder alone: every
-  test of the binary shares them.
+- State shared between the tests of a binary. Each test gets its own `HOME`, and
+  leaves the process's environment and current folder alone: every test of the
+  binary shares them.
 - What a forked child inherits: open files and locks. Release a lock
   explicitly, and stop child processes in a `Drop`, which also runs on a panic.
 

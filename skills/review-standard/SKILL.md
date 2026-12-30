@@ -69,6 +69,10 @@ such as the users of a published crate. If you are not sure, ask the user. The A
 design rules are mandatory for library code. For application code they are
 recommendations, so report them as such, unless the finding is a bug (step 5).
 
+If the code under review has tests, in any language, also read `testing.md`, in the folder
+above `<standard>`, and check the tests against it. Cite a rule as
+`testing.md, "Wait for the exact result"`.
+
 ## 2. Collect the code to review
 
 `scope.ts`, in the folder of the `review` skill next to this one, lists the files to
