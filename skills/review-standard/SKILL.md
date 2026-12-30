@@ -71,7 +71,7 @@ recommendations, so report them as such, unless the finding is a bug (step 5).
 
 If the code under review has tests, in any language, also read `testing.md`, in the folder
 above `<standard>`, and check the tests against it. Cite a rule as
-`testing.md, "Wait for the exact result"`.
+`testing.md, "Wait for the exact result"`. In this page, each bullet is one rule.
 
 ## 2. Collect the code to review
 

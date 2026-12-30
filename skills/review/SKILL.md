@@ -262,7 +262,8 @@ With `fix`, repeat these steps:
       the intent does not ask you to change.
    3. Check that the test passes.
 
-   If no test can reproduce the bug (timing, the UI), say how you checked the fix. If
+   If no test can reproduce the bug, even with the methods in "Control slow work and
+   time" of `testing.md`, say how you checked the fix. If
    a security finding has two possible fixes, choose the safer one. Fixes
    follow the coding standard of their language (`/review-standard` says where to find it).
 4. **Verify:** build, and run the tests of the changed crates and of the crates that

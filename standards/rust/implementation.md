@@ -464,13 +464,13 @@ the file they test, with `use super::*`. Integration tests sit in the crate's
 
 ### Write deterministic tests
 
-A test gives the same result on every run: on a fast machine or a loaded one,
-alone or beside other tests. Follow [testing.md](../testing.md), which applies
-to every language. In Rust, also avoid:
+Follow [testing.md](../testing.md), which applies to every language. In Rust,
+also avoid:
 
 - Blocking with no time limit. For example, use `recv_timeout` instead of `recv`.
 - Real time. Pause or inject the clock, as `#[tokio::test(start_paused = true)]`
-  does.
+  does. With a paused clock, prefer `sleep` to `advance`, which does not wait
+  for the tasks that are then due.
 - State shared between the tests of a binary. Each test gets its own `HOME`, and
   leaves the process's environment and current folder alone: every test of the
   binary shares them.
