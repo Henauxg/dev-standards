@@ -469,8 +469,10 @@ also avoid:
 
 - Blocking with no time limit. For example, use `recv_timeout` instead of `recv`.
 - Real time. Pause or inject the clock, as `#[tokio::test(start_paused = true)]`
-  does. With a paused clock, prefer `sleep` to `advance`, which does not wait
-  for the tasks that are then due.
+  does. Tokio then advances the clock to the next timer when no task has work to
+  do. Use `sleep` to pass a delay, because `advance` does not wait for the tasks
+  that are then due. With a paused clock, do not wait for real I/O, such as a
+  socket, because a timeout can then end at once.
 - State shared between the tests of a binary. Each test gets its own `HOME`, and
   leaves the process's environment and current folder alone: every test of the
   binary shares them.

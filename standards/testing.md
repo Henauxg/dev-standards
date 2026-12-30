@@ -9,7 +9,7 @@ The Rust standard has more rules for [tests in Rust](rust/implementation.md#test
 These rules apply when the program handles an action in the background. If a function returns its result directly, check that result once.
 
 - After an action, wait until the program shows or returns the exact result that you expect. Do not read the result only once, because the program may not have reacted yet.
-- Do not wait for a fixed time before you check. The time is too short on a busy computer, and wasted on a fast one. A short pause is allowed between two reads in a loop that waits for the result. A pause is also allowed as part of the input, such as the time between two taps that must not count as a double tap.
+- Do not wait for a fixed time before you check. The time is too short on a busy computer, and wasted on a fast one. A short pause is allowed between two reads in a loop that waits for the result. A pause is also allowed as part of the input, such as the time between two taps that must not count as a double tap. Use such a pause only if a longer one gives the same result, because a busy computer can make it longer.
 - Do not assume that a value is final because it has stopped changing. It can be the old value, if the program has not reacted yet.
 - If the result can look the same as before the action, wait for a sign that the program has handled this action. If there is none, add one to the program, such as a counter of the handled actions. Read the counter before the action, then wait until it has increased. A mark such as `aria-busy` is enough only if the program sets it before the action returns. Otherwise, the test can find the mark missing before the work starts.
 - Give each wait a time limit that is long enough for a busy computer. Only a failing test waits that long.
@@ -26,14 +26,14 @@ A fixed wait does not show that nothing happens, because the program may react j
 
 - Wait for a sign that the program has handled the action, such as the counter described above. Then check that nothing else changed.
 - Do a second action that the program handles after the first one, and wait for its result. Then check that the first action had no effect. This works only if the program handles both in order, for example in the same queue.
-- Use a fake clock, which advances only when the test says so, such as `tokio::time::pause` in Rust or `FakeTime` of Deno's `@std/testing`. Advance it past the delay, and let the program finish the work that is then due before you check.
+- Use a fake clock, also called a paused clock, which the test controls, such as `tokio::time::pause` in Rust or `FakeTime` of Deno's `@std/testing`. Advance it past the delay, and let the program finish the work that is then due before you check.
 
 ## Control slow work and time
 
 - To test what happens during slow work, make the work wait for the test. Do not try to act before the work ends. For example, to test a "Stop" button, let the work read from a fake server that answers only when the test tells it to:
   1. Start the work, and wait until the server has received the request.
   2. Press "Stop", and wait until the program shows that it has handled it.
-  3. Let the server answer, and check that the work did not continue.
+  3. Let the server answer, and wait until the program shows that the work has ended. Then check that the work did not continue, for example that it saved no file.
 
   In a unit test, the work can wait for a channel or a promise instead. A normal file lock is not enough: on Windows the read fails, and on Linux and macOS most programs ignore the lock.
 - Test the order of events and the delays in unit tests, with a fake clock or with events that the test sends itself. In a test that uses the interface, check the normal case.
