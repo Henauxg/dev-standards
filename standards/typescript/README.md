@@ -159,5 +159,6 @@ report:
 
 ## 13. Write tests with `Deno.test`
 
+- Follow [testing.md](../testing.md), which applies to every language.
 - Name the files `<name>.test.ts` or `<name>_test.ts`, so that `deno test` finds them.
 - `--filter` does not look at the steps of a test, and the command succeeds even if it runs no test. Check the number of tests that ran.

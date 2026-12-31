@@ -238,9 +238,16 @@ ask. Do not use `git merge` for this, because it leaves the submodules at their 
 
 A failure is a known failure only if it also happens on the default branch.
 
-If a Rust test seems flaky, run
-`repeat_test.ts <crate> <test's whole name> --main`. It runs the test many times,
-alone and alongside other tests, on this branch and on the default branch.
+If a test fails and the cause is not clear, copy the output before you run anything again,
+because the next run of the same command with `implementation_status.ts run` replaces its
+log. If the test seems flaky, follow "Fix a flaky test" in `docs/standards/testing.md`:
+
+- For a Rust test, run `repeat_test.ts <crate> <test's whole name> --main`. It runs the
+  test many times, alone and alongside other tests, on this branch and on the default
+  branch.
+- If the test is also flaky on the default branch, report it, and fix it only if the user
+  asks.
+- Mention the test in the report, even if the checks pass later.
 
 ## 6. Merge or ask
 

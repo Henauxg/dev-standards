@@ -7,6 +7,7 @@ This repository contains coding standards for Rust, Python and TypeScript, and e
 - [standards/typescript/](standards/typescript/README.md) lists thirteen strict rules for scripts, programs and tests in TypeScript, which run with Deno. It includes the lint rules that `just check-ts` adds to those that Deno recommends.
 - [standards/develop.md](standards/develop.md) contains the rules that apply to every change in any language: which decisions belong to the user, how to write commits and comments, and how to keep tests off the user's desktop. The `implementation` skill describes the steps of a change.
 - [standards/writing.md](standards/writing.md) explains how to write documentation that is easy to understand.
+- [standards/testing.md](standards/testing.md) explains how to write tests that give the same result on every run, and how to fix a flaky test.
 - [standards/just/](standards/just/README.md) contains the `just` recipes that projects share, such as `just check`, and the rules for writing project recipes.
 - [standards/databases/](standards/databases/) contains the standards for database tools. Its page [sqlx.md](standards/databases/sqlx.md) explains how to format new sqlx migrations and check that the merged ones do not change. The folder also contains the script and the settings for that.
 - [standards/android.md](standards/android.md) explains when to build an APK, and how several projects can share the emulators and adb on one computer.
@@ -133,6 +134,6 @@ These points differ from a project with a copy:
 - The `just` recipes are under the [MIT license](standards/just/LICENSE.txt).
 - `standards/rust/workspace_hack.ts` is under the MIT license. The rest of the Rust standard is under [CC BY 4.0](standards/rust/LICENSE). It is adapted from the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html), by Google, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 - [standards/python/](standards/python/LICENSE.txt), [standards/typescript/](standards/typescript/LICENSE.txt), [standards/databases/](standards/databases/LICENSE.txt) and [standards/window_tests/](standards/window_tests/LICENSE.txt) are under the MIT license.
-- `standards/develop.md`, `standards/writing.md`, the skills and `standards/update.ts` are under the MIT license. Each folder in `skills/` contains it as `LICENSE.txt`.
+- `standards/develop.md`, `standards/writing.md`, `standards/testing.md`, the skills and `standards/update.ts` are under the MIT license. Each folder in `skills/` contains it as `LICENSE.txt`.
 
 Each license file is in the folder that it applies to, so it is included when you copy the folder.

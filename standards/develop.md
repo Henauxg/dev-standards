@@ -10,6 +10,7 @@ These rules apply to every change in every project. The project's `AGENTS.md` ad
 - Follow the `implementation` skill for any code change, even if the user did not type `/implementation`. It describes all the steps: branch, checks, reviews, merge and CI.
 - Add a test with each bug fix, and check that the test fails without the fix.
 - Check that any other new test can fail too: remove the code it covers, run the test, then restore the code.
+- Before you write or change a test, or if a test sometimes fails, read [testing.md](testing.md) and follow it.
 - Merge only after the user agrees. `/implementation auto` and `/update-dev-standards` count as an agreement.
   If you work for a contributor, or on a branch that you were given, stop before the merge.
 - Never force-push. Push a tag only if the user asks for a release.
