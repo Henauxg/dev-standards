@@ -26,7 +26,7 @@ A fixed wait does not show that nothing happens, because the program may react j
 
 - Wait for a sign that the program has handled the action, such as the counter described above. Then check that nothing else changed.
 - Do a second action that the program handles after the first one, and wait for its result. Then check that the first action had no effect. This works only if the program handles both in order, for example in the same queue.
-- Use a fake clock, also called a paused clock, which the test controls, such as `tokio::time::pause` in Rust or `FakeTime` of Deno's `@std/testing`. Advance it past the delay, and let the program finish the work that is then due before you check.
+- In a unit test, use a fake clock: a clock that the test moves forward itself, without waiting. For example, to check that a cancelled save never happens, cancel it, move the clock past the delay of the save, let the program run the work that is now due, then check that there is no file. Rust has `tokio::time::pause` and `tokio::time::advance`, and Deno has `FakeTime` in `@std/testing`.
 
 ## Control slow work and time
 
